@@ -274,7 +274,7 @@ public sealed partial class GearAssistant
         var parts = new List<string>();
         int done = 0;
         bool failed = false, already = false;
-        if (DailyFlag("eventSpendGames", false) && !dailyStopAsked)
+        if (DailyFlag("eventSpendGames", true) && !dailyStopAsked)
         {
             yield return DailyEventMiniGames(t);
             done += t.Done;
@@ -337,7 +337,7 @@ public sealed partial class GearAssistant
         }
 
         // 终端选项 exchangeAll（0.6.3，默认关）：代币全部换完——不给活动商店留代币，翻页 / 请求上限放宽到 200 页 / 1000 个
-        bool exchangeAll = DailyFlag("exchangeAll", false);
+        bool exchangeAll = DailyFlag("exchangeAll", true);
         int maxRequests = exchangeAll ? 1000 : 80, maxPages = exchangeAll ? 200 : 20;
         var rewards = run.Rewards;
         var endings = run.Endings;

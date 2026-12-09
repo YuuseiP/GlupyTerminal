@@ -925,6 +925,25 @@ guard('锻造清单', () => {
   if (real.errors.length) warn(`锻造配方采集时的问题：${sample(real.errors)}`);
 });
 
+// ---------- 一键日常：F10 与终端的分组一致（12-09） ----------
+// 两边都按 daily-plan.json 的 order 排；只要分组相同，列出来的先后就相同。这里核对两边的分组规则和组名没有各改各的
+head('一键日常分组');
+guard('一键日常分组', () => {
+  const cs = fs.readFileSync(path.join(ROOT, 'tools', 'DailyRunner.cs'), 'utf8');
+  const js = fs.readFileSync(path.join(ROOT, 'ui', 'view-daily.js'), 'utf8');
+  const problems = [];
+  const csNames = (cs.match(/static readonly string\[\] DailySections = \{([^}]*)\}/)?.[1] ?? '').match(/"[^"]*"/g)?.map(s => s.slice(1, -1)) ?? [];
+  const defs = js.match(/const SECTION_DEFS = \{([\s\S]*?)\n {2}\};/)?.[1] ?? '';
+  const jsNames = ['main', 'todo'].map(key => defs.match(new RegExp(`'${key}': \\{ title: '([^']*)'`))?.[1]);
+  if (!csNames.length) problems.push('DailyRunner.cs 里找不到 DailySections');
+  else if (JSON.stringify(csNames) !== JSON.stringify(jsNames)) problems.push(`组名不同：F10 ${csNames.join(' / ')}，终端 ${jsNames.join(' / ')}`);
+  if (!/const groupOf = t => \(t\.ready === true \? 'main' : 'todo'\);/.test(js)) problems.push('终端 groupOf 不再只按 ready 分组');
+  const tab = cs.match(/void DrawDailyTab\(\)([\s\S]*?)Card\(sCard, "好感"/)?.[1] ?? '';
+  if (!tab) problems.push('DailyRunner.cs 里找不到 DrawDailyTab 的「项目」卡片');
+  else if (!/dailyTasks\.Where\(task => !task\.Hidden && \(section == 0\) == task\.Ready\)/.test(tab) || /Untested/.test(tab)) problems.push('F10 分组不再只按 Ready 分组');
+  problems.length ? fail(`F10 日常页和终端日常页的分组对不上（两边要一起改）：${sample(problems)}`) : ok(`F10 和终端日常页分组相同（${csNames.join(' / ')}），都按 daily-plan.json 的顺序列出`);
+});
+
 // ---------- 汇总 ----------
 const count = level => results.filter(r => r.level === level).length;
 console.log(`\n体检完成：${count('FAIL')} 项失败，${count('WARN')} 项提醒，${count('OK')} 项通过`);

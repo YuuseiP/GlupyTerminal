@@ -401,6 +401,18 @@ details.more[open] > summary { margin-bottom: 8px; }
 .field:first-of-type { border-top: 0; }
 .field small { font-size: 12px; }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+/* 可收起的卡片（各页面，12-09，ui/app.js App.toggleFold）：点标题行切换，收起时只留标题行 */
+.fold-card > header { cursor: pointer; user-select: none; }
+.fold-card > header::before { content: '▸'; display: inline-block; width: 14px; color: var(--accent); transform: rotate(90deg); transition: transform .15s; }
+.fold-card > header:hover h2 { color: var(--accent); }
+.fold-card.folded > header { margin-bottom: 0; }
+.fold-card.folded > header::before { transform: none; }
+.fold-card.folded > :not(header) { display: none; }
+.section-title.fold-title { cursor: pointer; user-select: none; }
+.section-title.fold-title::before { content: '▸'; display: inline-block; width: 14px; color: var(--accent); transform: rotate(90deg); transition: transform .15s; }
+.section-title.fold-title:hover h2 { color: var(--accent); }
+.section-title.fold-title.folded::before { transform: none; }
+.fold-hidden { display: none !important; }
 details.more-list { margin: 10px 0; }
 details.more-list > summary { cursor: pointer; color: var(--muted); font-size: 13px; margin: 8px 0; padding: 6px 10px; border-radius: 8px; background: var(--sunken); border: 1px solid var(--line); list-style: none; }
 details.more-list > summary::-webkit-details-marker { display: none; }

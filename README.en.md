@@ -19,6 +19,7 @@ The name comes from Glupy (格鲁菲), as in the in-game Glupy Diner.
 - [Option 1: let an AI agent install it](#option-1-let-an-ai-agent-install-it)
 - [Option 2: manual install (full tutorial)](#option-2-manual-install-full-tutorial)
 - [Everyday use](#everyday-use)
+- [Upgrading](#upgrading)
 - [After a game update](#after-a-game-update)
 - [Uninstall](#uninstall)
 - [Troubleshooting](#troubleshooting)
@@ -41,7 +42,7 @@ The name comes from Glupy (格鲁菲), as in the in-game Glupy Diner.
 | Costume presets (服装预设) | Mark which costumes count as damage dealers; team and gear logic follow it |
 | Collection / Pull history | Collection progress; rainbow-pull timeline and current banner analysis |
 | Mod settings (MOD 设置) | Edits BepInEx plugin configs with Chinese labels (applied on next game start) |
-| Settings (设置) | Three UI themes, image / video backgrounds, art cache |
+| Settings (设置) | Three UI themes, image / video backgrounds, whether to start the game when the terminal opens (off by default), art cache |
 
 **In-game assistant plugin `AccountSnapshot.dll`** (a BepInEx 5 plugin)
 
@@ -168,6 +169,13 @@ Manually:
 - The terminal's one-click buttons only sync plans to the in-game assistant. Anything that changes game data (equipping, upgrading, dismantling…) needs one more click in the F10 panel or a confirmation dialog in game. **Dismantling cannot be undone; check the list before confirming.**
 - One-click daily: press **F7** in game, or start it from the F10 "日常" tab or the terminal's Daily page.
 - Plugin options can be changed on the terminal's Mod settings page; they apply on the next game start.
+
+## Upgrading
+
+1. Close the game and quit the terminal from the tray.
+2. Download the new `GlupyTerminal-win-x64.zip` from [Releases](https://github.com/YuuseiP/GlupyTerminal/releases/latest) and extract it over your existing terminal folder (snapshots, settings and plans in `captures\` aren't in the package, so they are kept).
+3. Double-click `install-plugin.cmd` to update the in-game plugin (the old one is backed up first).
+4. Open the terminal and the game; the version at the bottom of the terminal sidebar and in the F10 panel footer should both show the new version. Your daily switches, options and order are kept.
 
 ## After a game update
 

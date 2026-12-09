@@ -29,6 +29,11 @@ using UnityEngine;
 //   mode 0 = 只打够今天每日 / 每周任务要的场数（默认），1 = 免费票全部打完，2 = 自定义场数（count，仍不超过免费票够打的场数）。
 // - 只用免费票：场数 ≤ 免费票 ÷（每场张数 × 倍率）（与弹窗「只用免费」相同的算法，QuickBattleUI.cs:188、BattleAutoSettingPopupUI.cs:363）；
 //   开打前记下付费票数，一旦变少（服务器先扣了付费票）立刻取消。绝不买票、不刷新对手、不碰钻石。
+// - 零头（0.0.1 之后）：按选项倍率打完一批，场数还没到、剩的免费票不够这个倍率一场但够 1 倍一场，就降到刚好够的倍率再开一批打一场；
+//   开下一批前本地票数必须正好少了「打的场数 × 每场张数」，对不上就不开（免得照着没同步的票数开打、服务器扣付费票）。
+// - 领奖后补打（0.0.1 之后，隐藏项 battlewrap，DailyBattleWrap）：自动打排在领任务奖励前面，之后任务 / 通行证 / 邮件还会发免费票
+//   （12-09 实机：20 倍 × 2 场打完 40 → 0，领完奖励又冒出 10 张一直剩着）。「免费票全部打完」时邮件后面再补打一轮。
+//   免费票只在每日重置时补满（客户端 ὣὪὠὢὡὡὤὢὣὦὪ 的补充时间是 GetRemainDayResetMiliseconds），白天多出来的只能是奖励发的。
 // - 输赢不管（0.6.5 起，用户 12-06：PVP 输了很正常）：0.6.0–0.6.4「输一场就停」已删。
 // - 兜底（用户 12-06 定）：一轮最多镜中之战 40 场、黄金竞技场 100 场（BattleMaxPvp / BattleMaxColosseum，场数先按它封顶，
 //   游戏报的总场数或已打场数超过也立刻取消）；开打后每秒核对付费票、付费 / 免费钻石不能少，免费票扣的不能超过「场数 × 每场张数」，
@@ -52,22 +57,47 @@ public sealed partial class GearAssistant
 
     IEnumerator DailyPvpAuto(DailyTask t)
     {
-        return DailyBackgroundBattle(t, Define_BattleModeType.Pvp);
+        return DailyBackgroundBattle(t, Define_BattleModeType.Pvp, false);
     }
 
     IEnumerator DailyColosseumAuto(DailyTask t)
     {
-        return DailyBackgroundBattle(t, Define_BattleModeType.Colosseum);
+        return DailyBackgroundBattle(t, Define_BattleModeType.Colosseum, false);
     }
+
+    // 一批后台战斗（调一次游戏的「开始」、等它打完）的经过。一轮自动打可能开好几批，见 DailyBackgroundBattle 第 7 步
+    sealed class BgBatch
+    {
+        public int Count, Boost, PerRun, CapLeft;
+        public long FreeBefore;
+        public bool Accepted, Stalled, PaidUsed, CancelFailed, LostTrack, CancelGaveUp;
+        public string StopWhy = "", StartError = "";
+        public BgBattleSnap Last = new BgBattleSnap();
+
+        // 正常打完：没被取消 / 中断 / 超时，要的场数都打完了；只有这样才接着开下一批
+        public bool Clean
+        {
+            get
+            {
+                return Accepted && StopWhy == "" && !Stalled && !PaidUsed && !CancelFailed && !LostTrack
+                    && Last.State != Define_BackgroundBattleStateType.BbstInterrupted.ToString()
+                    && Last.Completed >= Count;
+            }
+        }
+    }
+
+    // 一轮最多开几批：第 1 批按选项倍率打，第 2 批把不够一场的零头降倍率打掉；留一批余量给打的时候新到的票
+    const int BattleMaxBatches = 3;
 
     // ================= 镜中之战 / 黄金竞技场：游戏自带的后台自动战斗 =================
 
-    IEnumerator DailyBackgroundBattle(DailyTask t, Define_BattleModeType mode)
+    // topUp = 「自动打补打」（DailyBattleWrap）调的：一键日常领完任务 / 通行证 / 邮件后补打新到的免费票，不看也不刷新任务
+    IEnumerator DailyBackgroundBattle(DailyTask t, Define_BattleModeType mode, bool topUp)
     {
         dailyBattleBusy = false;
         bool pvp = mode == Define_BattleModeType.Pvp;
         string modeName = pvp ? "镜中之战" : "黄金竞技场";
-        int autoMode = DailyOption(pvp ? "pvpMode" : "colosseumMode", DailyOption("autoBattleMode", 0));
+        int autoMode = DailyOption(pvp ? "pvpMode" : "colosseumMode", DailyOption("autoBattleMode", 1));
         if (autoMode < 0 || autoMode > 2) autoMode = 0;
         int cap = pvp ? BattleMaxPvp : BattleMaxColosseum;
         int custom = Math.Max(1, Math.Min(DailyOption(pvp ? "pvpCount" : "colosseumCount", BattleCountDefault), cap));
@@ -112,24 +142,27 @@ public sealed partial class GearAssistant
             DailyLog(t.Name + "：竞技场编队 " + members + " 人");
         }
 
-        // 4. 任务：模式 0 只打够每日 / 每周（通行证经验来自这两页）任务还差的场数
-        yield return DailySend(t, "刷新任务", delegate { ὠὤὫὣὥὧὢὭὯὬὫ.ὦὥὡὢὩὡὩὣὯὩὩ(true, null, false); }, true);
-        bool missionsOk = DailyOk();
+        // 4. 任务：模式 0 只打够每日 / 每周（通行证经验来自这两页）任务还差的场数（补打只在「免费票全部打完」时做，不看任务）
         var counted = new List<MissionRow>();
-        if (missionsOk) counted = BattleMissionRows(t, mode);
-        int need;
-        if (!missionsOk) { need = 1; DailyLog(t.Name + "：任务没刷新到，算不出还差几场，按 1 场算"); }
-        else if (counted.Count == 0) { need = 1; DailyLog(t.Name + "：今天的每日 / 每周任务里没找到" + modeName + "的场数任务，按 1 场算"); }
-        else
+        int need = 1;
+        if (!topUp)
         {
-            need = BattleNeed(counted);
-            DailyLog(t.Name + "：相关任务 " + string.Join("、", counted.Select(row => row.Text).ToArray()) + "，还差 " + need + " 场");
-        }
-        if (autoMode == 0 && missionsOk && counted.Count > 0 && need == 0)
-        {
-            t.State = "already";
-            t.Result = "今天的" + modeName + "任务已做完：" + string.Join("、", counted.Select(row => row.Text).ToArray());
-            yield break;
+            yield return DailySend(t, "刷新任务", delegate { ὠὤὫὣὥὧὢὭὯὬὫ.ὦὥὡὢὩὡὩὣὯὩὩ(true, null, false); }, true);
+            bool missionsOk = DailyOk();
+            if (missionsOk) counted = BattleMissionRows(t, mode);
+            if (!missionsOk) DailyLog(t.Name + "：任务没刷新到，算不出还差几场，按 1 场算");
+            else if (counted.Count == 0) DailyLog(t.Name + "：今天的每日 / 每周任务里没找到" + modeName + "的场数任务，按 1 场算");
+            else
+            {
+                need = BattleNeed(counted);
+                DailyLog(t.Name + "：相关任务 " + string.Join("、", counted.Select(row => row.Text).ToArray()) + "，还差 " + need + " 场");
+            }
+            if (autoMode == 0 && missionsOk && counted.Count > 0 && need == 0)
+            {
+                t.State = "already";
+                t.Result = "今天的" + modeName + "任务已做完：" + string.Join("、", counted.Select(row => row.Text).ToArray());
+                yield break;
+            }
         }
 
         // 5. 每场消耗：镜中之战按选项 pvpBoost 的倍率（游戏弹窗「加速」），竞技场没有加速
@@ -138,7 +171,7 @@ public sealed partial class GearAssistant
         {
             boostMax = BattlePvpBoostMax();
             if (boostMax <= 0) boostMax = 1;
-            int want = DailyOption("pvpBoost", 1);
+            int want = DailyOption("pvpBoost", 20); // 12-09 起默认 20 倍（作者在用的），超过游戏上限按上限
             bool followGame = want <= 0;
             if (followGame) want = BattlePvpBoostGame();
             boost = Math.Max(1, Math.Min(want, boostMax));
@@ -153,18 +186,20 @@ public sealed partial class GearAssistant
         int perBattle = pvp ? BattlePvpTicketsPerBattle() : 1;
         bool unlimited = !pvp && BattleColosseumUnlimited();
         if (free < 0 || paid < 0 || perBattle <= 0) { t.State = "fail"; t.Result = "读不到门票数（游戏更新后要重新核对）"; yield break; }
-        int perRun = perBattle * Math.Max(1, boost);   // 每场实际扣的免费票
-        int freeBattles = (int)Math.Min(free / perRun, 1000L);
-        int count;
-        if (unlimited) count = autoMode == 2 ? custom : need;   // 竞技场本赛季不限次数（不扣票）：自定义按自定义，其余只打任务要的场数
-        else if (autoMode == 1) count = freeBattles;
-        else if (autoMode == 2) count = Math.Min(custom, freeBattles);
-        else count = Math.Min(need, freeBattles);
-        if (count > cap) { DailyLog(t.Name + "：要打 " + count + " 场，超过兜底上限 " + cap + " 场，只打 " + cap + " 场"); count = cap; }
+        int perRun = perBattle * Math.Max(1, boost);   // 按选项倍率每场扣的免费票
+        // 这一轮要打的场数：免费票全部打完 = 兜底上限（实际受免费票限制），自定义 = 自定义场数，只打任务 = 还差的场数；
+        // 竞技场本赛季不限次数（不扣票）时「全部打完」没有尽头，按任务场数算
+        int target = autoMode == 1 ? cap : autoMode == 2 ? custom : need;
+        if (unlimited && autoMode == 1) target = need;
+        long freeBattles = free / perRun;
+        if (target > cap) { DailyLog(t.Name + "：要打 " + target + " 场，超过兜底上限 " + cap + " 场，只打 " + cap + " 场"); target = cap; }
+        else if (!unlimited && autoMode == 1 && freeBattles > cap) DailyLog(t.Name + "：免费票够打 " + freeBattles + " 场，超过兜底上限 " + cap + " 场，只打 " + cap + " 场");
+        int count, batchBoost;
+        if (unlimited) { count = target; batchBoost = boost; }
+        else BattlePlanBatch(free, perBattle, boost, target, out count, out batchBoost);
         // 开打前记下付费 / 免费钻石：后台战斗不该动它们，少了就取消
         long jewel = BattleTickets(ὥὢὩὬὬὣὦὮὢὫὪ.Jewelry), freeJewel = BattleTickets(ὥὢὩὬὬὣὦὮὢὫὪ.FreeJewelry);
-        long freeBudget = unlimited ? long.MaxValue : (long)count * perRun;   // 这轮最多该扣的免费票
-        string costText = pvp ? "每场 " + perRun + " 张（" + (boost > 1 ? "加速 " + boost + " 倍 × " : "") + perBattle + " 张）" : "每场 " + perBattle + " 张";
+        string costText = pvp ? BattleCostText(perBattle, count > 0 ? batchBoost : boost) : "每场 " + perBattle + " 张";
         string ticketText = unlimited ? "本赛季不限次数" : "免费票 " + free + " 张，" + costText + "，付费票 " + paid + " 张不用";
         if (count <= 0)
         {
@@ -172,114 +207,87 @@ public sealed partial class GearAssistant
             t.Result = "免费票不够打一场（" + ticketText + "）";
             yield break;
         }
-        if (!unlimited && autoMode == 2 && custom > freeBattles)
-            DailyLog(t.Name + "：自定义 " + custom + " 场，免费票只够 " + freeBattles + " 场，打 " + freeBattles + " 场");
+        if (!unlimited && batchBoost < boost)
+            DailyLog(t.Name + "：免费票 " + free + " 张不够每场 " + boost + " 倍（" + perRun + " 张），这一场降到 " + batchBoost + " 倍把它用完");
+        else if (!unlimited && autoMode == 2 && custom > count)
+            DailyLog(t.Name + "：自定义 " + custom + " 场，免费票按每场 " + perRun + " 张只够 " + count + " 场，先打 " + count + " 场" + (boost > 1 ? "，剩下不够一场的零头再降倍率打" : ""));
         DailyLog(t.Name + "：准备后台自动战斗 " + count + " 场（模式 " + autoMode + "：" + modeText + "；" + ticketText + "）");
-        t.Live = "开始后台自动战斗 " + count + " 场" + (boost > 1 ? "（每场加速 " + boost + " 倍）" : "") + "，等服务器接受…";
 
-        // 7. 开打：调用游戏自带的后台自动战斗（与弹窗「后台」开关点确定相同；镜中之战第三个参数是加速倍率）
-        yield return DailySend(t, "开始后台自动战斗 " + count + " 场", delegate { BgStart(mode, count, boost); });
-        if (!dailySent)
-        {
-            t.State = "fail";
-            var now = BgRead(mode);
-            t.Result = "游戏没接受开始后台战斗" + (now.Exists && !now.Stopped ? "（已有一轮在 " + now.Process + "）" : "（条件不满足，看 BepInEx 日志 [BackgroundBattle]）");
-            yield break;
-        }
-        if (!DailyOk()) yield break;   // 服务器拒绝 / 没回应：DailySend 已写失败原因
-
-        // 8. 等它打完：每秒读状态；付费票 / 钻石变少、免费票多扣、超过兜底场数、读不到付费票、玩家停止、太久没进度就调游戏自己的取消（输赢不管）
-        int interval = BgStatusInterval();
-        float stallLimit = Math.Max(300f, interval * 2f + 60f);
-        float startAt = Time.realtimeSinceStartup, lastProgressAt = startAt, cancelAt = 0f, cancelTryAt = 0f, paidBlindSince = -1f;
-        int lastCompleted = -1;
-        string stopWhy = "";
-        bool stalled = false, paidUsed = false, cancelFailed = false, lostTrack = false, cancelGaveUp = false;
-        var snap = BgRead(mode);
-        var last = snap;
-        dailyBattleBusy = true;
-        DailyLog(t.Name + "：服务器已接受，后台开打（游戏每 " + interval + " 秒自己查一次进度；超过 " + (int)stallLimit + " 秒没有新一场打完就取消）");
+        // 7–8. 开打并等它打完。打完一批、场数还没到、剩的免费票还够 1 倍一场，就按剩的票再开一批：
+        // 选项倍率下不够一场的零头降倍率打掉（12-09 实机：每场 20 倍，多出来不够 20 张的票原样剩着）
+        var batches = new List<BgBatch>();
+        int played = 0;
+        long freeLeft = free;
         while (true)
         {
-            yield return new WaitForSecondsRealtime(1f);
-            snap = BgRead(mode);
-            if (snap.Error || !snap.Exists) { lostTrack = true; break; }   // 赛季到点时游戏会清掉记录
-            last = snap;
-            if (snap.Stopped) break;
-            float nowAt = Time.realtimeSinceStartup;
-            if (snap.Completed != lastCompleted)
+            var b = new BgBatch { Count = count, Boost = batchBoost, PerRun = perBattle * Math.Max(1, batchBoost), FreeBefore = freeLeft, CapLeft = cap - played };
+            batches.Add(b);
+            t.Live = (batches.Count > 1 ? "第 " + batches.Count + " 批：" : "") + "开始后台自动战斗 " + count + " 场" + (batchBoost > 1 ? "（每场加速 " + batchBoost + " 倍）" : "") + "，等服务器接受…";
+            yield return BgRunBatch(t, mode, b, freeType, paidType, paid, jewel, freeJewel, unlimited);
+            if (!b.Accepted) break;
+            played += b.Last.Completed;
+            yield return new WaitForSecondsRealtime(1.5f);   // 等游戏打完后自己发的用户信息刷新回来，再读剩的票、刷新任务
+            if (!b.Clean || unlimited || dailyStopAsked || batches.Count >= BattleMaxBatches) break;
+            long freeWas = freeLeft;
+            freeLeft = BattleTickets(freeType);
+            if (freeLeft < 0) break;
+            // 本地票数要和这批扣的对得上（打几场 × 每场张数）才信它再开：对不上说明本地还没跟服务器同步，
+            // 照着多出来的票开打，服务器会先扣付费票
+            long expected = (long)b.Last.Completed * b.PerRun;
+            if (freeWas - freeLeft != expected)
             {
-                if (snap.Completed > 0) DailyLog(t.Name + "：进度 " + snap.Completed + "/" + snap.Total + "，胜 " + snap.Win + " 负 " + snap.Lose);
-                lastCompleted = snap.Completed;
-                lastProgressAt = nowAt;
+                DailyLog(t.Name + "：免费票 " + freeWas + " → " + freeLeft + "，和这批该扣的 " + expected + " 张对不上，不再开下一批");
+                break;
             }
-            t.Live = BgLiveText(snap, count, boost, nowAt - startAt, interval, stopWhy);
-            if (stopWhy == "")
-            {
-                long paidNow = BattleTickets(paidType), freeNow = BattleTickets(freeType);
-                long jewelNow = BattleTickets(ὥὢὩὬὬὣὦὮὢὫὪ.Jewelry), freeJewelNow = BattleTickets(ὥὢὩὬὬὣὦὮὢὫὪ.FreeJewelry);
-                if (paidNow < 0) { if (paidBlindSince < 0f) paidBlindSince = nowAt; } else paidBlindSince = -1f;
-                if (paidNow >= 0 && paidNow < paid) { paidUsed = true; stopWhy = "付费票变少了（" + paid + " → " + paidNow + "）"; }
-                else if ((jewel >= 0 && jewelNow >= 0 && jewelNow < jewel) || (freeJewel >= 0 && freeJewelNow >= 0 && freeJewelNow < freeJewel))
-                { paidUsed = true; stopWhy = "钻石变少了（付费 " + jewel + " → " + jewelNow + "，免费 " + freeJewel + " → " + freeJewelNow + "）"; }
-                else if (paidBlindSince >= 0f && nowAt - paidBlindSince > 10f) stopWhy = "连续 10 秒读不到付费票数，没法确认有没有扣付费票";
-                else if (freeNow >= 0 && free - freeNow > freeBudget) stopWhy = "免费票扣了 " + (free - freeNow) + " 张，超过这轮该扣的 " + freeBudget + " 张";
-                else if (snap.Total > cap || snap.Completed > cap) stopWhy = "游戏报的场数 " + snap.Completed + "/" + snap.Total + " 超过兜底上限 " + cap + " 场";
-                else if (snap.Total > count) stopWhy = "游戏报的总场数 " + snap.Total + " 比助手要求的 " + count + " 场多";
-                else if (dailyStopAsked) stopWhy = "玩家要求停止";
-                else if (nowAt - lastProgressAt > stallLimit) { stalled = true; stopWhy = "超过 " + (int)stallLimit + " 秒没有新的一场打完"; }
-                if (stopWhy != "")
-                {
-                    DailyLog(t.Name + "：" + stopWhy + "，取消剩下的后台战斗");
-                    cancelAt = nowAt;
-                }
-            }
-            if (stopWhy != "")
-            {
-                if (nowAt - cancelAt > 60f)
-                {
-                    // 取消后 60 秒还没停下：不再等，结果标失败并提醒去大厅横幅看
-                    stalled = true;
-                    cancelGaveUp = true;
-                    break;
-                }
-                // 还没在取消中：发取消，没生效每 10 秒重发一次
-                if (!snap.Cancelling && (cancelTryAt == 0f || nowAt - cancelTryAt >= 10f))
-                {
-                    cancelTryAt = nowAt;
-                    yield return DailySend(t, "取消后台自动战斗", delegate { BgCancel(mode); });
-                    if (dailySent && !DailyOk()) cancelFailed = true;
-                    if (!dailySent) DailyLog(t.Name + "：游戏没发取消请求（还没进入运行状态），10 秒后再试");
-                }
-            }
+            BattlePlanBatch(freeLeft, perBattle, boost, target - played, out count, out batchBoost);
+            if (count <= 0) break;
+            DailyLog(t.Name + "：还剩免费票 " + freeLeft + " 张，再开一批 " + count + " 场（" + BattleCostText(perBattle, batchBoost) + "）");
         }
         dailyBattleBusy = false;
+
+        var first = batches[0];
+        if (!first.Accepted) { t.State = "fail"; t.Result = first.StartError; yield break; }
         t.Live = "打完了，核对票数和任务…";
 
         // 9. 结果：胜负、VP、票数，再刷新任务看服务器计没计数
+        var ran = batches.Where(x => x.Accepted).ToList();
+        var lastBatch = ran[ran.Count - 1];
+        int completed = ran.Sum(x => x.Last.Completed), total = ran.Sum(x => x.Last.Total);
+        int win = ran.Sum(x => x.Last.Win), lose = ran.Sum(x => x.Last.Lose);
+        string stopWhy = string.Join("；", ran.Where(x => x.StopWhy != "").Select(x => x.StopWhy).ToArray());
+        bool stalled = ran.Any(x => x.Stalled), cancelFailed = ran.Any(x => x.CancelFailed);
+        bool lostTrack = ran.Any(x => x.LostTrack), cancelGaveUp = ran.Any(x => x.CancelGaveUp);
+        bool paidUsed = ran.Any(x => x.PaidUsed);
         long paidAfter = BattleTickets(paidType), freeAfter = BattleTickets(freeType);
         long jewelAfter = BattleTickets(ὥὢὩὬὬὣὦὮὢὫὪ.Jewelry), freeJewelAfter = BattleTickets(ὥὢὩὬὬὣὦὮὢὫὪ.FreeJewelry);
         dailyBattleInfo = DailyBattleInfo() ?? dailyBattleInfo;
         if (paidAfter >= 0 && paidAfter < paid) paidUsed = true;
         bool jewelUsed = (jewel >= 0 && jewelAfter >= 0 && jewelAfter < jewel) || (freeJewel >= 0 && freeJewelAfter >= 0 && freeJewelAfter < freeJewel);
         if (jewelUsed) paidUsed = true;
-        string summary = "后台打了 " + last.Completed + "/" + last.Total + " 场" + (boost > 1 ? "（每场加速 " + boost + " 倍）" : "") + "：胜 " + last.Win + " 负 " + last.Lose;
-        if (last.StartVp != 0 || last.UpdatedVp != 0) summary += "，积分 " + last.StartVp + " → " + last.UpdatedVp;
+        string summary = "后台打了 " + completed + "/" + total + " 场" + BattleBoostText(ran) + "：胜 " + win + " 负 " + lose;
+        int startVp = ran[0].Last.StartVp, endVp = 0;
+        foreach (var x in ran) if (x.Last.UpdatedVp != 0) endVp = x.Last.UpdatedVp;
+        if (startVp != 0 || endVp != 0) summary += "，积分 " + startVp + " → " + endVp;
         if (!unlimited) summary += "，免费票 " + free + " → " + freeAfter;
-        if (last.State == Define_BackgroundBattleStateType.BbstInterrupted.ToString() && stopWhy == "") summary += "（服务器中断了这轮后台战斗）";
+        if (lastBatch.Last.State == Define_BackgroundBattleStateType.BbstInterrupted.ToString() && stopWhy == "") summary += "（服务器中断了这轮后台战斗）";
+        string laterStartError = "";
+        for (int i = 1; i < batches.Count; i++)
+            if (!batches[i].Accepted) { laterStartError = batches[i].StartError; summary += "（第 " + (i + 1) + " 批没开成：" + laterStartError + "）"; }
         DailyLog(t.Name + "：" + summary + (lostTrack ? "（游戏的后台战斗记录没了，多半是赛季到点）" : ""));
 
-        yield return new WaitForSecondsRealtime(1.5f);   // 等游戏打完后自己发的用户信息刷新回来
         string missionText = "";
-        yield return DailySend(t, "刷新任务", delegate { ὠὤὫὣὥὧὢὭὯὬὫ.ὦὥὡὢὩὡὩὣὯὩὩ(true, null, false); }, true);
-        if (DailyOk())
+        if (!topUp)
         {
-            var after = BattleMissionRows(t, mode);
-            if (after.Count > 0)
+            yield return DailySend(t, "刷新任务", delegate { ὠὤὫὣὥὧὢὭὯὬὫ.ὦὥὡὢὩὡὩὣὯὩὩ(true, null, false); }, true);
+            if (DailyOk())
             {
-                missionText = "任务 " + string.Join("、", after.Select(row => row.Text).ToArray());
-                bool moved = after.Any(row => row.Done || counted.Any(old => old.Table.Id == row.Table.Id && row.Value > old.Value));
-                if (last.Completed > 0 && counted.Count > 0 && !moved) missionText += "（服务器没给任务计数：后台战斗可能不算任务，要实机确认）";
+                var after = BattleMissionRows(t, mode);
+                if (after.Count > 0)
+                {
+                    missionText = "任务 " + string.Join("、", after.Select(row => row.Text).ToArray());
+                    bool moved = after.Any(row => row.Done || counted.Any(old => old.Table.Id == row.Table.Id && row.Value > old.Value));
+                    if (completed > 0 && counted.Count > 0 && !moved) missionText += "（服务器没给任务计数：后台战斗可能不算任务，要实机确认）";
+                }
             }
         }
 
@@ -294,7 +302,7 @@ public sealed partial class GearAssistant
             t.Result = spent + "（已取消剩下的）：" + text;
             t.Alert = modeName + "后台战斗动了付费资源：" + spent + "。已取消；去大厅" + modeName + "横幅和背包核对";
         }
-        else if (lostTrack && last.Completed == 0)
+        else if (lostTrack && completed == 0)
         {
             t.State = "fail";
             t.Result = "开打后读不到游戏的后台战斗记录（赛季到点或游戏更新）：去大厅" + modeName + "横幅看";
@@ -305,9 +313,10 @@ public sealed partial class GearAssistant
             t.Result = (cancelGaveUp ? "取消 60 秒后还没停下" : stalled ? "超时停下" : "取消失败") + "：" + text + "；后台战斗可能还在服务器上跑，去大厅" + modeName + "横幅看";
             if (cancelGaveUp || cancelFailed) t.Alert = modeName + "后台战斗没能确认停下（" + stopWhy + "）：可能还在服务器上跑，去大厅" + modeName + "横幅手动停";
         }
-        else if (last.Completed > 0)
+        else if (completed > 0)
         {
-            if (t.State == "fail") t.Result = t.Result + "；" + text;
+            // 后面一批被服务器拒绝时 DailySend 已标失败、写了原因，原因也在 summary 里了，不重复
+            if (t.State == "fail") t.Result = (t.Result != "" && t.Result != laterStartError ? t.Result + "；" : "") + text;
             else Got(t, text);
         }
         else
@@ -315,6 +324,166 @@ public sealed partial class GearAssistant
             if (t.State != "fail") t.State = "none";
             t.Result = "一场都没打完：" + text;
         }
+    }
+
+    // 一批：调游戏的开始，每秒读状态等它打完；付费票 / 钻石变少、免费票多扣、超过兜底场数、读不到付费票、玩家停止、太久没进度就调游戏自己的取消（输赢不管）。
+    // paid / jewel / freeJewel 是整轮开打前的数（哪一批都不许比它少），b.FreeBefore 是这一批开打前的免费票
+    IEnumerator BgRunBatch(DailyTask t, Define_BattleModeType mode, BgBatch b, ὥὢὩὬὬὣὦὮὢὫὪ freeType, ὥὢὩὬὬὣὦὮὢὫὪ paidType, long paid, long jewel, long freeJewel, bool unlimited)
+    {
+        int count = b.Count, boost = b.Boost, cap = b.CapLeft;
+        long free = b.FreeBefore;
+        // 开打：调用游戏自带的后台自动战斗（与弹窗「后台」开关点确定相同；镜中之战第三个参数是加速倍率）
+        yield return DailySend(t, "开始后台自动战斗 " + count + " 场" + (boost > 1 ? "（每场 " + boost + " 倍）" : ""), delegate { BgStart(mode, count, boost); });
+        if (!dailySent)
+        {
+            var now = BgRead(mode);
+            b.StartError = "游戏没接受开始后台战斗" + (now.Exists && !now.Stopped ? "（已有一轮在 " + now.Process + "）" : "（条件不满足，看 BepInEx 日志 [BackgroundBattle]）");
+            yield break;
+        }
+        if (!DailyOk()) { b.StartError = t.Result != "" ? t.Result : "服务器拒绝开始后台战斗"; yield break; }   // DailySend 已写失败原因
+        b.Accepted = true;
+
+        long freeBudget = unlimited ? long.MaxValue : (long)count * b.PerRun;   // 这一批最多该扣的免费票
+        int interval = BgStatusInterval();
+        float stallLimit = Math.Max(300f, interval * 2f + 60f);
+        float startAt = Time.realtimeSinceStartup, lastProgressAt = startAt, cancelAt = 0f, cancelTryAt = 0f, paidBlindSince = -1f;
+        int lastCompleted = -1;
+        string stopWhy = "";
+        var snap = BgRead(mode);
+        b.Last = snap;
+        dailyBattleBusy = true;
+        DailyLog(t.Name + "：服务器已接受，后台开打（游戏每 " + interval + " 秒自己查一次进度；超过 " + (int)stallLimit + " 秒没有新一场打完就取消）");
+        while (true)
+        {
+            yield return new WaitForSecondsRealtime(1f);
+            snap = BgRead(mode);
+            if (snap.Error || !snap.Exists) { b.LostTrack = true; break; }   // 赛季到点时游戏会清掉记录
+            b.Last = snap;
+            if (snap.Stopped) break;
+            float nowAt = Time.realtimeSinceStartup;
+            if (snap.Completed != lastCompleted)
+            {
+                if (snap.Completed > 0) DailyLog(t.Name + "：进度 " + snap.Completed + "/" + snap.Total + "，胜 " + snap.Win + " 负 " + snap.Lose);
+                lastCompleted = snap.Completed;
+                lastProgressAt = nowAt;
+            }
+            t.Live = BgLiveText(snap, count, boost, nowAt - startAt, interval, stopWhy);
+            if (stopWhy == "")
+            {
+                long paidNow = BattleTickets(paidType), freeNow = BattleTickets(freeType);
+                long jewelNow = BattleTickets(ὥὢὩὬὬὣὦὮὢὫὪ.Jewelry), freeJewelNow = BattleTickets(ὥὢὩὬὬὣὦὮὢὫὪ.FreeJewelry);
+                if (paidNow < 0) { if (paidBlindSince < 0f) paidBlindSince = nowAt; } else paidBlindSince = -1f;
+                if (paidNow >= 0 && paidNow < paid) { b.PaidUsed = true; stopWhy = "付费票变少了（" + paid + " → " + paidNow + "）"; }
+                else if ((jewel >= 0 && jewelNow >= 0 && jewelNow < jewel) || (freeJewel >= 0 && freeJewelNow >= 0 && freeJewelNow < freeJewel))
+                { b.PaidUsed = true; stopWhy = "钻石变少了（付费 " + jewel + " → " + jewelNow + "，免费 " + freeJewel + " → " + freeJewelNow + "）"; }
+                else if (paidBlindSince >= 0f && nowAt - paidBlindSince > 10f) stopWhy = "连续 10 秒读不到付费票数，没法确认有没有扣付费票";
+                else if (freeNow >= 0 && free - freeNow > freeBudget) stopWhy = "免费票扣了 " + (free - freeNow) + " 张，超过这批该扣的 " + freeBudget + " 张";
+                else if (snap.Total > cap || snap.Completed > cap) stopWhy = "游戏报的场数 " + snap.Completed + "/" + snap.Total + " 超过兜底上限还剩的 " + cap + " 场";
+                else if (snap.Total > count) stopWhy = "游戏报的总场数 " + snap.Total + " 比助手要求的 " + count + " 场多";
+                else if (dailyStopAsked) stopWhy = "玩家要求停止";
+                else if (nowAt - lastProgressAt > stallLimit) { b.Stalled = true; stopWhy = "超过 " + (int)stallLimit + " 秒没有新的一场打完"; }
+                if (stopWhy != "")
+                {
+                    DailyLog(t.Name + "：" + stopWhy + "，取消剩下的后台战斗");
+                    cancelAt = nowAt;
+                }
+            }
+            if (stopWhy != "")
+            {
+                if (nowAt - cancelAt > 60f)
+                {
+                    // 取消后 60 秒还没停下：不再等，结果标失败并提醒去大厅横幅看
+                    b.Stalled = true;
+                    b.CancelGaveUp = true;
+                    break;
+                }
+                // 还没在取消中：发取消，没生效每 10 秒重发一次
+                if (!snap.Cancelling && (cancelTryAt == 0f || nowAt - cancelTryAt >= 10f))
+                {
+                    cancelTryAt = nowAt;
+                    yield return DailySend(t, "取消后台自动战斗", delegate { BgCancel(mode); });
+                    if (dailySent && !DailyOk()) b.CancelFailed = true;
+                    if (!dailySent) DailyLog(t.Name + "：游戏没发取消请求（还没进入运行状态），10 秒后再试");
+                }
+            }
+        }
+        b.StopWhy = stopWhy;
+        dailyBattleBusy = false;
+    }
+
+    // 这一批打几场、每场几倍：按选项倍率 boost 能打满一场就按它打（最多 left 场）；剩的免费票不够这个倍率一场、
+    // 但够 1 倍一场时，降到票刚好够的倍率打一场，把零头用完（镜中之战的「加速」，竞技场 boost 是 0 不降）
+    static void BattlePlanBatch(long free, int perBattle, int boost, int left, out int count, out int batchBoost)
+    {
+        count = 0;
+        batchBoost = boost;
+        if (left <= 0 || perBattle <= 0 || free < perBattle) return;
+        long full = free / ((long)perBattle * Math.Max(1, boost));
+        if (full >= 1 || boost <= 1) { count = (int)Math.Min(full, (long)left); return; }
+        batchBoost = (int)Math.Min(free / perBattle, (long)boost - 1);
+        count = 1;
+    }
+
+    // 「每场 20 张（加速 20 倍 × 1 张）」
+    static string BattleCostText(int perBattle, int boost)
+    {
+        int unit = Math.Max(1, boost);
+        return "每场 " + perBattle * unit + " 张（" + (unit > 1 ? "加速 " + unit + " 倍 × " : "") + perBattle + " 张）";
+    }
+
+    // 结果里的倍率：一批「（每场加速 20 倍）」；几批倍率不同「（2 场加速 20 倍 + 1 场加速 10 倍）」；都是 1 倍不写
+    static string BattleBoostText(List<BgBatch> ran)
+    {
+        if (ran.All(x => x.Boost <= 1)) return "";
+        if (ran.Select(x => x.Boost).Distinct().Count() == 1) return "（每场加速 " + ran[0].Boost + " 倍）";
+        return "（" + string.Join(" + ", ran.Select(x => x.Last.Completed + " 场" + (x.Boost > 1 ? "加速 " + x.Boost + " 倍" : " 1 倍")).ToArray()) + "）";
+    }
+
+    // ================= 自动打补打（隐藏项，排在邮件和活动收尾后面） =================
+    // 自动打要推进每日 / 每周任务，所以排在领任务奖励前面；可之后领任务、通行证、邮件还可能发来免费票，到「今天还剩」时原样剩着
+    // （12-09 实机：镜中之战 2 场 × 20 倍打完 40 → 0，领完奖励又有 10 张）。这里只在「免费票全部打完」时补：
+    // 主项这轮跑过、没出错（动了付费资源、没能停下的都不补），剩的免费票够 1 倍一场，就按同样的选项和保护再开一轮后台战斗。
+    // 开关跟着「镜中之战自动打」「黄金竞技场自动打」（FollowHiddenTasks）；结果并进主项那一行。
+    IEnumerator DailyBattleWrap(DailyTask t)
+    {
+        var parts = new List<string>();
+        foreach (var mode in new[] { Define_BattleModeType.Pvp, Define_BattleModeType.Colosseum })
+        {
+            if (dailyStopAsked) break;
+            bool pvp = mode == Define_BattleModeType.Pvp;
+            string modeName = pvp ? "镜中之战" : "黄金竞技场";
+            var main = dailyTasks.FirstOrDefault(task => task.Id == (pvp ? "pvpauto" : "colosseumauto"));
+            if (main == null || (main.State != "done" && main.State != "none")) continue;   // 这轮没跑（关着 / 没选 / 已停止）或出了错
+            if (DailyOption(pvp ? "pvpMode" : "colosseumMode", DailyOption("autoBattleMode", 1)) != 1) continue;
+            if (!pvp && BattleColosseumUnlimited()) continue;
+            long free = BattleTickets(pvp ? ὥὢὩὬὬὣὦὮὢὫὪ.FreePVPTicket : ὥὢὩὬὬὣὦὮὢὫὪ.ColosseumTicketFree);
+            int perBattle = pvp ? BattlePvpTicketsPerBattle() : 1;
+            if (free < 0 || perBattle <= 0) { parts.Add(modeName + "：读不到免费票数，没补打"); continue; }
+            if (free < perBattle) { parts.Add(modeName + "：没有新到的免费票"); continue; }
+            DailyLog(t.Name + "：" + modeName + "打完后又有免费票 " + free + " 张（领任务 / 通行证 / 邮件等奖励发的），补打");
+            var sub = new DailyTask { Id = main.Id, Group = main.Group, Name = main.Name + "（领奖后补打）" };
+            yield return DailyBackgroundBattle(sub, mode, true);
+            t.Live = "";
+            string what = sub.Result != "" ? sub.Result : "没有可做的";
+            parts.Add(modeName + "：" + what);
+            if (sub.Alert != "") { main.Alert = sub.Alert; t.Alert = sub.Alert; }
+            if (sub.State == "fail")
+            {
+                t.State = "fail";
+                main.State = "fail";
+                main.Result = (main.Result != "" ? main.Result + "；" : "") + "领奖后补打出错：" + what;
+            }
+            else if (sub.Done > 0)
+            {
+                t.Done += sub.Done;
+                main.Result = (main.State == "done" && main.Result != "" ? main.Result + "；" : "") + "领奖后补打：" + what;
+                main.Done += sub.Done;
+                main.State = "done";
+                RememberDailyDone(main);
+            }
+        }
+        if (parts.Count == 0) parts.Add("没有要补打的（只在「免费票全部打完」时补）");
+        t.Result = string.Join("；", parts.ToArray());
     }
 
     // 正在打时给 F10 / 终端看的一行：第几场、胜负、用了多久、预计几点结束。

@@ -69,11 +69,34 @@
     }, 2000);
   }
 
+  // ---- 启动卡片：接口 /api/app-prefs 由 tools/app/LocalServer.cs 提供，存在 captures/app-prefs.json，默认关 ----
+  let launchEl = null;
+  async function loadLaunch() {
+    if (!launchEl) return;
+    let on = null, err = '';
+    try {
+      const r = await fetch('/api/app-prefs', { cache: 'no-store' });
+      if (r.ok) on = !!(await r.json()).launchGameOnStart; else err = '这个功能需要重开一次「格鲁菲终端.exe」才有';
+    } catch { err = '本地服务没有响应'; }
+    launchEl.innerHTML = `<header><h2>启动</h2></header>
+      <p class="muted">打开格鲁菲终端时，是否顺带通过官方启动器启动游戏（游戏已在运行时不会重复启动）。改完下次打开终端生效。</p>
+      ${on === null ? `<small class="muted">${esc(err)}</small>` : `<div class="toolbar" style="margin:8px 0 0">
+        <button class="btn sm ${on ? 'ghost' : 'primary'}" data-act="launch-pref" data-on="0">不自动启动游戏（默认）</button>
+        <button class="btn sm ${on ? 'primary' : 'ghost'}" data-act="launch-pref" data-on="1">打开终端时自动启动游戏</button>
+      </div>`}`;
+  }
+  async function setLaunch(on) {
+    const r = await artPost('/api/app-prefs', { launchGameOnStart: on });
+    App.toast(r?.ok ? (on ? '已开启：下次打开终端时自动启动游戏' : '已关闭：打开终端时不再自动启动游戏') : (r?.error || '本地服务没有响应'));
+    loadLaunch();
+  }
+
   App.register('settings', {
     render(el) {
       const s = App.analysis.settings;
       el.innerHTML = `<div class="page-head"><div class="titles"><div class="eyebrow">系统 · 设置</div><h1>设置</h1><p class="lede">这些参数只影响本地分析，保存后立即重算。资源档位的三条线是经验值，攻略没有给出具体数字。</p></div></div>
         <section class="card" id="appearance" style="max-width:920px;margin-bottom:16px"></section>
+        <section class="card" id="launch" style="max-width:920px;margin-bottom:16px"></section>
         <section class="card" style="max-width:920px">
           <header><h2>装备分析参数</h2><button class="btn sm ghost more" data-act="reset">恢复默认</button></header>
           ${FIELDS.map(([key, label, help, step]) => `<div class="field"><label for="f-${key}"><b>${label}</b></label>
@@ -95,11 +118,14 @@
       globalThis.BD2Themes?.mount(el.querySelector('#appearance'));
       artEl = el.querySelector('#art');
       loadArt();
+      launchEl = el.querySelector('#launch');
+      loadLaunch();
     },
     action(name, act) {
       if (globalThis.BD2Themes?.action(name, act)) return;
       if (name === 'art-mode') return setArtMode(act.dataset.mode);
       if (name === 'art-refresh') return refreshArt();
+      if (name === 'launch-pref') return setLaunch(act.dataset.on === '1');
       if (name === 'save') {
         const settings = {};
         for (const input of document.querySelectorAll('#view-settings input[data-key]')) {

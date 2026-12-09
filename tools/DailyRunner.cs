@@ -140,7 +140,7 @@ public sealed partial class GearAssistant
         public Func<DailyTask, IEnumerator> Run;
         public bool Spends;               // 会花行动力 / 门票（扫荡类）：终端里单独标出来
         public bool Ready;                // 已实现：按用户要求做好的（助手 0.6.0 起全部是）；false 只给以后临时挂上的试验项
-        public bool Untested;             // 新做 · 待测试：0.6.0 新做或改过、还没实机跑过的（终端 / F10 单独一块列出来）
+        public bool Untested;             // 新做 · 待测试：0.6.0 新做或改过、还没实机跑过的（12-09 起终端 / F10 都不再单独列，和已实现合成「日常项目」）
         public bool DefaultOn = true;     // 默认开关（与分类无关：花行动力 / 门票、要真打、要玩家决定的默认关）
         public bool Enabled = true;
         public bool Hidden;               // 不列在终端 / F10（0.6.12，「活动收尾」并入「领取奖励和代币」）：开关跟着主项，见 FollowHiddenTasks；仍在清单里按顺序执行
@@ -235,25 +235,38 @@ public sealed partial class GearAssistant
         return dailyBuild;
     }
 
-    // 隐藏项跟着主项（0.6.12）：「活动收尾」（eventwrap，仍排在邮件后面）的开关 = 「领取奖励和代币」（eventmission）的开关
+    // 隐藏项跟着主项（0.6.12）：「活动收尾」（eventwrap，仍排在邮件后面）的开关 = 「领取奖励和代币」（eventmission）的开关；
+    // 「自动打补打」（battlewrap）= 镜中之战 / 黄金竞技场自动打有一个开着就开（它自己再看各主项这轮跑没跑）
     void FollowHiddenTasks()
     {
         var main = dailyTasks.FirstOrDefault(task => task.Id == "eventmission");
         var wrap = dailyTasks.FirstOrDefault(task => task.Id == "eventwrap");
         if (main != null && wrap != null) wrap.Enabled = main.Enabled;
+        var battleWrap = dailyTasks.FirstOrDefault(task => task.Id == "battlewrap");
+        if (battleWrap != null) battleWrap.Enabled = dailyTasks.Any(task => (task.Id == "pvpauto" || task.Id == "colosseumauto") && task.Enabled);
+    }
+
+    // 没列进 order 的项（存顺序之后助手新加的，例如「自动打补打」）接在默认顺序里它前面最近一个已列出的项后面，
+    // 不再一律排到最后（排到「今天还剩」后面就晚了）；默认顺序里它前面一个都没列的排最前，不在默认清单里的排最后
+    static double DailyOrderRank(string id, List<string> saved, string[] defaults)
+    {
+        int at = saved.IndexOf(id);
+        if (at >= 0) return at;
+        int def = Array.IndexOf(defaults, id);
+        if (def < 0) return saved.Count + 0.5;
+        for (int i = def - 1; i >= 0; i--)
+        {
+            int anchor = saved.IndexOf(defaults[i]);
+            if (anchor >= 0) return anchor + 0.5 + def * 0.0001;
+        }
+        return -1 + def * 0.0001;
     }
 
     void ApplyDailyOrder()
     {
         var saved = dailyOrder ?? new List<string>();
         var defaults = dailyDefaultIds ?? new string[0];
-        var sorted = dailyTasks.OrderBy(task =>
-        {
-            int at = saved.IndexOf(task.Id);
-            if (at >= 0) return at;
-            int def = Array.IndexOf(defaults, task.Id);
-            return saved.Count + (def >= 0 ? def : defaults.Length);
-        }).ToList();
+        var sorted = dailyTasks.OrderBy(task => DailyOrderRank(task.Id, saved, defaults)).ToList();
         dailyTasks.Clear();
         dailyTasks.AddRange(sorted);
     }
@@ -822,6 +835,11 @@ public sealed partial class GearAssistant
         GUILayout.EndHorizontal();
     }
 
+    // F10「项目」卡片的分组，与终端日常页（ui/view-daily.js 的 groupOf / SECTION_DEFS）相同：
+    // 实现了的（Ready）不论待测试与否合成「日常项目」一组，没实现的另成一组；组内顺序就是 dailyTasks 的顺序
+    // （ApplyDailyOrder 按终端存的 daily-plan.json order 排过），所以两边的先后一致。改分组时两边一起改（selftest 会核对）
+    static readonly string[] DailySections = { "日常项目", "未实现" };
+
     void DrawDailyTab()
     {
         Card(dailyRunning ? sFocus : dailyLevel >= 2 ? sAlert : sCard, "一键日常", () =>
@@ -840,12 +858,11 @@ public sealed partial class GearAssistant
         {
             Heading("项目");
             GUILayout.Label("左边胶囊是开关（这里改只管本次游戏）；「▶ 执行」只做这一项，关着的也做，用来单独测试。", Colored(CMuted, false));
-            foreach (int section in new[] { 0, 1, 2 })
+            for (int section = 0; section < DailySections.Length; section++)
             {
-                var rows = dailyTasks.Where(task => !task.Hidden && (section == 0 ? task.Ready && !task.Untested : section == 1 ? task.Ready && task.Untested : !task.Ready)).ToList();
+                var rows = dailyTasks.Where(task => !task.Hidden && (section == 0) == task.Ready).ToList();
                 if (rows.Count == 0) continue;
-                string title = section == 0 ? "已实现" : section == 1 ? "新做 · 待测试" : "试验中";
-                GUILayout.Label(title + "  <size=12><color=#a0a6b0>" + rows.Count + " 项 · 开着 " + rows.Count(task => task.Enabled) + (section == 1 ? " · 还没实机跑过" : "") + "</color></size>", sSection ?? Colored(CAmber, true));
+                GUILayout.Label(DailySections[section] + "  <size=12><color=#a0a6b0>" + rows.Count + " 项 · 开着 " + rows.Count(task => task.Enabled) + "</color></size>", sSection ?? Colored(CAmber, true));
                 foreach (var task in rows) DrawDailyItem(task);
             }
         });

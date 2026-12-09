@@ -20,14 +20,14 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("格鲁菲终端")]
 [assembly: AssemblyProduct("格鲁菲终端")]
 [assembly: AssemblyCopyright("Copyright © 2026 YuuseiP")]
-[assembly: AssemblyVersion("0.0.1.0")]
-[assembly: AssemblyFileVersion("0.0.1.0")]
-[assembly: AssemblyInformationalVersion("0.0.1")]
+[assembly: AssemblyVersion("0.0.2.0")]
+[assembly: AssemblyFileVersion("0.0.2.0")]
+[assembly: AssemblyInformationalVersion("0.0.2")]
 
 public static class Program
 {
     // 0.0.1 = 首个公开版（内部开发版号到 0.6.2 为止，之后按公开版号继续）
-    public const string AppVersion = "0.0.1"; // 版本号只改这里（同时改上面的 AssemblyVersion）
+    public const string AppVersion = "0.0.2"; // 版本号只改这里（同时改上面的 AssemblyVersion）
     public static string Root, Runtime;
 
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
@@ -168,7 +168,7 @@ public sealed class AppForm : Form
             ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)12288 | SecurityProtocolType.Tls;
             serverOk = server.Start();
             if (!serverOk) { message.Text = "本地服务启动失败\n\n" + server.StartError; return; }
-            if (Program.LaunchGameOnStart) server.LaunchGame();
+            if (Program.LaunchGameOnStart || server.AutoLaunchGame()) server.LaunchGame(); // 设置页开关，默认关
             InitView();
         };
         FormClosing += (s, e) =>

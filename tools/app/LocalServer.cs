@@ -282,6 +282,7 @@ public sealed class LocalServer
             case "/api/launch-game":
                 if (request.Method == "POST") { string error = LaunchGame(); SendJson(stream, 200, error == "" ? Obj("ok", true) : Obj("ok", false, "error", error)); return; }
                 break;
+            case "/api/app-prefs": AppPrefs(stream, request); return;
             case "/api/stop-game":
                 if (request.Method == "POST") { string error = StopGame(); SendJson(stream, 200, error == "" ? Obj("ok", true) : Obj("ok", false, "error", error)); return; }
                 break;
@@ -760,6 +761,40 @@ public sealed class LocalServer
         }
         catch { }
         return "browndust2:games/10000002?usn=0";
+    }
+
+    // 设置页「打开终端时自动启动游戏」：存在 captures/app-prefs.json 的 launchGameOnStart，默认关。
+    // 只在终端新启动时生效（AppForm.Shown）；--launch-game 参数不受这个开关影响。
+    string AppPrefsFile() { return Path.Combine(Root, "captures", "app-prefs.json"); }
+
+    public bool AutoLaunchGame()
+    {
+        object value;
+        var prefs = ReadJson(AppPrefsFile());
+        return prefs != null && prefs.TryGetValue("launchGameOnStart", out value) && value is bool && (bool)value;
+    }
+
+    void AppPrefs(Stream stream, Request request)
+    {
+        if (request.Method == "POST")
+        {
+            Dictionary<string, object> body = null;
+            try { body = Json.Deserialize<Dictionary<string, object>>(request.Text); }
+            catch { }
+            object value;
+            if (body == null || !body.TryGetValue("launchGameOnStart", out value) || !(value is bool)) { SendJson(stream, 400, Obj("ok", false, "error", "launchGameOnStart 必须是 true / false")); return; }
+            lock (fileLock)
+            {
+                var prefs = ReadJson(AppPrefsFile()) ?? new Dictionary<string, object>();
+                prefs["launchGameOnStart"] = (bool)value;
+                Directory.CreateDirectory(Path.GetDirectoryName(AppPrefsFile()));
+                WriteAtomic(AppPrefsFile(), Json.Serialize(prefs));
+            }
+            Log((bool)value ? "已开启：打开终端时自动启动游戏" : "已关闭：打开终端时自动启动游戏");
+            SendJson(stream, 200, Obj("ok", true));
+            return;
+        }
+        SendJson(stream, 200, Obj("ok", true, "launchGameOnStart", AutoLaunchGame()));
     }
 
     public string LaunchGame()

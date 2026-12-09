@@ -29,7 +29,7 @@ public sealed partial class GearAssistant
     // 每个小游戏最多发几次游玩请求（终端选项 eventGameMax，默认 100，限 1..1000）
     int EvGameMax()
     {
-        int n = DailyOption("eventGameMax", 100);
+        int n = DailyOption("eventGameMax", 300);
         if (n < 1) n = 1;
         if (n > 1000) n = 1000;
         return n;

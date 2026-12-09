@@ -691,8 +691,69 @@
     App.render();
   }
 
+  // ---------- 卡片收起 / 展开（12-09）：各页面里带标题行的卡片（.card > header）点标题切换，收起时只留标题行；
+  // 不在卡片里的分段标题（.section-title）同样能点：收起它下面紧跟的内容，碰到下一个分段标题或本来就能折叠的 details.more-list 为止 ----------
+  // 状态存在页面设置 App.store.cardFold（{ '页面:卡片': true 收起 / false 展开 }，存进 captures/app-state.json），只记点过的；
+  // 卡片键 = data-fold，没有就用标题文字（去掉空白、标点和 .tag 等标签；数字保留，「第 1 队」「第 2 队」各记各的）。
+  // 页面重画后由 MutationObserver 按存下的状态补上 class（在浏览器画出来之前，不闪）；页面自己先画好 folded 的（日常页）也照样认。
+  // 标题行里的链接、按钮、输入框等照常点，不触发收起。抽屉（#drawer）里的卡片不在页面里，不收起
+  const FOLD_SKIP = 'a, button, input, select, textarea, label, summary, [data-act], [data-item], .seg';
+  App.foldKey = el => {
+    if (el.dataset.fold) return el.dataset.fold;
+    const h = el.querySelector(':scope > header h2, :scope > header h3, :scope > h2')?.cloneNode(true);
+    if (!h) return '';
+    h.querySelectorAll('.tag, .count, .badge').forEach(x => x.remove());
+    const text = h.textContent.replace(/[\s.,:：·/（）()%+-]+/g, '').slice(0, 40);
+    return text && el.classList.contains('section-title') ? `sec:${text}` : text;
+  };
+  App.isFolded = (view, key, def = false) => {
+    const map = App.store?.cardFold, k = `${view}:${key}`;
+    return map && typeof map === 'object' && k in map ? map[k] === true : def;
+  };
+  const foldTarget = card => {
+    const view = card.closest('#main > .view')?.id.replace(/^view-/, '');
+    const key = view ? App.foldKey(card) : '';
+    return view && key ? { view, key } : null;
+  };
+  // 分段标题管的内容：后面的兄弟元素，到下一个分段标题或 details.more-list 为止
+  const sectionBody = title => {
+    const list = [];
+    for (let el = title.nextElementSibling; el && !el.matches('.section-title, details.more-list'); el = el.nextElementSibling) list.push(el);
+    return list;
+  };
+  function applyFolds() {
+    for (const card of document.querySelectorAll('#main > .view .card')) {
+      if (!card.querySelector(':scope > header')) continue;
+      const t = foldTarget(card);
+      if (!t) continue;
+      card.classList.add('fold-card');
+      card.classList.toggle('folded', App.isFolded(t.view, t.key, card.dataset.foldDefault === '1'));
+    }
+    for (const title of document.querySelectorAll('#main > .view .section-title')) {
+      const body = sectionBody(title), t = body.length ? foldTarget(title) : null;
+      title.classList.toggle('fold-title', !!t);
+      const folded = !!t && App.isFolded(t.view, t.key);
+      title.classList.toggle('folded', folded);
+      body.forEach(el => el.classList.toggle('fold-hidden', folded));
+    }
+  }
+  App.toggleFold = el => {
+    const t = foldTarget(el);
+    if (!t) return;
+    const next = !el.classList.contains('folded');
+    App.store.cardFold = { ...(App.store.cardFold ?? {}), [`${t.view}:${t.key}`]: next };
+    applyFolds();
+    App.saveStore();
+  };
+  new MutationObserver(applyFolds).observe($('#main'), { childList: true, subtree: true });
+
   // ---------- 全局点击 ----------
   document.addEventListener('click', event => {
+    const foldHead = event.target.closest('#main > .view .card > header, #main > .view .section-title.fold-title');
+    if (foldHead) {
+      const skip = event.target.closest(FOLD_SKIP);
+      if (!skip || !foldHead.contains(skip)) { App.toggleFold(foldHead.matches('header') ? foldHead.parentElement : foldHead); return; }
+    }
     const item = event.target.closest('[data-item]');
     const act = event.target.closest('[data-act]');
     if (act) {

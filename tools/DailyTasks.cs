@@ -22,14 +22,22 @@ public sealed partial class GearAssistant
     // 助手 0.6.0 起清单全部按用户要求做完（auto-daily.md §6 R1–R7、§4 第 2 / 3 批），分两类：
     // - 已实现：0.5.x 做好、在新客户端上至少跑过一次的；
     // - 新做 · 待测试（Untested）：0.6.0 新做或按 R1 / R3 / R6 改过的，还没实机跑过（用户 12-04 下午测）。
-    // 默认开 / 关与分类无关：花行动力 / 门票、要真打、要玩家决定的默认关（DailyDefaultOffIds），其余默认开。
+    // 默认开 / 关与分类无关（DailyDefaultOffIds）；12-09 起默认开关和默认顺序（DailyDefaultOrder）都照作者当天实际在用的设置，新装的人也是这一套。
     // 顺序按 §6 R1，0.6.4 起活动单独成一段（R8，用户 12-06：先获取一共都有什么活动，再全部领取并做完，防止活动过期）：
     //   ① 不依赖任务的收益 → ② 推进任务进度的动作（咨询、剧情、精炼 / 分解、狩猎、救赎之塔、自动打）
     //   → ③ 活动：活动一览 → 领取（活动扫荡、「领取奖励和代币」= 烟花、商店免费、活动任务）→ 花掉（「领取活动兑换奖励」= 小游戏、兑换：代币领到手再兑）
     //   → ④ 任务类奖励（每日 / 每周 → 成就 → 通行证：任务给通行证经验）→ ⑤ 邮件（通行证等奖励发进邮箱）
     //   → ⑥ 活动收尾（再领一次活动任务、新到的代币再兑、快结束还有剩的标红）→ 今日任务 → 今天还剩
     static readonly string[] DailyUntestedIds = { "myroom", "supporter", "huntdispatch", "level", "counsel", "story", "eventsweep", "roguesweep", "eventmission", "achieve", "pass", "mail", "eventspend", "pvpauto", "colosseumauto", "todayquest" };
-    static readonly string[] DailyDefaultOffIds = { "counsel", "eventsweep", "roguesweep", "colosseumauto" };
+    // 12-09 用户定：作者当天的 daily-plan.json 开关就是默认。默认关的只有这几项；「狩猎派遣收队」（huntdispatch）同时隐藏，
+    // 终端和 F10 都不列，隐藏后拨不了开关，所以必须默认关（计划里手动 on 了才做）
+    static readonly string[] DailyDefaultOffIds = { "huntdispatch", "myroom", "story", "todayquest", "colosseumauto" };
+    // 默认顺序（12-09 用户定，= 作者当天 daily-plan.json 的 order；隐藏的「自动打补打」接在「活动收尾」后面，和它在旧默认顺序里的位置一致）。
+    // 下面 list.Add 的先后只是按功能分段写，建完清单后按这张表重排；表里没有的项（以后新加的）排在它在 list.Add 里前一项的后面
+    static readonly string[] DailyDefaultOrder = {
+        "colosseumauto", "pvpauto", "customer", "followers", "guild", "statue", "cafe", "trap", "life", "freegacha",
+        "counsel", "supporter", "huntdispatch", "level", "myroom", "story", "dailyrefine", "dailymelt", "hunt", "roguesweep",
+        "eventsweep", "eventmission", "mission", "achieve", "pass", "mail", "eventwrap", "battlewrap", "todayquest", "eventspend", "remain" };
 
     List<DailyTask> BuildDailyTasks()
     {
@@ -43,43 +51,44 @@ public sealed partial class GearAssistant
         // 常客排在餐馆前：领常客互动会推进常客笔记进度，先领常客，餐馆一项才能把新可领的笔记一起领掉
         list.Add(NewTask("customer", GSettle, "格鲁菲餐厅常客（晶石）", "与每日结算「格鲁菲餐厅 · 常客 · 结算」相同：常客互动奖励全部领取（晶石等），没有可领的记「已做过」", DailyCustomer));
         list.Add(NewTask("cafe", GSettle, "餐馆营业额 + 常客笔记", "与每日结算「餐馆营业额现状 · 结算」相同：营业满最短时间就结算累计收益；常客笔记满足条件的奖励一并领（排在常客后面）", DailyCafe));
-        list.Add(NewTask("trap", GSettle, "渔笼收获", "与每日结算「渔笼收获情况 · 回收」相同：渔笼累计的鱼和奖励（默认不自动卖鱼，终端可改）", DailyTrap));
+        list.Add(NewTask("trap", GSettle, "渔笼收获", "与每日结算「渔笼收获情况 · 回收」相同：渔笼累计的鱼和奖励（默认自动卖鱼，终端可改）", DailyTrap));
         list.Add(NewTask("life", GSettle, "助手工作情况", "与每日结算「助手工作情况 · 结算」相同：生活助手累计的奖励", DailyLife));
         list.Add(NewTask("freegacha", GSettle, "每日免费招募（服装 / 装备）", "与每日结算两行招募相同：只用今天的免费次数，绝不花钻石；结果写抽到了什么", DailyFreeGacha));
         list.Add(NewTask("supporter", GClaim, "助战奖励", "别人借用你助战角色给的奖励（与好友界面「助战奖励 · 全部领取」相同）", DailySupporter));
-        list.Add(NewTask("huntdispatch", GIdle, "狩猎派遣收队", "已到时间的狩猎派遣收队领奖（不重新派遣，派遣会花行动力）", DailyHuntDispatch));
+        var huntDispatch = NewTask("huntdispatch", GIdle, "狩猎派遣收队", "已到时间的狩猎派遣收队领奖（不重新派遣，派遣会花行动力）", DailyHuntDispatch);
+        huntDispatch.Hidden = true; list.Add(huntDispatch); // 12-09 隐藏、默认关（见 DailyDefaultOffIds）
         list.Add(NewTask("level", GClaim, "账号等级奖励", "升级后还没领的等级奖励", DailyLevel));
         // ================= ② 推进任务进度的动作 =================
         // 每日任务「进入小屋」（助手 0.5.4，tools/DailyMyRoom.cs）：服务器在收到自己小屋数据请求时计数
         list.Add(NewTask("myroom", "每日任务", "进入一次小屋（每日任务）", "与在大厅点「小屋」相同：先发一次进自己小屋时游戏发的请求（不切场景），再刷新任务向服务器核对「进入小屋」任务涨了；没涨就真的进一次小屋场景、3 秒后关掉回大厅（终端选项可关）；今天已经进过的记「已做过」", DailyMyRoom));
-        // 快速咨询（R3）：默认关 = 留给玩家；打开后按终端选项 counselMode 自动挑能涨的，或只按终端排好的名单（tools/Friendship.cs）
-        list.Add(NewTask("counsel", GBond, "快速咨询", "默认关（留给你自己咨询）。打开后：终端「好感」卡片选「自动」= 只挑还能涨好感、今天没咨询过、已解锁快速咨询的服装，离升级最近的先做；选「按名单」= 只咨询你勾进名单的，按名单顺序。卡在觉醒 / 潜能上限或满级的不碰，结果写角色名和等级变化", DailyCounsel));
+        // 快速咨询（R3）：12-09 起默认开；按终端选项 counselMode 自动挑能涨的，或只按终端排好的名单（tools/Friendship.cs）
+        list.Add(NewTask("counsel", GBond, "快速咨询", "终端「好感」卡片选「自动」= 只挑还能涨好感、今天没咨询过、已解锁快速咨询的服装，离升级最近的先做；选「按名单」= 只咨询你勾进名单的，按名单顺序。卡在觉醒 / 潜能上限或满级的不碰，结果写角色名和等级变化", DailyCounsel));
         list.Add(NewTask("story", GBond, "每日剧情", "今天还没看的每日剧情", DailyStory));
         // 通行证每天要精炼、分解装备（助手 0.5.2，tools/DailyGear.cs）；清单来自终端养成页同步的 gear-ops.json
         list.Add(NewTask("dailyrefine", GGear, "每日精炼（通行证）", "每天精炼一件：先挑养成页「有用」清单里还没精炼到目标（≤ 18 分）的，专武优先；都到位了就挑任意一件专武只精炼 1 次（连续精炼 目标 24、次数 1，精炼不会掉分），没有专武再挑别的满级装备。同一天做过就跳过", DailyRefine));
         list.Add(NewTask("dailymelt", GGear, "每日分解（通行证）", "养成页分解清单（规划器判定没用的）先强化到分解档位再分解；游戏锁 / 本地锁 / 穿戴中 / 末日之书穿戴 / 保护名单的绝不分解。今天免费招募刚抽到的装备：先让采集器马上出快照、等终端按新快照重新同步清单（最多 90 秒）再一起分；终端没开就只分清单里已有的", DailyMelt));
         var hunt = NewTask("hunt", GSettle, "狩猎（狩猎场 / 冒险航线：哥布林遗迹 · 史莱姆王国 · 圣石洞穴）", "与每日结算狩猎四行相同（后三行就是冒险航线 / 天空之路，用扫荡打，不进野外地图）、地点用游戏每行默认选的那一关：火把全给圣石洞穴；米饭全给带「+100%」加成的行（几行都有就平分），都没加成时给狩猎场", DailySettleHunt);
         hunt.Spends = true; list.Add(hunt);
-        // 扫荡：只用游戏界面上有「扫荡」按钮的玩法，只花免费行动力 / 免费门票；默认关（花在哪一关要玩家点头）
-        var sweep = NewTask("roguesweep", GSweep, "救赎之塔扫荡", "默认关。免费门票全部扫在能快速通关的最高层（与大厅的「快速通关」相同；正在一局里时不扫）", DailyRogueSweep);
+        // 扫荡：只用游戏界面上有「扫荡」按钮的玩法，只花免费行动力 / 免费门票（12-09 起两项都默认开）
+        var sweep = NewTask("roguesweep", GSweep, "救赎之塔扫荡", "免费门票全部扫在能快速通关的最高层（与大厅的「快速通关」相同；正在一局里时不扫）", DailyRogueSweep);
         sweep.Spends = true; list.Add(sweep);
         // 自动打（R7，助手 0.6.0，tools/DailyBattle.cs）：游戏自带的「后台自动战斗」（自动战斗弹窗里开「后台」后点确定的同一个函数），
         // 不进战斗场景、没有结算窗口；只用免费票，付费票一少立刻取消；终端选项（0.6.3 起两边分开）：
-        // pvpMode / colosseumMode：0 = 只打够今天任务要的场数（默认），1 = 免费票全打完，2 = 自定义场数 pvpCount / colosseumCount；
-        // pvpBoost：镜中之战每场消耗几倍门票（游戏弹窗「加速」，1 = 默认，0 = 跟游戏弹窗上次设的一样）
-        var pvp = NewTask("pvpauto", GSettle, "镜中之战自动打", "用游戏自带的后台自动战斗打镜中之战，只用免费票；场数（任务要的 / 免费票打完 / 自定义）和每场消耗几倍门票（游戏的「加速」）在终端「选项」里设，默认只打任务要的、每场 1 倍；输赢不管，一轮最多 40 场，付费票 / 钻石一少、免费票多扣就取消并醒目提醒", DailyPvpAuto);
+        // pvpMode / colosseumMode：0 = 只打够今天任务要的场数，1 = 免费票全打完（12-09 起默认，没设过时看旧键 autoBattleMode），2 = 自定义场数 pvpCount / colosseumCount；
+        // pvpBoost：镜中之战每场消耗几倍门票（游戏弹窗「加速」，12-09 起默认 20，超过上限按上限；0 = 跟游戏弹窗上次设的一样）
+        var pvp = NewTask("pvpauto", GSettle, "镜中之战自动打", "用游戏自带的后台自动战斗打镜中之战，只用免费票；场数（任务要的 / 免费票打完 / 自定义）和每场消耗几倍门票（游戏的「加速」）在终端「选项」里设，默认免费票全部打完、每场 20 倍（超过游戏上限按上限）；剩的票不够这个倍率一场时降倍率再打一场；选「免费票全部打完」时，领完任务 / 通行证 / 邮件后新到的免费票在邮件后面再补打；输赢不管，一轮最多 40 场，付费票 / 钻石一少、免费票多扣就取消并醒目提醒", DailyPvpAuto);
         pvp.Spends = true; list.Add(pvp);
         var colosseum = NewTask("colosseumauto", GSettle, "黄金竞技场自动打", "默认关。同上，打黄金竞技场：只用免费票，场数在终端「选项」里设（竞技场没有加速）；本赛季不限次数时「免费票打完」按任务场数算；输赢不管，一轮最多 100 场", DailyColosseumAuto);
         colosseum.Spends = true; list.Add(colosseum);
         // ================= ③ 活动：先列出全部开放中的活动，再领取，最后花掉（助手 0.6.4，tools/DailyEvents.cs） =================
         // 0.6.3 前兑换排在活动任务前面，兑换时活动任务给的代币还没领（12-06 实机：3.5 周年兑换所硬币持有 0，一个没换）
-        sweep = NewTask("eventsweep", GSweep, "活动关卡扫荡", "默认关。免费活动 AP 全部扫在最新活动里已三星、允许扫荡的最难一关（与活动关卡的「扫荡」按钮相同）；排在活动任务前，扫荡算任务进度、掉的代币一起兑", DailyEventSweep);
+        sweep = NewTask("eventsweep", GSweep, "活动关卡扫荡", "免费活动 AP 全部扫在最新活动里已三星、允许扫荡的最难一关（与活动关卡的「扫荡」按钮相同）；排在活动任务前，扫荡算任务进度、掉的代币一起兑", DailyEventSweep);
         sweep.Spends = true; list.Add(sweep);
         // 活动任务排在小游戏和兑换前：任务奖励里有兑换代币、小游戏道具（骰子等）
         // 领取奖励和代币（0.6.12）：原「烟花活动」「活动商店免费商品」「活动任务」合成一项，依次做；没有烟花活动、商店没有免费商品的那段不显示
         list.Add(NewTask("eventmission", GEvent, "领取奖励和代币", "依次：活动一览（列出开放中的活动、3 天内结束的排前，只读）→ 今天的烟花奖励（开着烟花活动才有）→ 活动商店里标价 0、还有剩余次数的免费商品（不花货币；真钱 / 钻石标价的永远不碰）→ 开放中的活动任务（含 Pickup / 助力任务）：每个页签「全部领取」，先领快结束的；领到的代币和道具排在兑换前面接着用；已结束的活动整个跳过；邮件后面的「活动收尾」（补领、补兑、重新列一遍）也归这一项，这一项关着它也不做", DailyEventClaim));
-        // 需要兑换（0.6.11）：原「活动小游戏」「活动兑换（箱子）」合成一项。兑换默认开；小游戏在选项 eventSpendGames 里打开才玩（花背包里的活动道具，默认关），玩完再兑
-        var spend = NewTask("eventspend", GEvent, "领取活动兑换奖励", "排在活动任务后面（任务给的代币领到手再兑）：用活动代币把开放中活动的兑换箱一页页兑完（与兑换界面「最大」相同，兑空自动翻页），快结束的先兑；活动商店里同一种代币还要买的限购商品先留够，活动最后一天（商店也不比它晚结束）不再留；不花钻石或付费道具。选项里打开「也玩活动小游戏」后，先玩开放中的骰子盘、宾果、拼图等（花背包里的活动道具，默认关），再兑", DailyEventSpend);
+        // 需要兑换（0.6.11）：原「活动小游戏」「活动兑换（箱子）」合成一项。兑换默认开；小游戏看选项 eventSpendGames（花背包里的活动道具，12-09 起默认开），玩完再兑
+        var spend = NewTask("eventspend", GEvent, "领取活动兑换奖励", "排在活动任务后面（任务给的代币领到手再兑）：用活动代币把开放中活动的兑换箱一页页兑完（与兑换界面「最大」相同，兑空自动翻页），快结束的先兑；活动商店里同一种代币还要买的限购商品先留够，活动最后一天（商店也不比它晚结束）不再留；不花钻石或付费道具。选项里打开「也玩活动小游戏」后，先玩开放中的骰子盘、宾果、拼图等（花背包里的活动道具，默认开），再兑", DailyEventSpend);
         spend.Spends = true; list.Add(spend);
         // ================= ④ 任务类奖励：刚做完的任务一起结算 =================
         list.Add(NewTask("mission", GSettle, "每日 / 每周任务", "与每日结算「任务」行相同：每日、每周两页各「全部领取」，再领进度奖励", DailyMission));
@@ -92,6 +101,10 @@ public sealed partial class GearAssistant
         // 活动收尾（0.6.12）：并入「领取奖励和代币」，但仍排在邮件后面跑一遍，所以是隐藏项，开关跟着「领取奖励和代币」（FollowHiddenTasks）
         var wrap = NewTask("eventwrap", GEvent, "活动收尾（并入「领取奖励和代币」）", "排在邮件后面：再领一次活动任务（兑换 / 小游戏刚做完的），邮件或任务里新到的代币再兑一次（「活动任务」「活动兑换」关着的不做）；最后重新列一遍活动，3 天内结束、还有奖励没领 / 代币没换 / 道具没玩的标红提醒", DailyEventWrap);
         wrap.Hidden = true; list.Add(wrap);
+        // 自动打补打（tools/DailyBattle.cs）：自动打排在任务奖励前面，任务 / 通行证 / 邮件发来的免费票在这里补打（只在「免费票全部打完」时）。
+        // 隐藏项，开关跟着「镜中之战自动打」「黄金竞技场自动打」（FollowHiddenTasks），结果并进主项那一行
+        var battleWrap = NewTask("battlewrap", GSettle, "自动打补打（领奖后新到的免费票）", "排在邮件和活动收尾后面：镜中之战 / 黄金竞技场选了「免费票全部打完」、这轮已经自动打过的，领完任务、通行证、邮件后又有免费票就再打一轮（同样只用免费票、同样的保护）", DailyBattleWrap);
+        battleWrap.Hidden = true; battleWrap.Spends = true; list.Add(battleWrap);
         // ---- 最后：列出今天还没做的 ----
         // 今日任务：游戏没有今日任务的快速通关（IsQuickPlay 是主线 / 支线剧情的），只读状态（tools/DailyEventPlay.cs）
         list.Add(NewTask("todayquest", GRemain, "今日任务（只看状态）", "游戏没有今日任务的快速通关，只能在任务板接了去做：这里只查还能接几个、进行中几个（与打开任务板时发的查询相同），不改任何进度", DailyTodayQuest));
@@ -103,6 +116,9 @@ public sealed partial class GearAssistant
             task.DefaultOn = Array.IndexOf(DailyDefaultOffIds, task.Id) < 0;
             task.Enabled = task.DefaultOn;
         }
+        // 按 DailyDefaultOrder 重排（与 DailyOrderRank 同一规则：表里没有的接在 list.Add 里前一项后面）
+        string[] built = list.Select(task => task.Id).ToArray();
+        list = list.OrderBy(task => DailyOrderRank(task.Id, DailyDefaultOrder.ToList(), built)).ToList();
         // 默认顺序（终端「恢复默认顺序」或 daily-plan.json 没有 order 时用）
         dailyDefaultIds = list.Select(task => task.Id).ToArray();
         return list;
@@ -618,7 +634,7 @@ public sealed partial class GearAssistant
     // 渔笼收获：先用 ὩὢὨὨὣὩὪὬὢὭὨ.ὣὨὦὫὦὢὮὩὭὥὤ(false, null) 刷新渔笼状态（DailySettlementUI.SetUI:904），
     // 按 FishingTrapSettlementButton.IsUnlocked / IsCanSettlement 与 ὤὣὦὩὡὧὩὥὥὦὢ.ὧὨὬὪὭὯὨὧὠὠὥ / ὤὦὡὤὫὢὮὧὭὫὥ 判断解锁及是否满 FishTrapFrequency 秒。
     // 领取调用 ὩὢὨὨὣὩὪὬὢὭὨ.ὧὠὫὮὯὦὬὦὩὣὡ(sell, false, 回调, false)（ὤὣὦὩὡὧὩὥὥὦὢ.cs:221-230：第 2 参 showPopup=false、第 4 参 showLoading=false）；
-    // 结算界面自动卖鱼读 PlayerPrefs("AvatarFishTrapResultPopupUI_IsOnAutoSell", 1)，本插件保持终端选项 trapAutoSell（默认 false）。
+    // 结算界面自动卖鱼读 PlayerPrefs("AvatarFishTrapResultPopupUI_IsOnAutoSell", 1)，本插件保持终端选项 trapAutoSell（12-09 起默认 true）。
     // 回应 handler 会更新 ὦὭὯὫὥὬὧὬὨὬὩ 与游戏日程，领完再查一次向服务器核对。
     IEnumerator DailyTrap(DailyTask t)
     {
@@ -633,7 +649,7 @@ public sealed partial class GearAssistant
         double elapsedSec;
         int freqSec;
         bool canSettle = TrapCanSettle(out elapsedSec, out freqSec);
-        bool sell = DailyFlag("trapAutoSell", false);
+        bool sell = DailyFlag("trapAutoSell", true);
         var user = ὩὣὦὮὡὬὦὮὦὭὢ.ὠὫὬὡὦὪὧὢὪὤὦ;
         var fishInven = ὩὢὨὨὣὩὪὬὢὭὨ.ὣὦὪὭὨὡὢὬὥὤὮ();
         int fishCount = fishInven != null ? fishInven.Count : 0;

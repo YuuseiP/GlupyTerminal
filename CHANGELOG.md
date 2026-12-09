@@ -1,5 +1,19 @@
 # 更新记录 / Changelog
 
+## 0.0.2 · 2026-12-09
+
+界面整理、默认选项调整，日常更省心。UI tidy-up, new defaults and easier daily runs.
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.0.2 · 游戏内助手插件 `AccountSnapshot.dll` 0.0.2 · 适配的游戏客户端与 0.0.1 相同 / same supported game client as 0.0.1。从 0.0.1 升级：关掉终端和游戏，用新包覆盖文件夹，再运行一次 `install-plugin.cmd` 更新插件 / To upgrade: close the terminal and the game, overwrite the folder with the new package, then run `install-plugin.cmd` again.
+
+- 一键日常 · 镜中之战 / 黄金竞技场自动打：选「免费票全部打完」时，领完每日 / 每周任务、通行证、邮件后又有新到的免费票，会在邮件后面再补打一轮；镜中之战每场多倍消耗时，剩的票不够一场就降倍率再打一场，不再剩零头。Daily run · Mirror War / Golden Arena auto battle: with "use all free tickets", free tickets received later in the run (missions, pass, mail) are now spent in a follow-up round after mail; with Mirror War boost above 1×, leftover tickets that don't cover a full boosted match are spent on one match at a lower boost.
+- 一键日常：执行顺序里没存过的新项，现在排在默认顺序里它前一项的后面，不再一律排到最后。Daily run: tasks added after you saved a custom order now slot in after their default predecessor instead of going to the end.
+- 一键日常页：「待测试」「已实现」不再分栏，合成一张「日常项目」卡片；每张卡片点标题可以收起 / 展开（会记住）；「狩猎派遣收队」隐藏并默认关。Daily page: the "testing" / "done" tabs are merged into one task list; every card can be collapsed by clicking its title (remembered); "Hunt dispatch collection" is hidden and off by default.
+- 所有页面的卡片和分段标题都能点标题收起 / 展开（会记住）。Every card and section heading on every page can be collapsed by clicking its title (remembered).
+- 一键日常的默认开关和默认顺序换成作者自己在用的一套：快速咨询、活动关卡扫荡、救赎之塔扫荡改为默认开；默认关的只剩进入小屋、每日剧情、今日任务、黄金竞技场自动打（和隐藏的狩猎派遣收队）。「选项」的默认值也一样：镜中之战 / 黄金竞技场打到免费票用完、镜中之战每场 20 倍门票（超过游戏上限按上限）、渔笼自动卖鱼、活动代币全部换完、也玩活动小游戏（每个最多 300 次）。已经改过开关或选项的人不受影响。Daily run defaults now follow the author's own setup: quick counseling, event stage sweep and Tower of Redemption sweep are on by default; only My Room visit, daily story, today's quests and Golden Arena auto battle (plus the hidden hunt dispatch) are off. Options follow suit: Mirror War / Golden Arena use all free tickets, Mirror War 20× boost (capped at the game limit), auto-sell fish from traps, spend all event tokens, also play event minigames (up to 300 each). Switches and options you already changed are kept.
+- 游戏内 F10「日常」页：项目也合成一组，和终端日常页同样分组、同样顺序（终端里手动排的顺序在 F10 也一样）。In-game F10 daily tab: tasks use the same grouping and order as the terminal's daily page, including your custom order.
+- 设置页新增「启动」：打开终端时是否顺带通过官方启动器启动游戏，默认关（存在 `captures/app-prefs.json`）。Settings: new "Start" option to launch the game via the official launcher when the terminal opens; off by default.
+
 ## 0.0.1 · 2026-12-09
 
 首个公开版。First public release.
