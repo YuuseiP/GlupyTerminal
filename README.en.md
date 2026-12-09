@@ -1,0 +1,218 @@
+# GlupyTerminal (格鲁菲终端)
+
+**An unofficial automation assistant for the PC version of BD2**: a desktop terminal (team setups, gear progression, Book of Doom, gear analysis, pull history…) plus an in-game F10 assistant plugin (BepInEx 5). The terminal works out the plans; the in-game assistant carries them out.
+
+[中文](README.md) · [Changelog](CHANGELOG.md) · [Disclaimer](DISCLAIMER.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+> [!WARNING]
+> **Read the [Disclaimer](DISCLAIMER.md) before using this.** This is an unofficial fan-made tool with no connection to BD2's developer or publisher. It runs inside the game process via BepInEx and automates the game. **Third-party programs like this may violate the game's Terms of Service and your account may be penalized. You use it at your own risk.**
+>
+> - The terminal UI and the in-game panel are **Chinese only** for now, and the data comes from a Chinese community wiki.
+> - The in-game plugin **only supports specific game client builds** (see the [Changelog](CHANGELOG.md)). After a game update it disables its own features and shows a popup (the game keeps working); wait for a plugin release that supports the new build.
+
+The name comes from Glupy (格鲁菲), as in the in-game Glupy Diner.
+
+## Contents
+
+- [Features](#features)
+- [Requirements](#requirements)
+- [Option 1: let an AI agent install it](#option-1-let-an-ai-agent-install-it)
+- [Option 2: manual install (full tutorial)](#option-2-manual-install-full-tutorial)
+- [Everyday use](#everyday-use)
+- [After a game update](#after-a-game-update)
+- [Uninstall](#uninstall)
+- [Troubleshooting](#troubleshooting)
+- [Data and privacy](#data-and-privacy)
+- [Building from source](#building-from-source)
+- [License and notices](#license-and-notices)
+
+## Features
+
+**Desktop terminal `格鲁菲终端.exe`** (single window + tray icon; its local server listens on `127.0.0.1` only)
+
+| Page | What it does |
+|---|---|
+| Overview (总览) | Assistant connection status, one-click task center (syncs plans to the in-game assistant), account summary |
+| Daily (日常) | Toggles, order and options for the one-click daily routine (PvP modes use free tickets only) |
+| Teams (配队) | Picks team setups from community guides (judged by SP / CD), one-click gear for a setup, turn-by-turn tactics guide, PvP attack / defense / gear |
+| Growth (养成) | One-click upgrade / refine / dismantle lists (dismantling is confirmed again in game), lock suggestions, sub-stat rerolls |
+| Book of Doom (末日之书) | Gear sets with one-click equip, crafting list, lineup suggestions |
+| Gear analysis (装备分析) | Scores gear against the community wiki's "graduation" panels |
+| Costume presets (服装预设) | Mark which costumes count as damage dealers; team and gear logic follow it |
+| Collection / Pull history | Collection progress; rainbow-pull timeline and current banner analysis |
+| Mod settings (MOD 设置) | Edits BepInEx plugin configs with Chinese labels (applied on next game start) |
+| Settings (设置) | Three UI themes, image / video backgrounds, art cache |
+
+**In-game assistant plugin `AccountSnapshot.dll`** (a BepInEx 5 plugin)
+
+- **F10** assistant panel: overview / daily / growth / equip / teams / battle / fishing
+- **F7** one-click daily routine: rewards, missions, mail, event exchanges, free shop items, in order
+- **F11** auto fishing
+- Account snapshots: reads characters, costumes, gear and resources for the terminal (read-only)
+- Executes plans synced from the terminal: equipping, upgrading / refining / dismantling, formation per guide, etc.
+- Dismantle guard: asks before you manually dismantle locked or useful gear
+- Version guard: disables itself on unsupported client builds
+
+## Requirements
+
+| Requirement | Notes |
+|---|---|
+| Windows 10 / 11, 64-bit | |
+| BD2 PC (installed through the official launcher) | The plugin supports specific client builds only, see the [Changelog](CHANGELOG.md) |
+| [BepInEx 5.4.22 (x64)](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.22) | Mod loader, tutorial below. Only tested with 5.4.22; BepInEx 6 is not supported |
+| [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) | Renders the terminal window; usually preinstalled on Windows 11 |
+| [Node.js](https://nodejs.org/) LTS (recommended) | Used at startup to sync guides, panels and the art cache; the terminal still opens without it, but that data won't update |
+
+## Option 1: let an AI agent install it
+
+If you use an AI agent that can operate your computer (Claude Code, Codex, Cursor, Antigravity…), send it this sentence:
+
+```text
+Install GlupyTerminal for me by following https://raw.githubusercontent.com/YuuseiP/GlupyTerminal/main/AGENT_INSTALL.md, and ask me before anything that needs my confirmation or my hands.
+```
+
+The agent downloads the release, checks your setup, installs BepInEx and the plugin, points snapshots at the terminal, and tells you what it did. The full agent runbook is [AGENT_INSTALL.md](AGENT_INSTALL.md).
+
+## Option 2: manual install (full tutorial)
+
+### Step 1: download and extract the terminal
+
+1. Download `GlupyTerminal-win-x64.zip` from [Releases](https://github.com/YuuseiP/GlupyTerminal/releases/latest).
+2. Extract it to a **permanent** location, e.g. `D:\Games`, which gives you `D:\Games\GlupyTerminal`. Don't move it afterwards (the plugin writes snapshots into it) and avoid admin-only folders such as `C:\Program Files`.
+
+```text
+GlupyTerminal\
+├─ 格鲁菲终端.exe          ← the terminal
+├─ install-plugin.cmd      ← one-click plugin installer (can replace step 4)
+├─ plugin\
+│  └─ AccountSnapshot.dll  ← the in-game assistant plugin
+├─ ui\  data\  tools\ …    ← UI, data and scripts
+└─ README.md  LICENSE …
+```
+
+### Step 2: find the game folder
+
+The game folder is **the folder that contains `BrownDust II.exe`**. Games installed by the official launcher are usually in:
+
+```text
+D:\Neowiz\Browndust2\BrownDust2_10000002
+```
+
+(The drive letter depends on what you chose at install time; it may also be any other folder you picked.) If unsure: start the game → Task Manager → right-click `BrownDust II` → "Open file location". Below it is called `<game folder>`.
+
+### Step 3: install BepInEx 5
+
+1. **Fully exit the game and the official launcher.**
+2. Download [`BepInEx_x64_5.4.22.0.zip`](https://github.com/BepInEx/BepInEx/releases/download/v5.4.22/BepInEx_x64_5.4.22.0.zip) (official BepInEx GitHub release, ~600 KB). It must be the Windows **x64**, **5.4.x** build.
+3. Extract **everything** in the zip into `<game folder>`, next to `BrownDust II.exe`:
+
+   ```text
+   <game folder>\
+   ├─ BrownDust II.exe
+   ├─ BrownDust II_Data\
+   ├─ BepInEx\              ← new
+   │  └─ core\
+   ├─ winhttp.dll           ← new
+   ├─ doorstop_config.ini   ← new
+   └─ changelog.txt         ← new
+   ```
+
+4. Start the game once, wait for the title screen, then quit. BepInEx creates `BepInEx\config\`, `BepInEx\plugins\` and the log `BepInEx\LogOutput.log`; that means it works (the first start is a bit slower).
+5. Open `<game folder>\BepInEx\config\BepInEx.cfg` in Notepad, find the `[Chainloader]` section and change
+
+   ```ini
+   HideManagerGameObject = false
+   ```
+
+   to
+
+   ```ini
+   HideManagerGameObject = true
+   ```
+
+   **This is required**: the current game build removes BepInEx's manager object on the first frame; without this setting the plugin loads but never does anything.
+
+### Step 4: add the plugin DLL
+
+> Shortcut: with the game closed, double-click `install-plugin.cmd` in the terminal folder. It does all of this step plus step 3.5 (finds the game folder, backs up an older plugin, changes only the settings it needs). If BepInEx isn't installed yet, run `.\install-plugin.cmd -InstallBepInEx` in PowerShell to download and install BepInEx 5.4.22 from its official GitHub release.
+
+Manually:
+
+1. Create the folder `AccountSnapshot` in `<game folder>\BepInEx\plugins\`.
+2. Copy `plugin\AccountSnapshot.dll` from the terminal folder into it:
+
+   ```text
+   <game folder>\BepInEx\plugins\AccountSnapshot\AccountSnapshot.dll
+   ```
+
+   There must be only one `AccountSnapshot.dll` under `plugins`; delete older copies first.
+3. Tell the plugin to write snapshots into the terminal folder: create (or open) `<game folder>\BepInEx\config\local.browndust.snapshot.cfg` and make sure it contains these two lines (use your own terminal folder followed by `\captures\account`):
+
+   ```ini
+   [Export]
+   Directory = D:\Games\GlupyTerminal\captures\account
+   ```
+
+   If the file already has other content, change only the `Directory` line under `[Export]`. Without it, snapshots go to `<game folder>\AccountSnapshots` and the terminal can't see them.
+
+### Step 5: start and check
+
+1. Double-click `格鲁菲终端.exe`. On first run Windows SmartScreen may say "Windows protected your PC" (the exe is not code-signed); choose "More info → Run anyway".
+2. Click "▶ 启动游戏" (Start game) in the terminal, or start the game from the official launcher as usual, and enter the lobby.
+3. Press **F10** in game. If the assistant panel appears, the plugin is working.
+4. Back in the terminal's Overview page, the "助手连接" (assistant connection) steps should be complete and a snapshot time shown. Done.
+
+## Everyday use
+
+- With both open, the terminal asks the plugin to refresh the snapshot whenever you switch to the terminal window; you can also click "⟳ 手动快照" (manual snapshot) in the status bar.
+- The terminal's one-click buttons only sync plans to the in-game assistant. Anything that changes game data (equipping, upgrading, dismantling…) needs one more click in the F10 panel or a confirmation dialog in game. **Dismantling cannot be undone; check the list before confirming.**
+- One-click daily: press **F7** in game, or start it from the F10 "日常" tab or the terminal's Daily page.
+- Plugin options can be changed on the terminal's Mod settings page; they apply on the next game start.
+
+## After a game update
+
+The plugin has a version guard: when the game client changes, it disables F7 / F10 / F11 and snapshots and shows a popup (you can keep playing normally). Wait for a GlupyTerminal release that supports the new client, then replace `AccountSnapshot.dll` as in [step 4](#step-4-add-the-plugin-dll) (or re-run `install-plugin.cmd`).
+
+## Uninstall
+
+1. Plugin only: delete `<game folder>\BepInEx\plugins\AccountSnapshot\` and, in `<game folder>\BepInEx\config\`, `local.browndust.snapshot.cfg` and `local.browndust.netproxy.cfg`.
+2. BepInEx too: also delete `BepInEx\`, `winhttp.dll`, `doorstop_config.ini` and `changelog.txt` from `<game folder>` (any other BepInEx mods stop working as well).
+3. The terminal: quit it from the tray, then delete its folder and `%LOCALAPPDATA%\BD2Gear` (port record and window cache).
+
+## Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| F10 does nothing | `HideManagerGameObject = true` in `BepInEx.cfg`; `AccountSnapshot` in `<game folder>\BepInEx\LogOutput.log`; if the plugin is silent, the Unity log `%USERPROFILE%\AppData\LocalLow\Gamfs\BrownDust II\Player.log` |
+| Popup "游戏客户端已经更新…还没有适配" (client updated, not supported yet) | See [After a game update](#after-a-game-update) |
+| Assistant connection never turns green / no snapshots | `Directory` in `local.browndust.snapshot.cfg` must point to `<terminal folder>\captures\account`; run `install-plugin.cmd -Check` |
+| Blank terminal window | Install the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) |
+| Guides / panels never update, "没找到 node" | Install [Node.js](https://nodejs.org/) LTS and restart the terminal |
+| Port 4173 in use | The terminal switches ports automatically; the actual port is in `%LOCALAPPDATA%\BD2Gear\port.txt` |
+
+## Data and privacy
+
+- Snapshots, plans and settings stay on your PC in the terminal's `captures\` folder. The project **uploads no account data** and has no analytics or telemetry.
+- The terminal reads public content from the [GameKee BD2 wiki](https://www.gamekee.com/zsca2/) (guides, tiers, panels) and [BD2 DB](https://browndust2-db.souseha.com/) (character and gear art, cached locally).
+- The plugin runs inside the game and only uses the game's own functions and connections. It includes an option to route the game's connections through a local proxy, which is off by default.
+
+## Building from source
+
+You need [PowerShell 7](https://github.com/PowerShell/PowerShell), the .NET Framework 4 compiler that ships with Windows (`csc.exe`) and an installed copy of the game (the plugin compiles against the game's assemblies).
+
+```powershell
+pwsh -File tools/build-app.ps1 -PublicIcon                  # build 格鲁菲终端.exe (WebView2 DLLs are in tools/app/runtime)
+pwsh -File tools/snapshot.ps1 -Action Build                 # build the plugin to captures/build/AccountSnapshot.dll (supported client builds only)
+pwsh -File tools/install-plugin.ps1                         # install the built plugin into the game (game closed)
+node tools/selftest.mjs --quiet                             # self-test
+pwsh -File tools/package-release.ps1                        # build the release zip into dist/
+```
+
+Both the terminal and the plugin are limited to C# 5 (the compiler bundled with .NET Framework 4). The plugin calls obfuscated game functions; after a major game update they must be re-checked (`tools/check-obf-names.ps1`).
+
+## License and notices
+
+- The source code in this repository is released under the [MIT License](LICENSE).
+- The MIT License only covers code written for this project. It does **not** cover third-party components, community data, game content or the program icon illustration; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the bundled WebView2 SDK and Montserrat font and for the data sources (GameKee, BD2 DB).
+- BD2 / Brown Dust 2 and all in-game names, images and text belong to NEOWIZ, GAMFS N and other rights holders. This is an unofficial fan project, not affiliated with or endorsed by them.
+- See [DISCLAIMER.md](DISCLAIMER.md) for risks and limitation of liability. Rights holders with concerns can reach out via [Issues](https://github.com/YuuseiP/GlupyTerminal/issues).

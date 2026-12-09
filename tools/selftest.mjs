@@ -1,0 +1,931 @@
+// 本地体检：node tools/selftest.mjs [--quiet]
+// 不联网、不改任何文件。逐项检查语法、wiki 数据、账号快照、服装匹配、攻略解析、选轴判定、装备分析、配装计划。
+// 有 FAIL 时退出码 1。页面层的检查（每个页面能否渲染、按轴配装后的计划）见 tools/selftest-page.js。
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..');
+const quiet = process.argv.includes('--quiet');
+const results = [];
+let section = '';
+const log = (level, text) => { results.push({ section, level, text }); if (!quiet || level !== 'OK') console.log(`  ${level === 'OK' ? '✓' : level === 'WARN' ? '!' : level === 'INFO' ? '·' : '✗'} ${text}`); };
+const ok = t => log('OK', t), warn = t => log('WARN', t), fail = t => log('FAIL', t), info = t => log('INFO', t);
+const head = t => { section = t; console.log(`\n【${t}】`); };
+const sample = (list, n = 5) => list.slice(0, n).join('；') + (list.length > n ? ` …共 ${list.length} 条` : '');
+const guard = (label, fn) => { try { return fn(); } catch (error) { fail(`${label} 抛出异常：${error.stack?.split('\n').slice(0, 3).join(' | ') ?? error}`); return undefined; } };
+
+// ---------- 1. 语法 ----------
+head('语法');
+{
+  const files = [
+    ...fs.readdirSync(ROOT).filter(f => f.endsWith('.js')),
+    ...['ui'].flatMap(d => fs.readdirSync(path.join(ROOT, d)).filter(f => f.endsWith('.js')).map(f => `${d}/${f}`)),
+    ...fs.readdirSync(path.join(ROOT, 'tools')).filter(f => f.endsWith('.mjs') || f.endsWith('.js')).map(f => `tools/${f}`),
+  ];
+  const bad = [];
+  for (const f of files) {
+    const r = spawnSync(process.execPath, ['--check', path.join(ROOT, f)], { encoding: 'utf8' });
+    if (r.status !== 0) bad.push(`${f}：${(r.stderr || '').split('\n').find(l => /Error/.test(l)) ?? r.stderr}`);
+  }
+  bad.length ? bad.forEach(fail) : ok(`${files.length} 个脚本语法正确`);
+}
+
+// ---------- 2. wiki 数据 ----------
+head('wiki 数据');
+globalThis.window = globalThis;
+for (const p of ['part1', 'part2', 'part3']) require(path.join(ROOT, 'data', `${p}.js`));
+const BD = globalThis.BD ?? [];
+{
+  const first = fs.readFileSync(path.join(ROOT, 'data', 'part1.js'), 'utf8').split('\n')[0];
+  const date = first.match(/抓取于\s*(\d{4}-\d{2}-\d{2})/)?.[1];
+  date ? info(`wiki 表抓取于 ${date}，${BD.length} 行，${new Set(BD.map(r => r[0])).size} 名角色`) : fail('data/part1.js 首行没有抓取日期');
+  const badRows = BD.filter(r => r.length !== 17).map(r => `${r[0]}「${r[4]}」字段数 ${r.length}`);
+  const badNums = BD.filter(r => [r[13], r[14]].some(s => String(s).split('/').length < 6 || String(s).split('/').some(x => !Number.isFinite(Number(x))))).map(r => `${r[0]}「${r[4]}」SP/CD「${r[13]}」「${r[14]}」`);
+  const keys = BD.map(r => `${r[15]}-${r[16]}`);
+  const dup = keys.filter((k, i) => keys.indexOf(k) !== i);
+  badRows.length ? fail(`字段数不对：${sample(badRows)}`) : ok('每行 17 个字段');
+  badNums.length ? warn(`SP / CD 不是 6～7 段数字：${sample(badNums)}`) : ok('SP / CD 都是完整数字序列');
+  dup.length ? fail(`服装键重复：${sample(dup)}`) : ok('服装键（content_id-序号）唯一');
+  const panels = guard('data/panels.js', () => require(path.join(ROOT, 'data', 'panels.js')));
+  if (panels) {
+    const age = (Date.now() - Date.parse(panels.fetchedAt)) / 864e5;
+    (age > 3 ? warn : info)(`毕业面板 ${panels.roles?.length ?? 0} 名角色，抓取于 ${panels.fetchedAt}${age > 3 ? '（超过 3 天，下次启动会重抓）' : ''}`);
+  }
+}
+
+// ---------- 3. 账号快照 ----------
+head('账号快照');
+const ACC = path.join(ROOT, 'captures', 'account');
+// 页面读的是 latest-snapshot.js（采集器每次变化都更新）；account-*.json 只在每次开游戏的第一次和手动请求时存档
+let snap = null, snapFile = '';
+try {
+  globalThis.BD2ReceiveSnapshot = (data, name) => { snap = data; snapFile = `latest-snapshot.js（${name}）`; };
+  new Function(fs.readFileSync(path.join(ACC, 'latest-snapshot.js'), 'utf8'))();
+} catch (e) { warn(`latest-snapshot.js 读不出：${e.message}`); }
+if (!snap) {
+  snapFile = fs.readdirSync(ACC).filter(f => /^account-.*\.json$/.test(f)).sort().at(-1) ?? '';
+  if (snapFile) snap = JSON.parse(fs.readFileSync(path.join(ACC, snapFile), 'utf8'));
+}
+if (!snap) fail('captures/account 里没有快照');
+else {
+  const archives = fs.readdirSync(ACC).filter(f => /^account-.*\.json$/.test(f));
+  const mb = archives.reduce((n, f) => n + fs.statSync(path.join(ACC, f)).size, 0) / 1048576;
+  (archives.length > 3 ? warn : info)(`存档快照 ${archives.length} 份，共 ${mb.toFixed(0)} MB${archives.length > 3 ? '（插件每次存档后只留最近 3 份；超出说明还没跑过 0.1.0 插件）' : ''}`);
+  info(`${snapFile}：${snap.characters.length} 名角色、${snap.gear.length} 件装备、${snap.costumes.length} 套服装，采集器 ${snap.generator}`);
+  snap.schema === 3 ? ok('schema 3') : fail(`schema 是 ${snap.schema}，期望 3`);
+  const inst = new Set(snap.characters.map(c => c.instance));
+  const orphan = snap.gear.filter(g => g.owner !== '0' && !inst.has(g.owner));
+  orphan.length ? warn(`${orphan.length} 件装备的主人不在角色列表：${sample(orphan.map(g => `${g.name}#${g.instance}→${g.owner}`))}`) : ok('装备主人都在角色列表里');
+  const per = new Map();
+  for (const g of snap.gear) if (g.owner !== '0') { const k = `${g.owner}:${g.SlotType}`; per.set(k, (per.get(k) ?? 0) + 1); }
+  const doubled = [...per].filter(([, n]) => n > 1).map(([k]) => k);
+  doubled.length ? fail(`同一角色同一部位穿了多件：${sample(doubled)}`) : ok('每名角色每个部位最多一件');
+  const uids = new Set(snap.characters.map(c => c.UniqueCharId));
+  const strayCostume = snap.costumes.filter(c => !uids.has(c.UseUniqueCharId));
+  strayCostume.length ? warn(`${strayCostume.length} 套服装找不到所属角色`) : ok('服装都能找到所属角色');
+  const dupInst = snap.gear.map(g => g.instance).filter((x, i, a) => a.indexOf(x) !== i);
+  dupInst.length ? fail(`装备实例号重复：${sample(dupInst)}`) : ok('装备实例号唯一');
+  // 没名字的道具堆叠：名字由采集器 tools/AccountSnapshot.cs 的 ItemName 查表，这几类（目前都是类型 9）它查不到只留空；页面现在不显示这类道具，不影响功能
+  const nameless = (snap.resources?.stacks ?? []).filter(st => !st.name);
+  if (nameless.length) info(`${nameless.length} 个道具堆叠没有名字（采集器 ItemName 查不到，要改 tools/AccountSnapshot.cs）：${sample(nameless.map(st => `类型 ${st.Type} #${st.Id}×${st.Count}`), 8)}`);
+  else ok('道具堆叠都有名字');
+}
+
+// ---------- 4. 服装匹配 ----------
+head('服装匹配（快照 ↔ wiki 表）');
+const Outfit = require(path.join(ROOT, 'bd2-outfit.js'));
+let matched = null;
+if (snap) {
+  matched = guard('BD2Outfit.matchSnapshot', () => Outfit.matchSnapshot(snap));
+  if (matched) {
+    const roles = new Set(BD.map(r => r[0]));
+    const noWiki = snap.characters.filter(c => !roles.has(c.name)).map(c => c.name);
+    const extraKnown = matched.extra.filter(e => roles.has(e.who));
+    info(`对上 ${Object.keys(matched.outfits).length} 套；wiki 表没有的角色 ${noWiki.length} 名（选轴按名字直接对快照）`);
+    extraKnown.length ? warn(`wiki 表有这名角色、但这套服装对不上（可能是新服装或译名不同）：${sample(extraKnown.map(e => `${e.who}「${e.name}」`), 12)}`) : ok('wiki 表收录的角色，服装全部对上');
+  }
+}
+
+// ---------- 5. 攻略解析 ----------
+head('攻略解析（captures/guides/lib 全部文章）');
+const Guide = require(path.join(ROOT, 'bd2-guide.js'));
+let names = {};
+try { names = JSON.parse(fs.readFileSync(path.join(ROOT, 'captures', 'guides', 'cid-names.json'), 'utf8')); } catch { warn('没有 cid-names.json'); }
+{
+  const LIB = path.join(ROOT, 'captures', 'guides', 'lib');
+  const files = fs.readdirSync(LIB).filter(f => /^a-\d+\.json$/.test(f));
+  let battles = 0, axes = 0;
+  const thrown = [], unnamed = new Set(), noCode = [];
+  for (const f of files) {
+    let rec;
+    try { rec = JSON.parse(fs.readFileSync(path.join(LIB, f), 'utf8')); } catch (e) { thrown.push(`${f} 读不出：${e.message}`); continue; }
+    if (!rec.battles || !Object.keys(rec.battles).length) continue;
+    try {
+      const g = Guide.assembleGuide({ id: rec.id, url: '', title: rec.title, summary: rec.summary, updatedAt: rec.updatedAt, contentNodes: rec.contentNodes, contentHtml: rec.contentHtml, battlesByRef: rec.battles, bdRows: BD, extraNames: names });
+      for (const a of g.axes) {
+        axes++;
+        if (!a.battle) continue;
+        battles++;
+        for (const t of a.battle.teams ?? []) for (const m of t.members ?? []) {
+          if (/^角色#/.test(m.name)) unnamed.add(m.name);
+          if (!m.code && !m.pet) noCode.push(`${rec.id} ${m.name}`);
+        }
+      }
+    } catch (e) { thrown.push(`${rec.id}「${rec.title}」：${e.message}`); }
+  }
+  info(`${files.length} 篇文章，${axes} 条轴，其中 ${battles} 条带排轴`);
+  thrown.length ? fail(`解析失败：${sample(thrown)}`) : ok('全部文章解析无异常');
+  unnamed.size ? warn(`全库有 ${unnamed.size} 名角色没有名字（选轴数据只取近期文章，生成时会自动补）：${sample([...unnamed])}`) : ok('全部角色都有名字');
+  noCode.length ? warn(`成员没有服装代码：${sample(noCode)}`) : ok('成员都有服装代码');
+}
+
+// ---------- 6. 选轴判定 ----------
+head('选轴判定（captures/guides/axes.js）');
+const Axis = require(path.join(ROOT, 'bd2-axis.js'));
+require(path.join(ROOT, 'captures', 'guides', 'axes.js'));
+const AX = globalThis.BD2Axes;
+if (!AX) fail('axes.js 没有 BD2Axes');
+else if (snap) {
+  const age = (Date.now() - Date.parse(AX.generatedAt)) / 36e5;
+  info(`生成于 ${AX.generatedAt}（${age.toFixed(1)} 小时前）`);
+  const ctx = Axis.prepare(snap, BD, Outfit);
+  const status = {}, thrown = [], unnamed = [], rawLabel = [], lackChar = [];
+  let n = 0;
+  for (const [mode, guides] of Object.entries(AX.modes)) for (const g of guides) for (const a of g.axes) {
+    n++;
+    const r = guard(`check ${g.id}#${a.index}`, () => Axis.check(a, ctx, { mode }));
+    if (!r) { thrown.push(`${g.id}#${a.index}`); continue; }
+    status[r.status] = (status[r.status] ?? 0) + 1;
+    for (const t of a.battle?.teams ?? []) for (const m of t.members) if (/^角色#/.test(m.name)) unnamed.push(`${g.id}#${a.index} ${m.name}`);
+    for (const b of r.blockers) {
+      if (/\d{6}-\d+/.test(b.text)) rawLabel.push(`${g.id}#${a.index} ${b.text}`);
+      if (b.kind === 'char') lackChar.push(b.text.replace('缺角色 ', ''));
+    }
+    for (const x of [...r.gaps, ...(r.reqs ?? [])]) if (/undefined|NaN|\[object/.test(x.text + (x.note ?? ''))) fail(`${g.id}#${a.index} 文案有 undefined / NaN：${x.text} ${x.note ?? ''}`);
+  }
+  info(`${n} 条轴：${Object.entries(status).map(([k, v]) => `${Axis.STATUS_TEXT[k] ?? k} ${v}`).join('，')}`);
+  if (!thrown.length) ok('全部轴判定无异常');
+  unnamed.length ? fail(`选轴数据里有没名字的角色：${sample(unnamed)}`) : ok('选轴数据里的角色都有名字');
+  rawLabel.length ? warn(`缺服装只显示代码（名字没解析出来）：${sample(rawLabel)}`) : ok('缺服装都显示了名字');
+  const own = new Set(snap.characters.map(c => c.name));
+  const wrong = [...new Set(lackChar)].filter(n => own.has(n));
+  wrong.length ? fail(`判「缺角色」但账号里有：${wrong.join('、')}`) : ok(`「缺角色」都是账号里确实没有的（${[...new Set(lackChar)].join('、') || '无'}）`);
+  // 每条攻略的 PVP 站位：同一队格子不重复
+  for (const g of AX.modes.pvp ?? []) for (const a of g.axes) for (const t of a.battle?.teams ?? []) {
+    const pos = (t.rounds?.[0] ?? []).filter(x => x.pos >= 0).map(x => x.pos);
+    if (new Set(pos).size !== pos.length) fail(`PVP ${g.id}#${a.index} 站位重复：${pos.join(',')}`);
+    if (pos.some(p => p < 0 || p > 11)) fail(`PVP ${g.id}#${a.index} 站位越界：${pos.join(',')}`);
+  }
+  // 选轴细化：「N 火」= N 级爆发（对照快照 BurstLevel）；「连携 ≤ N」等连携要求只列出、不打勾（缺连击数据）；召唤物出手顺序进逐回合提示
+  {
+    const allAxes = Object.entries(AX.modes).flatMap(([mode, gs]) => gs.flatMap(g => g.axes.map(a => ({ mode, g, a }))));
+    const base = allAxes.find(x => x.mode !== 'pvp' && x.a.battle?.teams?.[0]?.members?.some(m => ctx.chars.has(String(m.cid)) && String(m.name).length >= 2))?.a;
+    const member = base?.battle.teams[0].members.find(m => ctx.chars.has(String(m.cid)) && String(m.name).length >= 2);
+    const reqsOf = (text, globalText = '') => Axis.check({ ...base, text, foldText: '' }, ctx, { mode: 'other', globalText }).reqs;
+    if (!base) warn('找不到能做「N 火」解析用例的轴（第 1 队没有我拥有的角色）');
+    else {
+      const need = reqsOf(`${member.name}刚需3火`).find(q => q.kind === 'burst' && q.n === 3 && q.codes?.length);
+      const mine = need ? Math.max(0, ...need.codes.map(c => ctx.costumes.get(c)?.burst ?? 0)) : null;
+      need && need.ok === (mine >= 3) && /3 火（3 级爆发）/.test(need.text) ? ok(`「${member.name}刚需3火」解析成 3 级爆发要求，按快照爆发 ${mine} 级判 ${need.ok ? '✓' : '✗'}`) : fail(`「${member.name}刚需3火」没解析成 3 级爆发要求：${JSON.stringify(need ?? null)}`);
+      const relaxed = reqsOf(`${member.name}3火（可不开）`).filter(q => q.kind === 'burst' && q.ok !== null);
+      relaxed.length ? fail(`「3火（可不开）」仍判成硬性要求：${relaxed.map(q => q.text).join('；')}`) : ok('「3火（可不开）」不算硬性要求');
+      const noise = [`${member.name}要攒3火种`, `${member.name}需要3个火属性队友`].flatMap(t => reqsOf(t).filter(q => q.kind === 'burst').map(q => `${t} → ${q.text}`));
+      noise.length ? fail(`火种 / 火属性被误认成爆发：${sample(noise)}`) : ok('「火种」「火属性」不误认成爆发');
+      const nick = reqsOf('路人甲2火').find(q => q.kind === 'burst');
+      nick?.ok === null && /昵称/.test(nick.note) ? ok('认不出的昵称「路人甲2火」列为待核对（不打勾也不打叉）') : fail(`认不出的昵称处理不对：${JSON.stringify(nick ?? null)}`);
+      const chainCases = [['连携 ≤ 20', '连携 ≤ 20'], ['连锁不能超过6', '连携 ≤ 6'], ['连锁＜7的限制', '连携 < 7'], ['对魔兽任意部位造成15连锁启动条件技能', '连携 ≥ 15'], ['8连击以上必上', '连携 ≥ 8'], ['还要求低连携', '低连携（没写具体层数）'], ['1连锁给10%增伤', null], ['连携保留', null]];
+      const chainBad = chainCases.filter(([t, want]) => { const q = Axis.chainReq(t); return want === null ? q !== null : !(q && q.text === want && q.ok === null && q.kind === 'chain' && /缺连击数据/.test(q.note)); }).map(([t, want]) => `「${t}」应为 ${want}，实为 ${Axis.chainReq(t)?.text ?? null}`);
+      chainBad.length ? fail(`连携要求解析：${sample(chainBad)}`) : ok(`连携要求解析 ${chainCases.length} 句都对，且都标「缺连击数据」、不打勾`);
+      const global = reqsOf('', '这期还要求连携 ≤ 20').find(q => q.kind === 'chain');
+      global && /整篇适用/.test(global.text) ? ok('攻略开头的连携要求对每条轴都列出') : fail('攻略开头的「连携 ≤ 20」没进轴的硬性要求');
+    }
+    // 攻略某回合开的爆发高于我的上限：记一条「爆发」养成差距，逐回合提示里写「爆发不够」
+    const low = allAxes.filter(x => x.mode !== 'pvp').flatMap(x => (x.a.battle?.teams ?? []).flatMap((t, ti) => (t.rounds ?? []).flatMap((r, ri) => r.map((act, k) => ({ ...x, ti, ri, k, act }))))).find(x => x.act.act === 'skill' && (ctx.costumes.get(x.act.code)?.burst ?? 3) < 3);
+    if (!low) info('快照里没有爆发未满 3 级、又出现在攻略出手里的服装，跳过爆发差距用例');
+    else {
+      const axis = JSON.parse(JSON.stringify(low.a));
+      Object.assign(axis.battle.teams[low.ti].rounds[low.ri][low.k], { burst: 3 });
+      const r = Axis.check({ ...axis, text: '', foldText: '' }, ctx, { mode: low.mode });
+      const gap = r.gaps.find(gp => gp.kind === 'burst' && gp.code === low.act.code);
+      const t = r.teams.findIndex(tm => tm.index === low.ti);
+      const hint = Axis.roundHints(r, ctx)[t]?.[low.ri] ?? '';
+      gap && /爆发只开到/.test(gap.text) && /爆发不够/.test(hint) ? ok(`攻略爆 3、我爆发 ${ctx.costumes.get(low.act.code).burst} 级：记养成差距并写进逐回合提示`) : fail(`爆发差距没生效：gap=${gap?.text ?? '无'}，hint=${hint}`);
+    }
+    // 召唤物（魔法增幅器等）占出手顺序：逐回合提示要写「召唤物「名字」第 N 个出手」
+    const petAxis = allAxes.find(x => x.mode !== 'pvp' && x.a.battle?.teams?.some(t => t.rounds?.some(r => r.some(a => a.pet))));
+    if (!petAxis) info('选轴数据里没有带召唤物的轴');
+    else {
+      const r = Axis.check(petAxis.a, ctx, { mode: petAxis.mode });
+      const hints = Axis.roundHints(r, ctx);
+      const miss = [];
+      r.teams.forEach((t, ti) => { const ri = (t.rounds ?? []).findIndex(acts => acts.some(a => a.pet)); if (ri < 0) return; const p = t.rounds[ri].find(a => a.pet); if (!hints[ti]?.[ri]?.includes(`第 ${p.order + 1} 个出手`)) miss.push(`第 ${ti + 1} 队第 ${ri + 1} 回合：${hints[ti]?.[ri]}`); });
+      const badText = hints.flat().filter(x => /undefined|NaN/.test(x));
+      miss.length || badText.length ? fail(`召唤物出手顺序提示不对（${petAxis.g.id}#${petAxis.a.index}）：${sample([...miss, ...badText])}`) : ok(`召唤物出手顺序写进逐回合提示（${petAxis.g.id}#${petAxis.a.index}）`);
+    }
+    // 末日之书连击位：wiki 没有攻击段数，只能按定位简述里的「连击」排前面，并标「缺连击数据」
+    const doom = guard('doomPlan', () => Axis.doomPlan(ctx));
+    if (doom) {
+      const cids = [...doom.carry, ...doom.combo, ...doom.support].map(c => String(c.row[15]));
+      const firstPlain = doom.combo.findIndex(c => !c.comboTag);
+      const order = firstPlain < 0 || doom.combo.slice(firstPlain).every(c => !c.comboTag);
+      const probs = [new Set(cids).size !== cids.length ? '同一角色上了两次' : '', doom.total > 20 ? `上场 ${doom.total} 人超过 20` : '', !order ? '写了连击的服装没排在前面' : '', !/缺连击数据/.test(doom.comboMissing ?? '') ? '没标缺连击数据' : '', doom.combo.some(c => c.hits !== null) ? '连击数不该有值' : ''].filter(Boolean);
+      probs.length ? fail(`末日之书阵容：${probs.join('；')}`) : ok(`末日之书连击位 ${doom.combo.length} 人（其中 ${doom.comboTagged} 人 wiki 定位简述写了连击），已标缺连击数据`);
+    }
+  }
+}
+// 战术教材：每关都能组装出逐回合动作，注释里的爆发 / 先发制人能认出人；第十赛季（697611）抽查几处
+if (AX) {
+  const ctx = snap ? Axis.prepare(snap, BD, Outfit) : null;
+  const guides = AX.modes.tactic ?? [];
+  if (!guides.length) warn('选轴数据里没有战术教材攻略');
+  for (const g of guides) {
+    const stages = guard(`tacticStages ${g.id}`, () => Axis.tacticStages(g, ctx));
+    if (!stages) continue;
+    const bad = [];
+    for (const x of stages) {
+      if (!x.rounds.length || x.rounds.some(r => !r.length)) bad.push(`第 ${x.no} 关没有逐回合动作`);
+      for (const acts of x.rounds) {
+        const pos = acts.filter(a => a.pos >= 0).map(a => a.pos);
+        if (new Set(pos).size !== pos.length || pos.some(p => p > 11)) bad.push(`第 ${x.no} 关站位重复或越界`);
+        if (acts.some(a => !a.pet && !x.members.some(m => m.cid === a.cid))) bad.push(`第 ${x.no} 关有动作对不上成员`);
+      }
+      if (x.hints.length !== x.rounds.length || x.hints.some(h => /undefined|NaN/.test(h))) bad.push(`第 ${x.no} 关提示有误`);
+    }
+    // 认关模拟（与 GearAssistant.MatchStage / TryTactic 同一套规则）：场上正好是某关的成员时，必须认出这一关，且不靠页面选中的关打破平分
+    {
+      const fold = t => [...(t ?? '')].filter(c => !/\s/.test(c) && !'·・()（）「」'.includes(c)).map(c => '娅雅'.includes(c) ? '亚' : '丽莉'.includes(c) ? '利' : c === '薇' ? '维' : c.toLowerCase()).join('');
+      const match = (members, field) => {
+        const map = new Map(), used = new Set();
+        for (const m of members) { if (!(m.uid > 0)) continue; const h = field.find(f => !used.has(f) && f.uid === m.uid); if (h) { map.set(m.cid, h); used.add(h); } }
+        for (const m of members) {
+          if (map.has(m.cid)) continue;
+          const k = fold(m.name); if (!k) continue;
+          let h = field.find(f => !used.has(f) && f.key === k);
+          if (!h) { const c = field.filter(f => !used.has(f) && f.key && (f.key.includes(k) || k.includes(f.key))); if (c.length === 1) h = c[0]; }
+          if (h) { map.set(m.cid, h); used.add(h); }
+        }
+        const rm = members.filter(m => !map.has(m.cid)), rf = field.filter(f => !used.has(f));
+        if (rm.length === 1 && rf.length === 1 && (!rf[0].key || rf[0].key.startsWith('#'))) map.set(rm[0].cid, rf[0]);
+        return map;
+      };
+      const wrong = [];
+      for (const x of stages) for (const byUid of [true, false]) {
+        const field = x.members.map(m => ({ uid: byUid ? m.uid : 0, key: fold(m.name) }));
+        const scored = stages.map(t => { const mp = match(t.members, field); return mp.size < t.members.length ? null : { no: t.no, score: t.members.length * 100 - (field.length - mp.size) * 10 }; }).filter(Boolean);
+        const top = Math.max(...scored.map(s => s.score));
+        const winners = scored.filter(s => s.score === top).map(s => s.no);
+        if (winners.length !== 1 || winners[0] !== x.no) wrong.push(`第 ${x.no} 关场上阵容${byUid ? '' : '（只按名字）'}认成 ${winners.join(' / ')}`);
+      }
+      wrong.length ? fail(`战术教材认关有歧义：${sample(wrong)}`) : ok(`战术教材 ${g.id}：${stages.length} 关按场上阵容都能唯一认出`);
+    }
+    const unresolved = stages.flatMap(x => x.notes.unresolved.map(u => `第 ${x.no} 关 ${u}`));
+    bad.length ? fail(`战术教材 ${g.id}：${sample(bad)}`) : ok(`战术教材 ${g.id}：${stages.length} 关，逐回合动作完整`);
+    if (unresolved.length) warn(`战术教材注释没认出人（页面标「要手动」）：${sample(unresolved)}`);
+    if (g.id === 697611) {
+      const at = (no, r, name) => stages.find(x => x.no === no)?.rounds[r]?.find(a => a.name === name)?.burst;
+      const want = [[1, 1, '神圣悠丝缇亚', 3], [6, 5, '莱维亚', 3], [6, 5, '罗安', 3], [7, 0, '提尔', 3], [11, 0, '拉德尔', 2], [11, 5, '莎赫拉查德', 3], [15, 0, '达丽安', 1], [16, 0, '露比雅', 1], [16, 1, '西利亚', 3]];
+      const miss = want.filter(([no, r, name, lv]) => at(no, r, name) !== lv).map(([no, r, name, lv]) => `第 ${no} 关第 ${r + 1} 回合 ${name} 应爆 ${lv}，实为 ${at(no, r, name)}`);
+      const pre = stages.find(x => x.no === 14)?.notes.preempt.map(p => p.name).join('、');
+      miss.length ? fail(`697611 爆发解析：${sample(miss)}`) : ok('697611 注释爆发解析（别名、号位、回合换算）正确');
+      pre === '格兰希特' ? ok('697611 第 14 关先发制人：格兰希特') : fail(`697611 第 14 关先发制人解析为「${pre}」`);
+      // 用户实测：第 1 关第 1 回合神圣悠丝缇亚是「击退」（GameKee actionType repel），不是普攻
+      const act1 = stages.find(x => x.no === 1)?.rounds[0]?.find(a => a.name === '神圣悠丝缇亚')?.act;
+      act1 === 'repel' ? ok('697611 第 1 关第 1 回合神圣悠丝缇亚 = 击退') : fail(`697611 第 1 关第 1 回合神圣悠丝缇亚动作为「${act1}」，应为击退`);
+    }
+  }
+}
+
+// ---------- 7. 装备分析 ----------
+head('装备分析（bd2-gearai.js）');
+if (snap) {
+  const AI = require(path.join(ROOT, 'bd2-gearai.js'));
+  let prefs;
+  try { globalThis.BD2GearPrefs = undefined; require(path.join(ROOT, 'captures', 'guides', 'gear-prefs.js')); prefs = globalThis.BD2GearPrefs; } catch { }
+  let locks = {};
+  try { locks = JSON.parse(fs.readFileSync(path.join(ACC, 'gear-locks.json'), 'utf8')); } catch { }
+  const t0 = Date.now();
+  const res = guard('AI.analyze', () => AI.analyze({ snapshot: snap, prefs, wikiRows: BD, locks, settings: {} }));
+  if (res) {
+    ok(`分析完成，用时 ${Date.now() - t0} ms`);
+    const text = JSON.stringify(res, (k, v) => typeof v === 'number' && !Number.isFinite(v) ? `__BAD_${v}__` : v);
+    const bad = (text.match(/__BAD_[^_]+__/g) ?? []).length;
+    bad ? fail(`结果里有 ${bad} 个 NaN / Infinity`) : ok('结果里没有 NaN / Infinity');
+    const lockKeys = Object.keys(locks.locks ?? locks);
+    const gearInst = new Set(snap.gear.map(g => g.instance));
+    const staleLocks = lockKeys.filter(k => /^\d+$/.test(k) && !gearInst.has(k));
+    staleLocks.length ? warn(`${staleLocks.length} 条本地锁指向已不存在的装备（分解 / 合成过）`) : ok('本地锁都指向现有装备');
+  }
+  // 末日之书：每件装备只给一个人、部位对、专武不给错人；空格数 = 「还要造」件数；已同步给 F10 的计划仍指向现有装备
+  const doom = guard('AI.doomLoadout', () => AI.doomLoadout(snap, AI.profiles(snap, BD, AI.loadPanels()), { ...AI.DEFAULTS }));
+  if (doom) {
+    const chars = new Map(snap.characters.map(c => [c.instance, c]));
+    const seen = new Map(), problems = [];
+    let empty = 0;
+    for (const m of doom.members) m.slots.forEach((item, slot) => {
+      if (!item) return void empty++;
+      if (item.SlotType !== slot) problems.push(`${m.name} 部位 ${slot} 放了 ${item.name}`);
+      const ch = chars.get(m.instance);
+      if (item.PrivateUniqueCharId > 0 && ch && item.PrivateUniqueCharId !== ch.UniqueCharId) problems.push(`${m.name} 穿了别人的专武 ${item.name}`);
+      if (seen.has(item.instance)) problems.push(`${item.name}#${item.instance} 同时给了 ${seen.get(item.instance)} 和 ${m.name}`);
+      seen.set(item.instance, m.name);
+    });
+    problems.length ? fail(`末日之书配装有问题：${sample(problems, 8)}`) : ok(`末日之书 ${doom.members.length} 人配装：不重复、部位对、专武没给错人`);
+    empty === doom.short ? ok(`末日之书还要锻造 ${doom.short} 件（与空格数一致），主 C：${doom.carries.map(c => c.name).join('、')}`) : fail(`末日之书空格 ${empty} 件与「还要造」${doom.short} 件对不上`);
+    const plan = AI.doomPlanJson(doom);
+    plan.members.length === doom.members.length && plan.members.every(m => m.char && m.slots.length === 5) ? ok('末日之书同步计划结构正确') : fail('末日之书同步计划缺角色或部位');
+    // 末日装备分 = 游戏战力装备分（强化表 + 精炼位表，档位 0 截断）；有 economy 时必须用真实分，且没穿上的通用装备分数不能高过支援位穿着的通用装备
+    const T = { growth: new Map([['32:9', 343], ['41:0', 321]]), ranks: new Map([['32:1', [16, 31, 47, 63]], ['32:2', [31, 63, 94, 126]], ['32:3', [47, 94, 141, 188]]]) };
+    const pt = (Level, rank, g = 32) => AI.doomPoint({ GrowthGroupId: g, RankGroupId: g, Level, rank }, T);
+    const ptBad = [[pt(9, [0, 0, 0]), 343], [pt(9, [3, 3, 3]), 625], [pt(9, [2, 0, 3]), 374], [pt(0, [0, 0, 0], 41), 321], [pt(5, [0, 0, 0]), null]].filter(([a, b]) => a !== b);
+    ptBad.length ? fail(`末日装备分公式不对：${ptBad.map(([a, b]) => `${a}≠${b}`).join('、')}`) : ok('末日装备分公式：强化表 + 精炼位表，档位 0 截断，查不到返回 null');
+    if (snap.economy?.growth?.length) {
+      if (!doom.realScore) fail('快照有 economy 却没用真实末日装备分（有装备查不到强化 / 精炼表？）');
+      else {
+        const score = AI.doomScorer(snap), restWorn = new Set(), allWorn = new Set();
+        for (const m of doom.members) m.slots.forEach(item => { if (!item) return; allWorn.add(item.instance); if (!m.carry && !(item.PrivateUniqueCharId > 0)) restWorn.add(item.instance); });
+        const inv = [0, 1, 2, 3, 4].flatMap(slot => {
+          const generic = snap.gear.filter(g => g.SlotType === slot && !(g.PrivateUniqueCharId > 0));
+          const minWorn = Math.min(...generic.filter(g => restWorn.has(g.instance)).map(score));
+          return generic.filter(g => !allWorn.has(g.instance) && score(g) > minWorn).map(g => `${AI.SLOT[slot]} ${g.name}+${g.Level}（${score(g)} > ${minWorn}）`);
+        });
+        inv.length ? fail(`末日之书有更高分的通用装备没穿上：${sample(inv, 5)}`) : ok(`末日之书用真实装备分：装备部分支援 bonus ≈ ${doom.support.toFixed(2)}%，没穿上的通用装备都不高过支援位`);
+      }
+      const old = AI.doomLoadout({ ...snap, economy: undefined }, AI.profiles(snap, BD, AI.loadPanels()), { ...AI.DEFAULTS });
+      old.realScore === false && old.short === doom.short ? ok('旧快照（无 economy）退回代理排序，配装照常') : fail(`无 economy 时退回代理排序异常：realScore=${old.realScore}，空格 ${old.short}/${doom.short}`);
+    }
+  }
+  let doomFile = null;
+  try { doomFile = JSON.parse(fs.readFileSync(path.join(ACC, 'doom-plan.json'), 'utf8')); } catch { }
+  if (doomFile) {
+    const gearInst = new Set(snap.gear.map(g => g.instance));
+    const lost = doomFile.members.flatMap(m => m.slots.filter(inst => inst && !gearInst.has(inst)).map(inst => `${m.name}:${inst}`));
+    lost.length ? warn(`已同步的末日之书计划有 ${lost.length} 件装备已不存在（重新点「一键穿戴」会重算）：${sample(lost)}`) : ok(`已同步的末日之书计划（${doomFile.createdAt}）装备都还在`);
+  }
+
+  // 一键升级 / 精炼 / 分解（bd2-gearops.js）：有用的不进分解；游戏锁 / 本地锁 / 穿戴中的不进分解；等级目标在 0～满级
+  const Ops = require(path.join(ROOT, 'bd2-gearops.js'));
+  const lockMap = locks.locks ?? locks;
+  const ops = res && guard('GearOps.plan', () => Ops.plan(res, snap, { locks: lockMap }));
+  if (ops) {
+    const json = guard('GearOps.toJson', () => Ops.toJson(ops));
+    const problems = json ? Ops.check(json, snap, lockMap) : ['toJson 失败'];
+    problems.length ? fail(`一键升级计划自查没通过：${sample(problems, 8)}`) : ok(`一键升级计划：${json.useful.length} 件强化 / 精炼、${json.dismantle.length} 件分解，自查通过`);
+    // 精炼目标封顶（用户定 18 分）：任何一件都不能超过 refineCap；面板要更高的标成 cap
+    const refineCap = res.settings.refineCap;
+    const overCap = refineCap > 0 ? json.useful.filter(u => u.refineTo > refineCap).map(u => `${u.name} ${u.refineTo} 分`) : [];
+    const capped = ops.useful.filter(u => u.goal?.from === 'cap');
+    // 封顶的件只要面板原值高于上限；已经够分、只为强化进清单的（refineTo = 0）不要求等于上限
+    const capWrong = capped.filter(u => !(u.goal.panel > refineCap && u.goal.score === refineCap && (u.refineTo === 0 || u.refineTo === refineCap))).map(u => `${u.item.name}（面板 ${u.goal.panel}、目标 ${u.refineTo}、现 ${u.score}）`);
+    overCap.length || capWrong.length
+      ? fail(`精炼目标超过上限 ${refineCap}：${sample(overCap)}；封顶标记不对：${sample(capWrong)}`)
+      : ok(`精炼目标都不超过上限 ${refineCap} 分（毕业面板要更高、按上限封顶的 ${capped.length} 件）`);
+    // 不靠 check 自己，直接对照分析结果和快照再查一遍
+    const keepSet = new Set(res.rows.filter(r => r.keep.length).map(r => r.item.instance));
+    const gearMap = new Map(snap.gear.map(g => [g.instance, g]));
+    const leaks = json.dismantle.filter(d => keepSet.has(d.inst)).map(d => `${d.name}#${d.inst}`);
+    leaks.length ? fail(`有用的装备被标成分解：${sample(leaks)}`) : ok(`有保留理由的 ${keepSet.size} 件都不在分解清单里`);
+    const guarded = json.dismantle.filter(d => { const g = gearMap.get(d.inst); return !g || g.LockFlag || lockMap[d.inst] || (g.owner && g.owner !== '0'); }).map(d => `${d.name}#${d.inst}`);
+    guarded.length ? fail(`游戏锁 / 本地锁 / 穿戴中 / 不存在的装备在分解清单里：${sample(guarded)}`) : ok('游戏锁、本地锁、穿戴中的装备都不在分解清单里');
+    const unprotected = [...keepSet].filter(inst => !json.protect.includes(inst));
+    unprotected.length ? fail(`${unprotected.length} 件有用装备没进保护名单（F10 分解前靠它再核对）`) : ok('有用装备全部进了保护名单');
+    // 保留不投入：普通 / 高级、非专武、理由只有末日支援 / 魔兽抗性套 → 只保护，不强化不精炼不分解；末日主C、穿戴、锁都不算占位
+    const pk = Ops.placeholderKeep;
+    const ruleOk = pk({ kind: 'doom', text: '末日之书支援穿戴' }) && pk({ kind: 'monster', text: '魔兽魔抗套：某人' })
+      && pk({ kind: 'doomSpare', text: '末日垫位：武器第 1 件' }) && !pk({ kind: 'doom', text: '末日主C：某人' }) && !pk({ kind: 'worn', text: '某人正在穿' }) && !pk({ kind: 'carry', text: '主C适配' }) && !pk({ kind: 'localLock' });
+    ruleOk ? ok('占位理由判定：末日支援 / 魔兽抗性套 / 末日垫位算占位，末日主C / 穿戴 / 主C / 锁不算') : fail('占位理由判定不对（末日主C、穿戴、锁不该算占位）');
+    const isHold = r => r.keep.length && !(r.item.PrivateUniqueCharId > 0) && r.keep.every(pk) && ((r.item.QualityType ?? 0) <= Ops.HOLD_QUALITY_MAX || r.keep.every(k => k.kind === 'doomSpare'));
+    const holdSet = new Set((json.hold ?? []).map(x => x.inst));
+    const holdBad = (ops.hold ?? []).filter(x => !isHold(x.row)).map(x => `${x.item.name}#${x.item.instance}`);
+    const holdMiss = res.rows.filter(r => isHold(r) && !holdSet.has(r.item.instance)).map(r => `${r.item.name}#${r.item.instance}`);
+    const holdLeak = [...json.useful, ...json.dismantle].filter(x => holdSet.has(x.inst)).map(x => `${x.name}#${x.inst}`);
+    const holdOff = [...holdSet].filter(inst => !json.protect.includes(inst));
+    holdBad.length || holdMiss.length || holdLeak.length || holdOff.length
+      ? fail(`保留不投入有问题：不该留 ${sample(holdBad)}；漏了 ${sample(holdMiss)}；又进了强化或分解 ${sample(holdLeak)}；不在保护名单 ${holdOff.length} 件`)
+      : ok(`保留不投入 ${holdSet.size} 件（普通 / 高级占位、末日垫位）：都在保护名单，不在强化 / 精炼和分解清单里`);
+    // 材料绝版、停着：专用材料（不是金币 / 精炼粉末）单件就不够的，不进强化清单和资源合计、仍受保护
+    const parked = ops.parked ?? [];
+    const parkedSet = new Set(parked.map(x => x.item.instance));
+    const parkBad = parked.filter(x => !x.gone?.length).map(x => x.item.name);
+    const parkLeak = json.useful.filter(u => parkedSet.has(u.inst)).map(u => u.name);
+    const parkOff = [...parkedSet].filter(inst => !json.protect.includes(inst));
+    const usefulGone = ops.useful.filter(u => u.lack?.length && u.costs.some(c => c.key !== '4:0' && c.key !== '8:10' && c.Count > (ops.resources.find(r => r.key === c.key)?.stock ?? 0))).map(u => u.item.name);
+    parkBad.length || parkLeak.length || parkOff.length || usefulGone.length
+      ? fail(`材料绝版停着有问题：没写缺什么 ${sample(parkBad)}；又进了强化清单 ${sample(parkLeak)}；不在保护名单 ${parkOff.length} 件；强化清单里还有单件就缺专用材料的 ${sample(usefulGone)}`)
+      : ok(`材料绝版、停着 ${parked.length} 件${parked.length ? `（${sample(parked.map(x => `${x.item.name} 缺${x.gone.join('、')}`), 3)}）` : ''}：不进强化清单和资源合计，仍在保护名单`);
+    // 末日垫位：每部位只留没穿上的 SR 以上通用装备、不超过设置件数，且是这些装备里装备分最高的；全部只留不投入
+    const doomWorn = new Set(res.doom.members.flatMap(m => m.slots.filter(Boolean).map(g => g.instance)));
+    const spareScore = AI.doomScorer(snap), cap = res.settings.doomSpare;
+    const spareBad = [0, 1, 2, 3, 4].flatMap(slot => {
+      const reserved = res.rows.filter(r => r.item.SlotType === slot && r.keep.some(k => k.kind === 'doomSpare')).map(r => r.item);
+      const wrong = reserved.filter(g => g.PrivateUniqueCharId > 0 || (g.Grade ?? 0) < 3 || doomWorn.has(g.instance)).map(g => `${AI.SLOT[slot]} ${g.name}#${g.instance} 不该当垫位`);
+      if (reserved.length > cap) wrong.push(`${AI.SLOT[slot]} 留了 ${reserved.length} 件，超过 ${cap}`);
+      const floor = Math.min(...reserved.map(spareScore));
+      const better = snap.gear.filter(g => g.SlotType === slot && !(g.PrivateUniqueCharId > 0) && (g.Grade ?? 0) >= 3 && !doomWorn.has(g.instance) && !reserved.includes(g) && spareScore(g) > floor);
+      return [...wrong, ...better.map(g => `${AI.SLOT[slot]} ${g.name}+${g.Level} 分更高却没留`)];
+    });
+    const spareInvest = res.rows.filter(r => r.keep.length && r.keep.every(k => k.kind === 'doomSpare') && !holdSet.has(r.item.instance)).map(r => `${r.item.name}#${r.item.instance}`);
+    spareBad.length || spareInvest.length ? fail(`末日垫位有问题：${sample(spareBad)}；只为垫位却被投入 ${sample(spareInvest)}`)
+      : ok(`末日垫位 ${res.doom.reserve} 件（每部位 ≤ ${cap}，${res.doom.perSlot.map(x => `${x.slot} ${x.reserve}`).join(' · ')}）：都是没穿上的 SR 以上通用装备里分最高的，只留不投入`);
+    const range = [...json.useful.map(u => ({ inst: u.inst, lv: u.upgradeTo })), ...json.dismantle.map(d => ({ inst: d.inst, lv: d.to }))]
+      .filter(x => { const g = gearMap.get(x.inst); const max = g ? Ops.maxLevelOf(g, snap) : 9; return !Number.isInteger(x.lv) || x.lv < 0 || x.lv > max; });
+    range.length ? fail(`${range.length} 件等级目标不在 0～满级：${sample(range.map(x => `#${x.inst} +${x.lv}`))}`) : ok('强化 / 分解档位目标都在 0～满级之间');
+    const nan = JSON.stringify(ops.resources).includes('null') || ops.resources.some(r => !Number.isFinite(r.need));
+    nan ? fail('资源合计里有 NaN / Infinity') : info(`按期望：${ops.resources.filter(r => r.need).map(r => `${r.name} ${Math.round(r.need).toLocaleString()} / 库存 ${r.stock.toLocaleString()}`).join('；') || '没有要花的资源'}；库存够 ${ops.useful.filter(u => u.fits).length} / ${ops.useful.length} 件`);
+  }
+  let opsFile = null;
+  try { opsFile = JSON.parse(fs.readFileSync(path.join(ACC, 'gear-ops.json'), 'utf8')); } catch { }
+  if (opsFile) {
+    const problems = Ops.check(opsFile, snap, lockMap);
+    const hard = problems.filter(p => /被标成分解|不在保护名单/.test(p));
+    hard.length ? fail(`已同步的一键升级计划里有用的装备被标成分解：${sample(hard)}`)
+      : problems.length ? warn(`已同步的一键升级计划（${opsFile.createdAt}）和当前快照有 ${problems.length} 处对不上（F10 会按实时状态再核对；重新同步会重算）：${sample(problems)}`)
+      : ok(`已同步的一键升级计划（${opsFile.createdAt}）和当前快照一致`);
+  }
+}
+
+// ---------- 8. 配装计划 ----------
+// --plans 目录：额外检查目录里的每个计划 JSON（配装端到端测试导出的），否则只查当前计划
+const planArg = process.argv.indexOf('--plans');
+const planFiles = planArg > 0 ? fs.readdirSync(process.argv[planArg + 1]).filter(f => f.endsWith('.json')).map(f => path.join(process.argv[planArg + 1], f)) : [path.join(ACC, 'gear-plan.json')];
+for (const planFile of planFiles) {
+  head(`配装计划（${path.relative(ROOT, planFile).split(path.sep).join('/')}）`);
+  let plan = null;
+  try { plan = JSON.parse(fs.readFileSync(planFile, 'utf8')); } catch { warn('还没有配装计划'); }
+  if (plan && snap) {
+    const gear = new Map(snap.gear.map(g => [g.instance, g]));
+    const chars = new Map(snap.characters.map(c => [c.instance, c]));
+    const wearing = new Set(snap.gear.filter(g => g.owner !== '0').map(g => `${g.owner}:${g.SlotType}`));
+    info(`${plan.createdAt}，${plan.teams.length} 队，基于快照 ${plan.snapshot ?? '?'}`);
+    const pvp = !!plan.pvp;
+    const used = new Map();
+    const problems = [], empties = [];
+    plan.teams.forEach((t, ti) => {
+      for (const m of t.members) {
+        const ch = chars.get(m.char);
+        if (!ch) { problems.push(`${t.label} ${m.name} 不在账号`); continue; }
+        m.slots.forEach((inst, slot) => {
+          // null = 不动：只有角色身上这一格本来就空、又没写原因时才算问题（F10 会提示「N 格空着」）
+          if (!inst) { if (!(m.warn ?? []).length && !wearing.has(`${m.char}:${slot}`)) empties.push(`${t.label} ${m.name} 部位 ${slot}`); return; }
+          const g = gear.get(inst);
+          if (!g) return problems.push(`${m.name} 部位 ${slot} 的装备 ${inst} 已不存在`);
+          if (g.SlotType !== slot) problems.push(`${m.name} 部位 ${slot} 放了 ${g.name}（部位 ${g.SlotType}）`);
+          if (g.PrivateUniqueCharId > 0 && g.PrivateUniqueCharId !== ch.UniqueCharId) problems.push(`${m.name} 穿了别人的专武 ${g.name}`);
+          const key = `${pvp ? ti : 0}:${inst}`;
+          if (used.has(key)) problems.push(`${g.name}#${inst} 同时给了 ${used.get(key)} 和 ${m.name}`);
+          used.set(key, m.name);
+        });
+      }
+    });
+    problems.length ? fail(`计划有问题：${sample(problems, 8)}`) : ok('计划里的装备都存在、部位对、专武没给错人、同组不重复');
+    empties.length ? fail(`留空的部位没有说明：${sample(empties)}`) : ok('留空的部位都附了原因');
+    for (const s of plan.pvp?.sides ?? []) {
+      const pos = s.chars.map(c => c.pos);
+      if (new Set(pos).size !== pos.length) fail(`PVP ${s.label} 站位重复：${pos.join(',')}`);
+      if (s.chars.some(c => !chars.has(c.char))) fail(`PVP ${s.label} 有角色不在账号`);
+    }
+  }
+}
+
+// ---------- 9. 按轴配装（bd2-team.js：配队页「按此轴配装」「PVP 按这两套配装」） ----------
+head('按轴配装（bd2-team.js）');
+if (AX && snap) {
+  globalThis.BD2Gear = require(path.join(ROOT, 'bd2-gear.js'));
+  globalThis.BD2Guide = Guide;
+  globalThis.BD2Outfit = Outfit;
+  const Team = require(path.join(ROOT, 'bd2-team.js'));
+  const tctx = Team.prepare(snap, BD);
+  const bad = [], noData = [], missingSkin = new Set();
+  let applied = 0, pvpN = 0, petPlan = null;
+  const t0 = Date.now();
+  // 默认抽样（每种玩法前 2 篇、每篇前 4 条，PVP 3 组），约 10 秒；--full 全量（约 90 秒）
+  const full = process.argv.includes('--full');
+  for (const mode of ['fiend', 'guild', 'challenge', 'other', 'pvp']) for (const g of (AX.modes[mode] ?? []).slice(0, full ? Infinity : 2)) {
+    const jobs = [];
+    if (mode === 'pvp') { for (let a = 0; a < g.axes.length; a++) for (let d = 0; d < g.axes.length; d++) if (a !== d) jobs.push({ pvp: { attack: { index: g.axes[a].index, flip: a % 2 === 0 }, defense: { index: g.axes[d].index, flip: d % 2 === 1 } } }); jobs.length = Math.min(jobs.length, full ? 6 : 3); }
+    else for (const a of g.axes.slice(0, full ? Infinity : 4)) jobs.push({ axis: a.index, hints: [], status: '' });
+    for (const job of jobs) {
+      const label = `${mode}「${g.title.slice(0, 16)}」${job.pvp ? `进攻 ${job.pvp.attack.index} / 防守 ${job.pvp.defense.index}` : `#${job.axis}`}`;
+      let r;
+      try { r = Team.build(tctx, g, job); } catch (e) { (/没有排轴数据|没有选/.test(e.message) ? noData : bad).push(`${label}：${e.message}`); continue; }
+      applied++; if (job.pvp) pvpN++;
+      const problems = Team.check(r.plan, snap);
+      if (problems.length) bad.push(`${label}：${problems.slice(0, 3).join('；')}`);
+      for (const t of r.plan.guide?.teams ?? []) for (const round of t.rounds) for (const a of round) if (a.costumeName === '缺服装') missingSkin.add(`${a.name}（${a.note}）`);
+      if (!petPlan && r.plan.guide?.teams?.some(t => t.rounds.some(round => round.some(a => a.pet)))) petPlan = r.plan;
+    }
+  }
+  info(`${full ? '全量' : '抽样（--full 全量）'}配装 ${applied} 次（其中 PVP ${pvpN} 次），用时 ${((Date.now() - t0) / 1000).toFixed(1)} 秒`);
+  bad.length ? fail(`按轴配装的计划有问题：${sample(bad, 6)}`) : ok('每条轴生成的计划：装备存在、部位对、专武没给错人、同组不重复、站位和服装都对');
+  if (noData.length) info(`${noData.length} 条轴没有排轴数据，不能一键配装：${sample(noData, 3)}`);
+  // 召唤物缺出手顺序 / 同回合两个单位同一顺序，自查要拦下来
+  if (!petPlan) info('抽样里没有带召唤物的计划，跳过召唤物出手顺序自查用例');
+  else {
+    const broken = JSON.parse(JSON.stringify(petPlan));
+    const round = broken.guide.teams.flatMap(t => t.rounds).find(rd => rd.some(a => a.pet));
+    const pet = round.find(a => a.pet), other = round.find(a => !a.pet && Number.isInteger(a.order) && a.order >= 0);
+    pet.order = -1;
+    const p1 = Team.check(broken, snap);
+    if (other) pet.order = other.order;
+    const p2 = other ? Team.check(broken, snap) : ['出手顺序重复'];
+    p1.some(x => /没有出手顺序/.test(x)) && p2.some(x => /出手顺序重复/.test(x)) ? ok('计划自查能拦下召唤物缺出手顺序、同回合出手顺序重复') : fail(`召唤物出手顺序自查没生效：${sample([...p1, ...p2])}`);
+  }
+  if (missingSkin.size) info(`计划里标「缺服装」的出手 ${missingSkin.size} 个：${sample([...missingSkin], 6)}`);
+}
+
+// ---------- C 服装（bd2-outfit.js isC：「C 服装」页逐套改定位） ----------
+head('C 服装（逐套定位）');
+guard('C 服装', () => {
+  Outfit.setCOverrides({});
+  const code = r => `${r[15]}-${r[16]}`;
+  const wikiDefault = BD.filter(r => Outfit.isC(r) !== (r[3] === '输出' || r[3] === '生命c'));
+  wikiDefault.length ? fail(`没改过时 isC 和 wiki 定位不一致：${sample(wikiDefault.map(r => `${r[0]}「${r[4]}」`))}`) : ok(`没改过时 ${BD.length} 套服装都跟 wiki 定位（输出 / 生命c 算 C）`);
+  // 简述提示：「最厚盾辅」像辅助、「光物理主c」「自拐输出皮」像 C、「主c兼连击辅」两样都写不猜
+  const hintCase = [['黛安娜', '反乌托邦', false], ['班塔纳', '白雪公主', true], ['尤里', '白雷', true], ['卢班希亚', '印鉴掠夺者', null], ['泰瑞丝', '海滨天使', false]];
+  const hintBad = hintCase.filter(([who, skin, want]) => { const r = BD.find(x => x[0] === who && x[4] === skin); return r && Outfit.cHint(r) !== want; });
+  hintBad.length ? fail(`定位简述提示不对：${hintBad.map(([w, s, v]) => `${w}「${s}」应为 ${v}`).join('；')}`) : ok('定位简述提示：盾辅 / 辅助像辅助，主c / 输出像 C，自拐不算辅助，两样都写不猜');
+  if (!snap) return;
+  const AI = require(path.join(ROOT, 'bd2-gearai.js'));
+  globalThis.BD2Outfit = Outfit;
+  const Team = require(path.join(ROOT, 'bd2-team.js'));
+  const panels = AI.loadPanels();
+  const matchedNow = Outfit.matchSnapshot(snap).outfits;
+  const rowOf = new Map(BD.map(r => [code(r), r]));
+  const ownedRows = Object.keys(matchedNow).map(k => rowOf.get(k)).filter(Boolean);
+  // ① 把末日第三排第 1 个 C 的全部已拥有服装改成辅助：不再是主C、不进末日 4C、算进欲望之塔辅助抗性
+  const actx = Axis.prepare(snap, BD, Outfit);
+  const before = Axis.doomPlan(actx);
+  const target = before.carry[0];
+  if (!target) info('末日之书第三排没人，跳过「改成辅助」用例');
+  else {
+    const cid = String(target.row[15]);
+    const mine = ownedRows.filter(r => String(r[15]) === cid);
+    Outfit.setCOverrides(Object.fromEntries(mine.map(r => [code(r), false])));
+    const after = Axis.doomPlan(actx);
+    const people = AI.profiles(snap, BD, panels);
+    const prof = [...people.values()].find(p => p.name === target.who);
+    const resist = Axis.supportResist(actx).some(x => x.name === target.who);
+    const probs = [after.carry.some(c => String(c.row[15]) === cid) ? '还在末日第三排' : '', prof && prof.role !== 'support' ? `装备分析定位还是 ${prof.role}` : '', prof?.outputs.length ? '还有 C 服装' : '', !resist ? '没进欲望之塔辅助抗性名单' : ''].filter(Boolean);
+    probs.length ? fail(`把 ${target.who} 的 ${mine.length} 套服装改成辅助后：${probs.join('；')}`) : ok(`把 ${target.who} 的 ${mine.length} 套服装改成辅助：不再是主C、离开末日第三排、进了辅助抗性名单`);
+  }
+  // ② 把一套 wiki 写「辅助」的已拥有服装改成 C：装备分析算它主C（输出类），配队用这套时不按辅助配
+  const sup = ownedRows.find(r => r[3] === '辅助');
+  if (!sup) info('没有 wiki 写辅助的已拥有服装，跳过「改成 C」用例');
+  else {
+    Outfit.setCOverrides({ [code(sup)]: true });
+    const prof = [...AI.profiles(snap, BD, panels).values()].find(p => p.name === sup[0]);
+    const tctx = Team.prepare(snap, BD);
+    const ch = tctx.charByName.get(sup[0]);
+    const role = ch ? Team.defaultRole(tctx, ch, [sup[4]]) : null;
+    const probs = [prof?.role !== 'output' ? `装备分析定位是 ${prof?.role}` : '', !prof?.outputs.some(o => o.kind === '输出') ? '没进 C 服装列表' : '', ch && ['support', 'shield'].includes(role) ? `配队还按 ${role} 配` : ''].filter(Boolean);
+    probs.length ? fail(`把 ${sup[0]}「${sup[4]}」改成 C 后：${probs.join('；')}`) : ok(`把 ${sup[0]}「${sup[4]}」改成 C：装备分析算主C（输出），配队用这套时按 ${role ?? '—'} 配`);
+  }
+  // 选轴时 adopt() 会补进 wiki 没收录角色的服装（row 为空），辅助抗性名单要跳过它们（12-07 恶魔城页报错）
+  const adopted = Axis.prepare(snap, BD, Outfit);
+  adopted.costumes.set('adopt-test', { code: 'adopt-test', row: null, who: '测试', level: 0 });
+  if (guard('supportResist（含 wiki 没收录的服装）', () => Axis.supportResist(adopted)) && guard('doomPlan（含 wiki 没收录的服装）', () => Axis.doomPlan(adopted))) ok('辅助抗性 / 末日阵容跳过 wiki 没收录的服装');
+  // ③ 清空设定后回到 wiki 默认
+  Outfit.setCOverrides({});
+  const back = Axis.doomPlan(actx);
+  JSON.stringify(back.carry.map(c => c.code)) === JSON.stringify(before.carry.map(c => c.code)) ? ok('清空设定后末日第三排回到原样') : fail('清空 C 服装设定后末日第三排和原来不一样');
+});
+
+// ---------- MOD 设置（bd2-modcfg.js + ui/modcfg-zh.js） ----------
+head('MOD 设置（BepInEx 配置解析）');
+guard('MOD 设置', () => {
+  const M = require(path.join(ROOT, 'bd2-modcfg.js'));
+  // 固定样例：残留键、空分组名、CRLF / LF 混用、范围与枚举
+  const fixture = '## Settings file was created by plugin Demo v1.2\r\n## Plugin GUID: demo.guid\r\n\r\n[]\r\n\r\n# Setting type: Int32\r\n# Default value: 1\r\nVersion = 1\r\n\r\n[A]\r\n\r\n## 说明\r\n# Setting type: Int32\r\n# Default value: 30\r\n# Acceptable value range: From 5 to 60\r\nDelay = 30\r\n\r\n# Setting type: String\r\n# Default value: No\r\n# Acceptable values: Yes, No\r\nFlag = No\n\n[旧分组]\n旧键 = true\n\n[B]\n\n# Setting type: LogLevel\n# Default value: Error\n# Acceptable values: None, Error, Warning, All\n# Multiple values can be set at the same time by separating them with , (e.g. Debug, Warning)\nLevels = Error\n孤儿 = 1\n';
+  const p = M.parse(fixture, 'demo.cfg');
+  const delay = p.entries.find(e => e.key === 'Delay');
+  const problems = [];
+  if (p.guid !== 'demo.guid' || p.plugin !== 'Demo' || p.version !== '1.2') problems.push('文件头解析错');
+  if (p.entries.length !== 4 || p.orphans.length !== 2) problems.push(`有效 ${p.entries.length} / 残留 ${p.orphans.length}，应为 4 / 2`);
+  if (!delay || delay.desc !== '说明' || delay.range?.join() !== '5,60' || delay.def !== '30') problems.push('说明 / 范围 / 默认值解析错');
+  if (M.apply(fixture, p.entries.map(e => ({ line: e.line, key: e.key, value: e.value }))) !== fixture) problems.push('原值写回不是逐字节一致');
+  const changed = M.apply(fixture, [{ line: delay.line, key: 'Delay', value: '45' }]);
+  if (changed.replace('Delay = 45', 'Delay = 30') !== fixture) problems.push('改值动到了别的行');
+  let threw = false;
+  try { M.apply(fixture, [{ line: delay.line + 1, key: 'Delay', value: '1' }]); } catch { threw = true; }
+  if (!threw) problems.push('行号对不上时没有拒绝');
+  const cleaned = M.removeOrphans(fixture, 'demo.cfg');
+  const q = M.parse(cleaned.text, 'demo.cfg');
+  if (cleaned.removed !== 2 || q.orphans.length || q.entries.length !== 4 || cleaned.text.includes('[旧分组]')) problems.push('清理残留结果不对');
+  if (!M.normalize(delay, '61').error || M.normalize(delay, '45').value !== '45') problems.push('数字范围校验不对');
+  const flag = p.entries.find(e => e.key === 'Flag'), levels = p.entries.find(e => e.key === 'Levels');
+  if (!M.normalize(flag, 'Maybe').error || M.normalize(levels, 'Error,Warning').value !== 'Error, Warning') problems.push('枚举 / 多选校验不对');
+  problems.length ? fail(`bd2-modcfg.js：${sample(problems)}`) : ok('解析、改值（只动一行）、清理残留、取值校验都正确');
+
+  // 本机游戏配置（只读）：每份都能解析并原样写回；列出对照表没收录的选项
+  let gameDir = process.env.BD2_GAME_DIR || '';
+  if (!gameDir) { try { gameDir = JSON.parse(fs.readFileSync(path.join(ROOT, 'captures', 'account', 'assistant-status.json'), 'utf8')).gameDir || ''; } catch { } }
+  const dir = gameDir && path.join(gameDir, 'BepInEx', 'config');
+  if (!dir || !fs.existsSync(dir)) return info('没找到游戏配置目录，跳过真实配置检查');
+  globalThis.BD2ModCfgZh = undefined;
+  require(path.join(ROOT, 'ui', 'modcfg-zh.js'));
+  const ZH = globalThis.BD2ModCfgZh;
+  const missing = [], bad = [];
+  let total = 0;
+  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.cfg'))) {
+    const text = fs.readFileSync(path.join(dir, name), 'utf8').replace(/^﻿/, '');
+    const parsed = M.parse(text, name);
+    total += parsed.entries.length;
+    if (M.apply(text, parsed.entries.map(e => ({ line: e.line, key: e.key, value: e.value }))) !== text) bad.push(name);
+    if (!ZH.plugins[parsed.guid]) missing.push(`插件 ${parsed.guid}`);
+    for (const e of parsed.entries) {
+      const hasZh = ZH.entries[`${parsed.guid}|${e.section}|${e.key}`] || (parsed.guid === 'lynesth.bd2.selectivetitlecall' && ZH.names[e.key]) || /[一-鿿]/.test(e.key);
+      if (!hasZh) missing.push(`${parsed.guid} [${e.section}] ${e.key}`);
+      else if (e.desc && !/[一-鿿]/.test(e.desc) && !ZH.entries[`${parsed.guid}|${e.section}|${e.key}`]?.desc) missing.push(`${parsed.guid} [${e.section}] ${e.key} 的说明`);
+    }
+  }
+  bad.length ? fail(`这些配置写回后不一致：${sample(bad)}`) : ok(`本机 ${total} 个 MOD 选项都能解析并原样写回`);
+  missing.length ? info(`对照表没收录（页面显示英文原文）：${sample(missing)}`) : ok('本机全部 MOD 选项都有中文名');
+});
+
+// ---------- 珍藏集（bd2-collection.js，快照 collection 段） ----------
+head('珍藏集');
+guard('珍藏集', () => {
+  const CL = require(path.join(ROOT, 'bd2-collection.js'));
+  const problems = [];
+  // 固定样例：增益两满一未满；装备缺 3（商店 / 限时 / 无途径），收集品缺 1（自带途径说明），食谱全齐；角色 / 服装分类不该出现
+  const fixture = { generator: '1.3.3', characters: [{ UniqueCharId: 1, name: '甲' }], gear: [], collection: { loaded: true, errors: [],
+    buffs: [{ stat: 'AttackPercent', current: 10, max: 10 }, { stat: 'CriticalDamagePercent', current: 5, max: 5 }, { stat: 'HealthPercent', current: 7.025, max: 10 }],
+    categories: [
+      { key: 'equipment', total: 10, owned: 7, ownedRaw: 7, missing: [
+        { Id: 1, refId: 101, name: '短剑', grade: 1, slot: 0, exclusive: 0, sources: [{ title: '公会商店', desc: '公会商店兑换' }] },
+        { Id: 2, refId: 102, name: '纪念戒指', grade: 3, slot: 3, exclusive: 1, sources: [{ title: '限时活动', desc: '' }] },
+        { Id: 3, refId: 103, name: '旧盔', grade: 2, slot: 2, exclusive: 0, sources: [] }] },
+      { key: 'item', total: 4, owned: 3, ownedRaw: 3, missing: [{ Id: 9, refId: 900, Category: 0, name: '古钱币', acquireText: '主线第 3 章', sources: [] }] },
+      { key: 'cooking', total: 5, owned: 5, ownedRaw: 5, missing: [] },
+      { key: 'character', total: 1, owned: 0, ownedRaw: 0, missing: [{ Id: 1 }] },
+    ] } };
+  const a = CL.analyze(fixture);
+  const eq = a.cats.find(c => c.key === 'equipment');
+  if (!a.available) problems.push('样例被判为不可用');
+  if (a.cats.some(c => c.key === 'character')) problems.push('角色分类不该出现');
+  if (a.cats.map(c => c.key).join() !== 'equipment,item,cooking') problems.push(`分类顺序 ${a.cats.map(c => c.key).join()}`);
+  if (Math.abs(eq.pct - 70) > 1e-9 || eq.missing.length !== 3) problems.push('装备百分比 / 缺口数不对');
+  if (eq.missing.map(m => m.route).join() !== 'shop,event,unknown') problems.push(`途径分类 ${eq.missing.map(m => m.route).join()}`);
+  if (!eq.missing[1].notes.some(n => n.includes('甲专武'))) problems.push('专武没标出角色名');
+  if (a.cats.find(c => c.key === 'item').groups[0].key !== '主线第 3 章') problems.push('收集品没按自带途径说明分组');
+  if (!a.tips[0]?.text.includes('生命值%') || a.tips[0].text.includes('攻击力%（')) problems.push('增益建议没只提未满的生命值');
+  if (CL.pctText(70.8449) !== '70.84%' || CL.pctText(100) !== '100%') problems.push('百分比显示格式（游戏是截断到两位）不对');
+  if (CL.analyze({ generator: '1.3.2' }).available || CL.analyze({ collection: { loaded: false } }).available) problems.push('旧快照 / 未加载时没有回退');
+  problems.length ? fail(`bd2-collection.js：${sample(problems)}`) : ok('分类、百分比、途径分组、专武标注、增益建议、旧快照回退都正确');
+
+  if (!snap?.collection) return info(`当前快照（采集器 ${snap?.generator ?? '无'}）没有珍藏集数据：装上 1.3.3 插件并重开游戏后再核对`);
+  const real = CL.analyze(snap);
+  if (!real.available) return warn(`快照里的珍藏集不可用：${real.reason}`);
+  const bad = real.cats.filter(c => !(c.total > 0) || c.owned > c.total || c.missing.length !== Math.max(0, c.total - (snap.collection.categories.find(x => x.key === c.key)?.owned ?? 0)));
+  bad.length ? fail(`珍藏集计数对不上：${bad.map(c => `${c.name} ${c.owned}/${c.total} 缺 ${c.missing.length}`).join('；')}`) : ok(`珍藏集 ${real.cats.map(c => `${c.name} ${CL.pctText(c.pct)}（差 ${c.missing.length}）`).join('、')}`);
+  const noName = real.cats.flatMap(c => c.missing.filter(m => /^#/.test(m.name)).map(m => `${c.name}${m.name}`));
+  noName.length ? warn(`没取到名称的条目：${sample(noName)}`) : ok('缺口条目都有名称');
+  if (real.errors.length) warn(`采集时的部分失败：${sample(real.errors)}`);
+});
+
+// ---------- 抽卡记录（bd2-gacha.js，助手 0.5.5 写的 captures/account/gacha-log.json） ----------
+head('抽卡记录');
+guard('抽卡记录', () => {
+  const GA = require(path.join(ROOT, 'bd2-gacha.js'));
+  const problems = [];
+  const binom = (n, p, k) => { let c = 1; for (let i = 0; i < k; i++) c = c * (n - i) / (i + 1); return c * p ** k * (1 - p) ** (n - k); };
+  // 概率：同概率分两组 = 一组二项分布；不同概率和暴力卷积比
+  const r1 = GA.luckOf([{ n: 60, p: 0.03 }, { n: 40, p: 0.03 }], 3);
+  if (Math.abs(r1.below - (binom(100, .03, 0) + binom(100, .03, 1) + binom(100, .03, 2))) > 1e-9 || Math.abs(r1.at - binom(100, .03, 3)) > 1e-9) problems.push('同概率分组后和二项分布不一致');
+  let pmf = [1];
+  for (const [n, p] of [[30, .03], [20, .05]]) {
+    const b = [...Array(n + 1)].map((_, j) => binom(n, p, j)), next = Array(pmf.length + n).fill(0);
+    pmf.forEach((a, i) => b.forEach((c, j) => { next[i + j] += a * c; }));
+    pmf = next;
+  }
+  const r2 = GA.luckOf([{ n: 30, p: .03 }, { n: 20, p: .05 }], 2);
+  if (Math.abs(r2.below - pmf[0] - pmf[1]) > 1e-9 || Math.abs(r2.at - pmf[2]) > 1e-9) problems.push('不同概率合成和暴力卷积不一致');
+  const lucky = GA.summarize([{ n: 200, k: 12, p: .03 }]).verdict.text, unlucky = GA.summarize([{ n: 200, k: 2, p: .03 }]).verdict.text;
+  if (lucky !== '超级欧皇' || unlucky !== '大非酋') problems.push(`档位：200 抽 12 金 = ${lucky}，2 金 = ${unlucky}`);
+  { const v = GA.summarize([{ n: 10, k: 0, p: .03 }]).verdict; if (v.text !== '样本太少' || !v.few) problems.push('期望不到 1 个又没出时应只说样本太少（few 标记让页面不报百分比）'); }
+
+  // 固定样例：UP 池当期 2 次十连（1 金 UP + 1 金歪，十连里 1 个 4★ 是保底给的），开期前 1 抽；装备池十连 UR 是保底给的；没有概率的卡池；已结束的卡池
+  const now = 1764700000, day = 86400;
+  const c = (id, grade, extra = {}) => ({ type: 11, id, name: `服装${id}`, char: `角色${id}`, grade, ...extra });
+  const e = (id, grade, egrade, extra = {}) => ({ type: 10, id, name: `装备${id}`, grade, egrade, ...extra });
+  const threes = n => Array.from({ length: n }, (_, i) => c(900 + i, 3));
+  const fixture = { kind: 'gacha-log', at: '2026-12-03T12:00:00Z', assistant: '0.5.5', now, mileage: 120,
+    active: [{ group: 101, start: now - 3 * day, end: now + 5 * day }, { group: 999, start: now - 20 * day, end: now - day }],
+    pools: {
+      101: { id: 101, name: '限定招募', type: 1, pickup: 5001, pickupName: '圣诞', pickupChar: '甲', pickupGrade: 5, rates: { c3: .785, c4: .185, c5: .03 }, rateUp: .015, ten: { count: 10 }, pityMax: { c4: 10, c5: 0 }, pityNow: { c4: 3 }, points: 150, exchange: 200 },
+      102: { id: 102, name: '装备招募', type: 2, rates: { e33: .88, e44: .1, e54: .02 } },
+      103: { id: 103, name: '不明招募', type: 1 },
+      999: { id: 999, name: '已结束', type: 1, rates: { c5: .03 } },
+    },
+    totals: [{ logType: 0, c5p: 3, c5: 2, c4: 30, c3: 165 }, { logType: 3 }],
+    logs: [
+      { key: 'b', t: now - 7200, group: 101, count: 10, buy: 0, items: [c(6001, 5), ...threes(9)] },
+      { key: 'a', t: now - 3600, group: 101, count: 10, buy: 1, cost: [{ name: '钻石', count: 3000 }], items: [{ ...c(5001, 5), name: '圣诞', char: '甲', pickup: true, new: true }, c(4001, 4, { fixed: 'c4' }), ...threes(8)] },
+      { key: 'c', t: now - 10 * day, group: 101, count: 1, buy: 1, items: threes(1) },
+      { key: 'd', t: now - 5000, group: 102, count: 10, buy: 1, items: [e(7001, 5, 4, { fixed: 'eUR' }), ...Array.from({ length: 9 }, (_, i) => e(7100 + i, 3, 3))] },
+      { key: 'x', t: now - 9000, group: 103, count: 10, buy: 1, items: threes(10) },
+    ] };
+  const a = GA.analyze(fixture, { now });
+  const act = a.active?.[0];
+  if (!a.available) problems.push('样例被判为不可用');
+  else {
+    if (a.logs.map(r => r.key).join() !== 'a,d,b,x,c') problems.push(`记录没按时间倒序：${a.logs.map(r => r.key).join()}`);
+    if (a.active.length !== 1 || act.group !== 101) problems.push(`当期卡池应只有 101（999 已结束）：${a.active.map(x => x.group).join()}`);
+    else {
+      if (act.pulls !== 20 || act.topCount !== 2 || act.upCount !== 1 || act.offRate !== 1) problems.push(`当期截取：抽 ${act.pulls} 金 ${act.topCount} UP ${act.upCount} 歪 ${act.offRate}（应 20 / 2 / 1 / 1）`);
+      if (act.pity.length !== 0) problems.push('保底上限不超过一次十连时不该显示保底进度');
+      if (act.exchangeLeft !== 50 || act.free !== 10) problems.push(`点数 / 免费：还差 ${act.exchangeLeft}、免费 ${act.free}`);
+    }
+    const cs = a.overall.costume.top;
+    if (cs.n !== 20 || cs.k !== 2 || Math.abs(cs.expected - .6) > 1e-9 || cs.skipped !== 10) problems.push(`服装自然抽：n ${cs.n} k ${cs.k} 期望 ${cs.expected} 跳过 ${cs.skipped}（应 20 / 2 / 0.6 / 10：保底那抽不算、没概率的卡池跳过）`);
+    const up = a.overall.costume.up;
+    if (!up || up.n !== 20 || up.k !== 1 || Math.abs(up.expected - .3) > 1e-9) problems.push(`UP：n ${up?.n} k ${up?.k}`);
+    const eq = a.overall.equip;
+    if (eq.topCount !== 1 || eq.forcedTops !== 1 || eq.top.n !== 9 || eq.top.k !== 0 || eq.top.verdict.text !== '样本太少') problems.push(`装备：金 ${eq.topCount} 保底 ${eq.forcedTops} 自然 ${eq.top.n}/${eq.top.k} ${eq.top.verdict.text}`);
+    const life = a.lifetime;
+    if (life.length !== 1 || life[0].n !== 200 || life[0].top !== 5 || life[0].rate !== .03 || Math.abs(life[0].actual - .025) > 1e-12) problems.push(`生涯统计：${JSON.stringify(life.map(x => [x.n, x.top, x.rate, x.actual]))}`);
+    if (GA.itemLabel(fixture.logs[1].items[0]) !== '甲·圣诞' || GA.tierOf(e(1, 5, 4)) !== 5 || GA.tierOf(e(1, 3, 3)) !== 4) problems.push('显示名 / 星级档不对');
+  }
+  if (GA.analyze(null).available || GA.analyze({ kind: 'friendship' }).available) problems.push('没有文件 / 类型不对时没有回退');
+  // 游戏真实文件的时间是毫秒（LogTime / 日程 StartTime、EndTime），now 是秒：两种单位混着也要截对当期（12-03 的 bug：当期卡池全被当成没开）
+  {
+    const msFix = { ...fixture, active: [...fixture.active.map(x => ({ ...x, start: x.start * 1000, end: x.end * 1000 })), { group: 998, start: 0, end: 0 }],
+      pools: { ...fixture.pools, 998: { id: 998, name: '（不使用）', type: 1 } }, logs: fixture.logs.map(l => ({ ...l, t: l.t * 1000 })) };
+    for (const nowArg of [now, now * 1000]) {
+      const m = GA.analyze(msFix, { now: nowArg });
+      const x = m.active?.[0];
+      if (m.active?.length !== 1 || x.group !== 101 || x.pulls !== 20 || Math.abs(x.leftDays - 5) > 1e-6) problems.push(`毫秒时间（now=${nowArg}）：当期 ${m.active?.map(y => `${y.group}:${y.pulls}`).join()} 剩 ${x?.leftDays} 天（应只有 101、20 抽、剩 5 天；「（不使用）」不算）`);
+    }
+  }
+  // 出金时间线：当期 101 是 b（十连第 1 抽出金）→ a（下一个十连第 1 抽出 UP），之后垫了 9 抽；装备池那一金是保底给的
+  if (act) {
+    const tl = act.timeline;
+    if (tl.nodes.map(n => n.n).join() !== '10,1' || !tl.nodes[0].up || !tl.nodes[0].isNew || tl.pending !== 9 || tl.blocks.some(b => b.multi)) problems.push(`时间线（当期）：${tl.nodes.map(n => n.n).join()} 已垫 ${tl.pending}（应 10,1、已垫 9、最新一金是 UP + NEW）`);
+    const eqTl = a.pools.find(p => p.group === 102)?.timeline;
+    if (!eqTl || eqTl.nodes.length !== 1 || !eqTl.nodes[0].forced || eqTl.nodes[0].verdict.text !== '保底' || eqTl.nodes[0].luck != null) problems.push('时间线：保底给的金应标「保底」、不评欧非');
+  }
+  {
+    // 一次十连出两金：物品顺序以 sort 为准（列表里倒着放），间隔 13 抽、5 抽，后面垫 2 抽，归成「十连二金」
+    const ten = [c(801, 5, { sort: 7 }), c(802, 5, { sort: 2 }), ...threes(8).map((it, i) => ({ ...it, sort: [0, 1, 3, 4, 5, 6, 8, 9][i] }))];
+    const m = GA.analyze({ kind: 'gacha-log', active: [], pools: { 105: { id: 105, name: '双金', type: 1, rates: { c5: .03 } } },
+      logs: [{ t: now - 100, group: 105, count: 10, buy: 1, items: ten }, { t: now - 200, group: 105, count: 10, buy: 1, items: threes(10) }] }, { now });
+    const tl = m.pools[0]?.timeline;
+    const gl = (n, p) => (1 - p) ** n + p * (1 - p) ** (n - 1) / 2;
+    if (!tl || tl.nodes.map(n => `${n.item.id}:${n.n}`).join() !== '801:5,802:13' || tl.pending !== 2 || tl.blocks.length !== 1 || tl.blocks[0].label !== '十连二彩')
+      problems.push(`时间线（十连二金）：${tl?.nodes.map(n => `${n.item.id}:${n.n}`).join()} 已垫 ${tl?.pending} 组 ${tl?.blocks.map(b => b.label ?? '-').join()}`);
+    else if (Math.abs(tl.nodes[1].luck - gl(13, .03)) > 1e-12 || tl.nodes[0].verdict.text !== '欧皇') problems.push(`单金运气：13 抽 ${tl.nodes[1].luck}、5 抽判 ${tl.nodes[0].verdict.text}（应 ${gl(13, .03)}、欧皇）`);
+    if (GA.gapLuck(1, .03) < .95 || GA.gapLuck(100, .03) >= .05 || Math.abs(GA.gapLuck(33, .03) - gl(33, .03)) > 1e-12) problems.push('单金运气：1 抽应超级欧皇、100 抽应大非酋');
+  }
+  problems.length ? fail(`bd2-gacha.js：${sample(problems)}`) : ok('概率（与二项分布、暴力卷积一致）、欧非档位、保底排除、当期截取（秒 / 毫秒都对，「（不使用）」不算）、出金时间线（每金间隔、十连多金成组、保底不评）、UP / 歪、生涯统计、无概率卡池跳过都正确');
+
+  // 这期抽不抽：攻略写法 → 目标件数；兑换点数 + 二项分布的把握；各种账号情况下的判定
+  const adv = [];
+  const T = GA.planTarget;
+  for (const [text, min, goal, optional] of [['抽到+3', 3, 3, false], ['+1，+4', 1, 4, false], ['必开图鉴', 0, 0, false], ['不抽或+3', 3, 3, true], ['+0，+2，+4', 0, 4, false]]) {
+    const t = T(text);
+    if (t.min !== min || t.goal !== goal || t.optional !== optional) adv.push(`「${text}」解析成 ${JSON.stringify(t)}`);
+  }
+  const pu = .015;
+  if (Math.abs(GA.reachProb(1, 100, pu, 0, 0, 1) - (1 - (1 - pu) ** 100)) > 1e-12) adv.push('没有兑换时 1 件的把握应等于 1-(1-p)^n');
+  if (GA.reachProb(1, 64, pu, 136, 200, 1) !== 1 || GA.pullsFor(4, pu, 136, 200, 1).sure !== 664) adv.push('兑换保底：136 点再 64 抽应必得、4 件保底应 664 抽');
+  { const sparks = 1, k = 3, n = 120; let below = 0; for (let j = 0; j < k; j++) below += binom(n, pu, j); if (Math.abs(GA.reachProb(4, n, pu, 136, 200, 1) - (1 - below)) > 1e-9) adv.push(`120 抽到 4 件：应 = 兑换 ${sparks} 件 + 自然 ≥ 3 件的概率`); }
+  const upPool = { id: 3101, name: '限定', type: 1, pickup: 64705, pickupName: '奇迹圣诞', pickupChar: '卡森', rateUp: pu, rates: { c5: .03 }, exchange: 200, points: 136,
+    ten: { count: 10, price: 3000, priceType: 3, tickets: [1000] }, one: { count: 1, price: 300, priceType: 3, tickets: [1000] } };
+  const eqPool = { id: 4101, name: '专武', type: 2, pickup: 933608, pickupName: '玫瑰精选', pickupChar: '卡森', rateUp: pu, rates: { e54: .03 }, exchange: 100, points: 0, ten: { count: 10, price: 3000, priceType: 3 } };
+  const advData = GA.analyze({ kind: 'gacha-log', active: [{ group: 3101, start: 0, end: 0 }, { group: 4101, start: 0, end: 0 }], pools: { 3101: upPool, 4101: eqPool }, logs: [] });
+  const wikiRow = ['卡森', '水', '物', '输出', '奇迹圣诞', 'T0', '', '', '', '', '必抽', '+3', '', '3/3/3/3/3/3/3', '3/3/3/3/3/3/3', 700001, 5];
+  const planOf = text => ({ id: 1, title: '规划', author: '甲', items: [], note: '值得抽取的专武是卡森专武。', byCode: new Map(text ? [['700001-5', { advice: text, ...T(text) }]] : []) });
+  const acct = (diamonds, tickets, level, gear = []) => ({ capturedAt: 'x', resources: { balances: { 免费钻石: diamonds, 付费钻石: 0 }, stacks: [{ Type: 8, Id: 1000, Count: tickets, name: '抽抽乐券' }] },
+    costumes: level == null ? [] : [{ Id: 64705, Level: level }], characters: [{ name: '卡森', UniqueCharId: 647 }], gear: gear.map(Id => ({ Id })) });
+  const kinds = (account, plan, rows = [wikiRow]) => GA.advise(advData, GA.adviceContext({ snapshot: account, rows, plan })).items.map(x => x.kind).join('/');
+  for (const [label, got, want] of [
+    ['资源够保底', kinds(acct(300000, 0, null), planOf('抽到+3')), 'pull/maybe'],
+    ['资源不够', kinds(acct(30000, 20, null), planOf('抽到+3')), 'try/maybe'],
+    ['已到目标、专武已有', kinds(acct(300000, 0, 3, [933608]), planOf('抽到+3')), 'done/done'],
+    ['一抽都不够', kinds(acct(0, 0, null), planOf('抽到+3')), 'save/maybe'],
+    ['攻略可不抽', kinds(acct(300000, 0, null), planOf('不抽或+3')), 'maybe/maybe'],
+    ['谁都没提', kinds(acct(300000, 0, null), { ...planOf(''), note: '' }, []), 'skip/skip'],
+  ]) if (got !== want) adv.push(`${label}：${got}（应 ${want}）`);
+  const b = GA.budgetOf(upPool, GA.walletOf(acct(30000, 20, null)));
+  if (b.total !== 120 || b.ticketPulls !== 20 || b.perPull !== 300) adv.push(`可抽数：${b.total}（券 ${b.ticketPulls}、每抽 ${b.perPull}，应 120 / 20 / 300）`);
+  {
+    // 券池：手上有对应的券 → 用券；没有 → 不花钻石
+    const tPool = { id: 5101, name: '5★服装必得', type: 1, ticket: true, pickup: 0, one: { count: 1, price: 0, priceType: 0, tickets: [1111] }, ten: { count: 10, price: 0, priceType: 0, tickets: [1111] } };
+    const tData = GA.analyze({ kind: 'gacha-log', active: [{ group: 5101, start: 0, end: 0 }], pools: { 5101: tPool }, logs: [] });
+    const withTicket = n => { const s = acct(0, 0, null); s.resources.stacks.push({ Type: 8, Id: 1111, Count: n, name: '必得券' }); return GA.advise(tData, GA.adviceContext({ snapshot: s, rows: [], plan: null })).items[0]; };
+    const t7 = withTicket(7), t0 = withTicket(0);
+    if (t7?.kind !== 'ticket' || !/必得券 7 张/.test(t7.text) || t0?.kind !== 'none') adv.push(`券池：有 7 张 → ${t7?.kind}「${t7?.text}」，没有 → ${t0?.kind}（应 ticket / none）`);
+  }
+  adv.length ? fail(`抽不抽建议：${sample(adv)}`) : ok('抽不抽建议：攻略写法解析、兑换保底与把握、可抽数、各种账号情况的判定都正确');
+
+  // 真实攻略库：最新的抽卡规划文章能不能解析
+  try {
+    const LIBDIR = path.join(ROOT, 'captures', 'guides', 'lib');
+    const pick = GA.pickPlanArticle(JSON.parse(fs.readFileSync(path.join(LIBDIR, 'index.json'), 'utf8')).articles);
+    if (!pick) warn('攻略库里没找到抽卡规划文章：抽不抽建议只按 wiki 和本期轴');
+    else {
+      const plan = GA.parsePlan(JSON.parse(fs.readFileSync(path.join(LIBDIR, `a-${pick.id}.json`), 'utf8')));
+      const inWiki = (plan?.items ?? []).filter(x => BD.some(r => `${r[15]}-${r[16]}` === x.code)).length;
+      plan?.items.length ? ok(`抽卡规划《${String(pick.title).replace(/\s+/g, ' ')}》：${plan.items.length} 件服装建议（wiki 表收录 ${inWiki} 件，其余是新服装）${plan.note ? '，含专武建议' : ''}`)
+        : warn(`抽卡规划《${pick.title}》没解析出服装建议（文章格式变了？）`);
+    }
+  } catch (e) { warn(`读攻略库抽卡规划出错：${e.message}`); }
+
+  const file = path.join(ACC, 'gacha-log.json');
+  if (!fs.existsSync(file)) return info('还没有 captures/account/gacha-log.json：关游戏装上助手 0.5.5、进游戏约 30 秒后再核对真实数据');
+  const real = GA.analyze(JSON.parse(fs.readFileSync(file, 'utf8')));
+  if (!real.available) return fail(`gacha-log.json 读不了：${real.reason}`);
+  ok(`真实记录 ${real.logs.length} 次招募、${real.pullCount} 抽；当期卡池 ${real.active.length} 个；服装 ${real.overall.costume.top.verdict.text}、装备 ${real.overall.equip.top.verdict.text}`);
+  const badSum = real.pools.filter(p => p.pool.rateSum != null && Math.abs(p.pool.rateSum - 1) > 0.001).map(p => `${p.pool.name}=${p.pool.rateSum}`);
+  badSum.length ? warn(`这些卡池的概率加起来不是 1（奖励表展开可能有问题）：${sample(badSum)}`) : ok('各卡池概率加起来都是 1');
+  const noRate = real.pools.filter(p => p.rate == null && p.pulls > 0).map(p => p.pool.name || `#${p.group}`);
+  if (noRate.length) warn(`没有出金概率的卡池（不进欧非）：${sample(noRate)}`);
+  const noName = real.logs.flatMap(r => r.results.filter(it => !it.name || it.grade == null).map(it => `${it.type}-${it.id}`));
+  noName.length ? warn(`没取到名字或星级的出货：${sample([...new Set(noName)])}`) : ok('出货都有名字和星级');
+  // 真实快照 + 攻略规划下的当期建议（体检里没有本期选轴结果，只看攻略 / wiki / 资源）
+  if (snap && real.active.length) {
+    let plan = null;
+    try {
+      const LIBDIR = path.join(ROOT, 'captures', 'guides', 'lib');
+      const pick = GA.pickPlanArticle(JSON.parse(fs.readFileSync(path.join(LIBDIR, 'index.json'), 'utf8')).articles);
+      if (pick) plan = GA.parsePlan(JSON.parse(fs.readFileSync(path.join(LIBDIR, `a-${pick.id}.json`), 'utf8')));
+    } catch { }
+    const advice = GA.advise(real, GA.adviceContext({ snapshot: snap, rows: BD, plan, cidNames: names }));
+    const byLabel = new Map();
+    for (const x of advice.items) byLabel.set(x.label, (byLabel.get(x.label) ?? 0) + 1);
+    const act = advice.items.filter(x => !['done', 'none', 'skip'].includes(x.kind));
+    info(`当期建议：${[...byLabel].map(([k, n]) => `${k} ${n}`).join('、')}${act.length ? `；要拿主意的：${act.map(x => `${x.active.pool.name || x.active.group}「${x.label}」可抽 ${x.budget?.total ?? '—'}`).join('；')}` : ''}`);
+    const noTickets = advice.items.filter(x => x.active.pool.pickup > 0 && !x.budget?.ticketsKnown).map(x => x.active.pool.name);
+    if (noTickets.length) warn(`这些 UP 池没有「能用的招募券」（助手 0.5.5 早期版本写的？）：${sample(noTickets)}`);
+  }
+});
+
+// ---------- 锻造清单（bd2-craft.js：珍藏集缺口 + 末日空格 → 每件装备搓几次 → 材料对比库存） ----------
+head('锻造清单');
+guard('锻造清单', () => {
+  const CR = require(path.join(ROOT, 'bd2-craft.js'));
+  const problems = [];
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+  // 概率：单件 5% 期望 20、九成把握 45；两件各 50% 期望 3；四档品质全缺 = 不等概率集卡
+  if (!near(CR.expectedDraws([.05]), 20) || !near(CR.expectedDraws([.5, .5]), 3) || CR.quantileDraws([.05], .9) !== 45 || CR.quantileDraws([.05], .5) !== 14) problems.push('集卡期望 / 分位数算错');
+  if (CR.expectedDraws([0, .5]) !== Infinity) problems.push('出率为 0 时没返回无穷');
+  // 固定样例：UR 盔甲 Y 缺顶级 + 传说，SR 盔甲 X 缺高级，专武 1 件（不详影子，不能锻造）；末日盔甲空 3 格、手部空 5 格
+  const rw = (base, probs, grade, slot, name) => probs.map((p, q) => ({ Type: 10, Id: base + q, Count: 1, prob: p, name: `${['', '高级', '顶级', '传说'][q]}${name}`, grade, quality: q, slot, exclusive: 0 }));
+  const leather = (id, n, name) => ({ Type: 8, Id: id, Count: n, name });
+  const fixture = { generator: '1.3.4', resources: { balances: { 金币: 1e6 }, stacks: [leather(301, 600, '普通皮革'), leather(301, 400, '普通皮革'), leather(311, 10, '高级皮革'), leather(321, 5, '顶级皮革')].map(s => ({ ...s })) },
+    collection: { loaded: true, categories: [{ key: 'equipment', missing: [
+      { refId: 4103, name: '传说Y', grade: 4, quality: 3, slot: 1, exclusive: 0, sources: [{ title: '', desc: '装备制作' }] },
+      { refId: 4102, name: '顶级Y', grade: 4, quality: 2, slot: 1, exclusive: 0, sources: [{ title: '', desc: '装备制作' }] },
+      { refId: 3101, name: '高级X', grade: 3, quality: 1, slot: 1, exclusive: 0, sources: [{ title: '', desc: '装备制作' }] },
+      { refId: 9001, name: '某专武', grade: 4, quality: 3, slot: 0, exclusive: 7, sources: [{ title: '', desc: '不详影子' }] }] }] },
+    crafting: { errors: [], recipes: [
+      { Id: 1, name: '', talentLevel: 3, sortOrder: 1, result: { Count: 1 }, dropCount: 1, costs: [leather(311, 2, '高级皮革')], rewards: rw(3100, [.5, .3, .15, .05], 3, 1, 'X') },
+      { Id: 2, name: '', talentLevel: 4, sortOrder: 2, result: { Count: 1 }, dropCount: 1, costs: [leather(321, 7, '顶级皮革')], rewards: rw(4100, [.4, .35, .2, .05], 4, 1, 'Y') },
+      { Id: 3, name: '', talentLevel: 3, sortOrder: 3, result: { Count: 1 }, dropCount: 1, costs: [leather(311, 2, '高级皮革')], rewards: rw(3400, [.5, .3, .15, .05], 3, 4, 'Z') }],
+      alchemy: [
+        { Id: 11, costs: [leather(311, 3, '高级皮革')], result: { Type: 8, Id: 321, Count: 1, name: '顶级皮革' } },
+        { Id: 12, costs: [leather(301, 5, '普通皮革')], result: { Type: 8, Id: 311, Count: 1, name: '高级皮革' } }] } };
+  const doom = { perSlot: [0, 3, 0, 0, 5].map(short => ({ short })) };
+  const p = CR.plan(fixture, doom, { basis: 'mean', fillGrade: 3 });
+  const row = name => p.rows.find(r => r.name === name);
+  if (!p.full) problems.push('完整配方被当成旧快照');
+  if (!row('Y') || row('Y').mean !== 21 || row('Y').min !== 2 || row('Y').items.length !== 2) problems.push(`Y 缺顶级 + 传说应期望 21 次（1/.2 + 1/.05 − 1/.25），实际 ${row('Y')?.mean}`);
+  if (!row('X') || row('X').mean !== 4 || row('X').doom !== 0) problems.push(`X 缺高级（30%）应期望 4 次，实际 ${row('X')?.mean}`);
+  if (!row('Z') || row('Z').doom !== 5 || row('Z').crafts !== 5 || row('Z').items.length) problems.push('手部末日空 5 格应由 SR 配方 Z 补位 5 次');
+  if (p.slots[1].extra !== 0 || p.slots[1].fromCollect !== 25) problems.push('盔甲空格应被补珍藏集顺带搓出的 25 件填满');
+  if (p.uncraftable.length !== 1 || p.uncraftable[0].sources[0] !== '不详影子') problems.push('专武没归到不能锻造');
+  if (p.totals.crafts !== 30) problems.push(`总次数应为 21 + 4 + 5 = 30，实际 ${p.totals.crafts}`);
+  // 材料：顶级皮革需 147、有 5 → 缺 142，用 1000 普通皮革最多炼 66 个（66×3 高级 × 5 普通 = 990）→ 仍缺 76；高级皮革需 18、有 10、剩 10 普通皮革再炼 2 → 仍缺 6
+  const mat = id => p.materials.find(m => m.Id === id);
+  if (mat(321)?.need !== 147 || mat(321)?.short !== 142 || mat(321)?.alchemy?.made !== 66 || mat(321)?.deficit !== 76) problems.push(`顶级皮革炼金补算错：${JSON.stringify({ need: mat(321)?.need, short: mat(321)?.short, made: mat(321)?.alchemy?.made, deficit: mat(321)?.deficit })}`);
+  if (mat(311)?.need !== 18 || mat(311)?.alchemy?.made !== 2 || mat(311)?.deficit !== 6) problems.push(`高级皮革算错：${JSON.stringify({ need: mat(311)?.need, made: mat(311)?.alchemy?.made, deficit: mat(311)?.deficit })}`);
+  const p90 = CR.plan(fixture, doom, { basis: 'p90', fillGrade: 3 });
+  if (!(p90.totals.crafts > p.totals.crafts)) problems.push('九成把握的次数没比期望多');
+  // 旧快照：只有 catalog 的 UR 传说出率，其他品质挂到同名配方上但不计次数
+  const old = CR.plan({ generator: '1.3.3', resources: { stacks: [], balances: {} }, catalog: [{ Id: 4103, Grade: 4, QualityType: 3, SlotType: 1, name: '传说Y', recipeId: 2, craftOdds: { prob: .05 }, costs: [leather(321, 7, '顶级皮革')] }],
+    collection: fixture.collection }, { perSlot: [] }, {});
+  if (old.full || old.rows[0]?.mean !== 20 || old.rows[0]?.unknownItems.length !== 1 || old.unknown.length !== 1) problems.push('旧快照回退不对（应只算传说 20 次，顶级 Y 挂配方待采集，X 列入待采集）');
+  problems.length ? fail(`bd2-craft.js：${sample(problems)}`) : ok('集卡期望 / 分位数、配方选择、末日补位、材料与多层炼金、旧快照回退都正确');
+
+  if (!snap?.collection?.loaded) return info('当前快照没有珍藏集数据，跳过真实数据核对');
+  const AI = require(path.join(ROOT, 'bd2-gearai.js'));
+  const realDoom = AI.doomLoadout(snap, AI.profiles(snap, BD, AI.loadPanels()), { ...AI.DEFAULTS });
+  const real = CR.plan(snap, realDoom, { basis: 'mean' });
+  const text = JSON.stringify(real.totals) + JSON.stringify(real.materials.map(m => [m.need, m.have, m.short, m.deficit]));
+  /NaN|null/.test(text) ? fail(`锻造清单结果里有 NaN：${text.slice(0, 200)}`) : ok(`锻造清单（${real.full ? '完整配方' : '旧快照只有 UR 传说'}）：共 ${real.totals.crafts} 次（珍藏集 ${real.totals.collect}、末日 ${real.totals.doom}），缺 ${real.totals.short} 种材料，不能锻造 ${real.totals.uncraftable} 件，待采集 ${real.totals.partial} 件`);
+  const sum = real.materials.reduce((s, m) => s + m.need, 0), expect = real.rows.reduce((s, r) => s + r.crafts * r.recipe.costs.reduce((x, c) => x + c.Count, 0), 0);
+  sum === expect ? ok('材料总量 = Σ 次数 × 单次材料') : fail(`材料总量 ${sum} 与按配方算的 ${expect} 对不上`);
+  if (!real.full) return info(`快照（采集器 ${snap.generator}）没有完整锻造配方：装上 1.3.4 插件、重开游戏后再核对出率`);
+  const odd = (snap.crafting.recipes ?? []).filter(r => (r.rewards ?? []).length && Math.abs(r.rewards.reduce((s, w) => s + w.prob, 0) - 1) > 1e-6).map(r => `${r.Id}`);
+  odd.length ? warn(`这些配方出率加起来不是 100%（可能一次出多件，次数会算多）：${sample(odd)}`) : ok(`${snap.crafting.recipes.length} 个锻造配方出率都合计 100%`);
+  const lost = real.uncraftable.filter(i => i.sources.some(s => /制作|锻造/.test(s))).map(i => i.name);
+  lost.length ? warn(`标着「装备制作」却没找到配方的缺口：${sample(lost)}`) : ok('标着「装备制作」的缺口都找到了配方');
+  if (real.errors.length) warn(`锻造配方采集时的问题：${sample(real.errors)}`);
+});
+
+// ---------- 汇总 ----------
+const count = level => results.filter(r => r.level === level).length;
+console.log(`\n体检完成：${count('FAIL')} 项失败，${count('WARN')} 项提醒，${count('OK')} 项通过`);
+process.exit(count('FAIL') ? 1 : 0);
