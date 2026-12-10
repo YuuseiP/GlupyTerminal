@@ -287,9 +287,18 @@
     let outfit = skinName ? owned.find(o => o.name === skinName) ?? owned.find(o => o.name.includes(skinName) || skinName.includes(o.name)) : null;
     const byCode = ctx.outfitsByCode();
     if (!outfit && byCode[code]?.UseUniqueCharId === ch?.UniqueCharId) outfit = byCode[code];
-    // wiki 表没收录的角色、攻略又不带服装名（v3）：按序号对（快照服装 Id = 角色号 × 100 + 序号，与 bd2-axis.js adopt 一致）
+    // 攻略不带服装名（v3 攻略、wiki 表没收录的角色、wiki 还没录入的新服装）：按序号对（快照服装 Id = 角色号 × 100 + 序号），与 bd2-axis.js adopt 一致：
+    //   - 已经对上别的 wiki 代码的服装不再认一次；
+    //   - 快照序号和 GameKee 序号不是全部一致（马莫尼勒「奇迹海洋」快照 3、wiki 2，不避开的话 698749-3「奇迹圣诞」会错认成它）：
+    //     这名角色已对上的服装里有不一致的就不按序号认，改用排除法（攻略只剩这一套没认出来、我也只剩一套没对上）
     const idx = Number(String(code ?? '').split('-')[1]);
-    if (!outfit && !skinName && idx > 0) outfit = owned.find(o => Number(o.Id) % 100 === idx) ?? null;
+    if (!outfit && !skinName && idx > 0 && !byCode[code]) {
+      const codeOf = new Map(Object.entries(byCode).map(([c, o]) => [o.instance, c]));
+      const free = owned.filter(o => !codeOf.has(o.instance));
+      const idxOk = owned.every(o => { const c = codeOf.get(o.instance); return !c || Number(c.split('-')[1]) === Number(o.Id) % 100; });
+      const left = new Set([code, ...(m?.skins ?? []).filter(s => s.code && !s.name && !byCode[s.code]).map(s => s.code)]).size;
+      outfit = (idxOk ? free.find(o => Number(o.Id) % 100 === idx) : null) ?? (left === 1 && free.length === 1 ? free[0] : null);
+    }
     if (!outfit && owned.length === 1) outfit = owned[0];
     return outfit && ch && outfit.UseUniqueCharId === ch.UniqueCharId ? outfit : null;
   }

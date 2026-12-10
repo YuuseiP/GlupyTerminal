@@ -176,6 +176,7 @@
       </div>
       ${problems.length ? `<div class="section-title"><h2>SP / CD 检查</h2><span class="muted">能不能抄只看这一项：差任何一点都算抄不了</span></div>
         <ul class="list">${problems.map(p => `<li><span class="mark bad">✗</span><div class="grow"><div>${esc(p.text)}</div>${p.advice.map(a => `<small>→ ${esc(a)}</small>`).join('<br>')}</div></li>`).join('')}</ul>` : r.status !== 'text' && !Axis.MODE_BY_KEY.get(st.mode)?.auto ? '<div class="note">SP / CD 逐回合检查通过：按我的破度和已点的减费 / 减 CD 潜能，每回合剩余 SP 都不低于 0，技能都能按时转好，可以抄。破度比作者低只记在养成差距里。</div>' : ''}
+      ${(r.notes ?? []).map(n => `<div class="note warn-note">${esc(n.text)}</div>`).join('')}
       <div class="section-title"><h2>硬性要求</h2></div>${reqList(r)}
       ${r.unknown.length ? `<details class="more-list" open><summary>没能自动判断的要求（${r.unknown.length} 句原文）</summary><ul class="list">${r.unknown.map(u => `<li><span class="mark">?</span><div class="grow"><small>${esc(u)}</small></div></li>`).join('')}</ul></details>` : ''}
       ${r.gaps.length ? `<div class="section-title"><h2>养成差距</h2><span class="muted">不影响抄轴，会少一些伤害</span></div><ul class="list">${r.gaps.map(g => `<li><span class="tag">${{ level: '破度', pot: '潜能', burst: '爆发', panel: '面板', resist: '抗性' }[g.kind] ?? g.kind}</span><div class="grow"><small>${esc(g.text)}</small></div></li>`).join('')}</ul>` : ''}

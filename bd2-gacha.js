@@ -2,8 +2,10 @@
 // 输入是游戏内助手 0.5.5 起写的 captures/account/gacha-log.json（tools/GachaLog.cs）：
 //   { kind:'gacha-log', at, assistant, now, mileage, active:[{group,start,end,stepUp}], pools:{ [group]: 卡池 }, totals:[…], logs:[记录，新的在前] }
 //   卡池：{ id, name, type(0 联合 / 1 服装 / 2 装备), pickup, pickupName, pickupChar, rates:{c5,c4,c3,e54,…}, rateUp, pityMax, pityNow, points, exchange, ticket, one, ten }
-//   记录：{ t(Unix 秒), group, count(抽数), buy(0 免费 / 1 普通 / 2 付费 / 3 付费券), cost:[{name,count}], items:[{type(11 服装 / 10 装备), id, name, char, grade, egrade, pickup, fixed, new, exchange}] }
+//   记录：{ t(毫秒，旧样例是秒), group, count(抽数), buy(0 免费 / 1 普通 / 2 付费 / 3 付费券), seq(同一秒里的先后，越小越早；助手 0.0.3 起), cost:[{name,count}], items:[{type(11 服装 / 10 装备), id, name, char, grade, egrade, pickup, fixed, new, exchange}] }
 // 「出金」（页面上叫「彩」）= 服装池 5★ 服装（c5）、装备池 5★ 角色的 UR 装备（e54）；概率是游戏奖励表算出来的官方概率（与游戏「概率」页同一算法）。
+// 每个彩「隔了几抽」按保底计数的口径数：保底计数是同一张保底表（卡池的 fixedId）下同类卡池共用的，每日免费抽也算，
+// 所以把这些卡池的每一抽按真实先后连起来数（chains），各卡池自己的时间线只是从里面挑出本池的彩；没有保底表的卡池（券池）各数各的。
 // 欧非：只算「自然抽」——保底强制给的那一抽（记录里 fixed）不算抽数也不算出货，其余每一抽都是独立的官方概率，
 // 于是出金个数服从泊松二项分布；运气 = P(比你少) + ½·P(和你一样)，即「同样抽数下，你比百分之几的玩家出得多」。
 (function (root) {
@@ -131,19 +133,77 @@
       nodes.push(...golds);
     }
     nodes.reverse();                                            // 新的在前
-    // 同一次招募出了不止一金的连在一起成组
+    const pendingLuck = rate != null && since > 0 ? Math.pow(1 - rate, since) : null;   // 这么多抽还没出金的概率
+    const scale = Math.max(rate ? Math.round(3 / rate) : 100, since, ...nodes.map(nd => nd.n));
+    return { nodes, blocks: blocksOf(nodes), pending: since, pendingLuck, rate, scale };
+  }
+  // 同一次招募出了不止一金的连在一起成组（nodes 新的在前）
+  function blocksOf(nodes) {
     const blocks = [];
     for (const nd of nodes) {
       const last = blocks[blocks.length - 1];
-      if (nd.inRow > 1 && last?.multi && last.ms === nd.ms && last.nodes.length < nd.inRow) { last.nodes.push(nd); continue; }
+      if (nd.inRow > 1 && last?.multi && last.ms === nd.ms && last.group === nd.group && last.nodes.length < nd.inRow) { last.nodes.push(nd); continue; }
       blocks.push(nd.inRow > 1
-        ? { multi: true, ms: nd.ms, nodes: [nd], label: `${nd.pulls === 10 ? '十连' : `${nd.pulls} 连`}${CN_NUM[nd.inRow] ?? nd.inRow}彩` }
-        : { multi: false, ms: nd.ms, nodes: [nd] });
+        ? { multi: true, ms: nd.ms, group: nd.group, nodes: [nd], label: `${nd.pulls === 10 ? '十连' : `${nd.pulls} 连`}${CN_NUM[nd.inRow] ?? nd.inRow}彩` }
+        : { multi: false, ms: nd.ms, group: nd.group, nodes: [nd] });
     }
-    const pendingLuck = rate != null && since > 0 ? Math.pow(1 - rate, since) : null;   // 这么多抽还没出金的概率
-    const scale = Math.max(rate ? Math.round(3 / rate) : 100, since, ...nodes.map(nd => nd.n));
-    return { nodes, blocks, pending: since, pendingLuck, rate, scale };
+    return blocks;
   }
+
+  // ---------- 同一时刻的先后 ----------
+  // 每日免费招募（游戏「每日结算」和助手一键日常都是）是一个请求里把所有卡池各抽一次：先服装后装备，各按招募日程的顺序。
+  // 服务器把它们记成同一秒，给回来的先后是乱的；保底计数又是同类卡池共用的，先后排错，每个彩隔了几抽、现在垫了几抽就跟着错
+  // （12-10 实测：按文件顺序推装备已垫 4 抽，游戏计数是 3；按请求里的先后排，四种保底计数和 19 次 4★ 保底触发全部对上）。
+  // 真正的先后：① 记录里的 seq（助手 0.0.3 起同步时写；旧记录可用 tools/gacha-reorder.mjs 按一键日常日志补），一批里每条都有才用；
+  // ② 没有就按当期卡池 active 的顺序推（那就是招募日程的顺序）；已经下架的卡池，从有 seq 的批次里找它前面紧挨着的同类卡池，排在那个后面；
+  //    还是推不出的排在这一批最前，这一批里要是出过彩，就记成「先后不确定」（unsure），页面会注明间隔可能差一两抽。
+  // logs: readLog 的结果（文件顺序，新的在前），原地排成「新的在前、同一时刻里也是新的在前」；返回统计。
+  function orderLogs(logs, active) {
+    const slot = new Map();
+    (active ?? []).forEach((a, i) => { if (!slot.has(a.group)) slot.set(a.group, i); });
+    const batches = new Map();
+    logs.forEach((r, i) => {
+      r.ord = -i;                                               // 默认：文件里靠后的更旧
+      const k = r.ms ?? 0;
+      if (!batches.has(k)) batches.set(k, []);
+      batches.get(k).push(r);
+    });
+    const exact = list => list.length > 1 && list.every(r => Number.isFinite(r.seq));
+    // 有 seq 的批次里，每个卡池前面紧挨着的同类卡池（新的批次优先）
+    const before = new Map();
+    for (const list of batches.values()) {
+      if (!exact(list)) continue;
+      const seq = [...list].sort((a, b) => a.seq - b.seq);
+      seq.forEach((r, i) => { const prev = seq[i - 1]; if (!before.has(r.group)) before.set(r.group, prev && prev.type === r.type ? prev.group : null); });
+    }
+    const slotOf = (group, depth = 0) => {
+      if (slot.has(group)) return slot.get(group);
+      if (!before.has(group) || depth > 30) return null;
+      const prev = before.get(group);
+      if (prev == null) return -0.5;                            // 它本来就排在同类第一个
+      const s = slotOf(prev, depth + 1);
+      return s == null ? null : s + 0.001 * (depth + 1);
+    };
+    const info = { batches: 0, exact: 0, inferred: 0, unsure: 0, unsureAt: [] };
+    for (const [ms, list] of batches) {
+      if (list.length < 2) continue;
+      if (exact(list)) { for (const r of list) r.ord = r.seq; info.batches++; info.exact++; continue; }
+      if (!list.every(r => r.buy === 0)) continue;              // 不是每日免费招募那种批次：保持文件顺序
+      info.batches++;
+      let unknown = 0;
+      for (const r of list) {
+        const s = slotOf(r.group);
+        if (s == null) { unknown++; r.ord = -1e7 + r.ord; }     // 推不出位置：排在这一批最前（最旧），彼此保持文件顺序
+        else r.ord = (r.type === 2 ? 1e4 : 0) + s;
+      }
+      if (unknown && list.some(r => r.tops.length)) { info.unsure++; info.unsureAt.push(ms); }
+      else info.inferred++;
+    }
+    logs.sort((a, b) => (b.ms ?? 0) - (a.ms ?? 0) || b.ord - a.ord);
+    return info;
+  }
+  // 保底计数按「保底表 + 卡池类型」共用；没有保底表（券池）或查不到卡池信息的各数各的
+  const chainKey = (pool, type, group) => pool?.fixedId > 0 ? `f${pool.fixedId}:${type}` : `g${group}`;
 
   // ---------- 单条记录 ----------
   function readLog(log, pool) {
@@ -194,14 +254,32 @@
     const nowMs = toMs(opts.now) ?? Date.now();
     const pools = data.pools ?? {};
     const poolOf = (id, log) => pools[id] ?? pools[String(id)] ?? fallbackPool(id, log);
-    const logs = data.logs.map(log => readLog(log, poolOf(log.group, log))).sort((a, b) => (b.ms ?? 0) - (a.ms ?? 0));
+    const logs = data.logs.map(log => readLog(log, poolOf(log.group, log)));
+    const order = orderLogs(logs, data.active);                 // 新的在前；同一秒的免费抽按请求里的先后
+
+    // 保底链：同一张保底表下同类卡池的每一抽连起来数（含每日免费抽），每个彩隔了几抽、现在垫了几抽都以它为准
+    const chains = new Map();
+    for (const r of logs) {
+      r.chain = chainKey(r.pool, r.type, r.group);
+      if (!chains.has(r.chain)) chains.set(r.chain, { key: r.chain, shared: r.chain[0] === 'f', type: r.type, rows: [] });
+      chains.get(r.chain).rows.push(r);
+    }
+    for (const c of chains.values()) { c.timeline = timelineOf(c.rows); c.groups = new Set(c.rows.map(r => r.group)); }
+    // 某个卡池自己的时间线：从所在的链里挑出本池的彩（间隔是链上的间隔）；共用的链「已垫」不属于哪一个卡池，这里不给
+    const poolTimeline = (group, pick = () => true) => {
+      const c = [...chains.values()].find(x => x.groups.has(group));
+      if (!c) return { nodes: [], blocks: [], pending: 0, pendingLuck: null, rate: null, scale: 100, shared: false };
+      const nodes = c.timeline.nodes.filter(nd => nd.group === group && pick(nd));
+      const own = !c.shared;
+      return { nodes, blocks: blocksOf(nodes), pending: own ? c.timeline.pending : 0, pendingLuck: own ? c.timeline.pendingLuck : null, rate: c.timeline.rate, scale: c.timeline.scale, shared: c.shared };
+    };
 
     // 按卡池汇总（同一卡池编号复刻也合在一起）
     const byGroup = new Map();
     for (const r of logs) { if (!byGroup.has(r.group)) byGroup.set(r.group, []); byGroup.get(r.group).push(r); }
     const poolStats = [...byGroup].map(([group, rows]) => {
       const pool = poolOf(group, rows[0]);
-      return { group, pool, type: poolType(pool, rows[0]), rate: topRate(pool), rateUp: upRate(pool), ...statsOf(rows), timeline: timelineOf(rows) };
+      return { group, pool, type: poolType(pool, rows[0]), rate: topRate(pool), rateUp: upRate(pool), ...statsOf(rows), timeline: poolTimeline(group) };
     }).sort((a, b) => (b.last ?? 0) - (a.last ?? 0));
 
     // 当期卡池：同步时游戏里开着的；按开始 / 结束时间截出这一期的记录
@@ -223,12 +301,25 @@
       const own = k => (type !== 1 || k[0] === 'c') && (type !== 2 || k[0] === 'e');
       const pity = Object.keys(FIXED).filter(k => pityMax[k] > tenCount && own(k)).map(k => ({ key: k, name: FIXED[k], max: pityMax[k], now: pityNow[k] ?? 0 }));
       return {
-        ...a, pool, type, rate: topRate(pool), rateUp: upRate(pool), pity,
+        ...a, pool, type, rate: topRate(pool), rateUp: upRate(pool), pity, chain: chainKey(pool, type, a.group),
         startMs, endMs, leftDays: endMs ? (endMs - nowMs) / 86400000 : null,
         exchangeLeft: pool.exchange > 0 && Number.isFinite(pool.points) ? Math.max(0, pool.exchange - pool.points) : null,
-        ...statsOf(rows), timeline: timelineOf(rows), allRows: logs.filter(r => r.group === a.group).length,
+        ...statsOf(rows), timeline: poolTimeline(a.group, nd => (!startMs || nd.ms >= startMs) && (!endMs || nd.ms <= endMs)),
+        allRows: logs.filter(r => r.group === a.group).length,
       };
     }).sort((a, b) => (b.pool.pickup > 0) - (a.pool.pickup > 0) || (a.type === 1 ? 0 : 1) - (b.type === 1 ? 0 : 1) || (a.endMs ?? Infinity) - (b.endMs ?? Infinity));
+
+    // 页面「出彩记录」两页各看哪条链：当期 UP 池所在的那条（保底表共用的）；没有当期 UP 池就取这一类里抽数最多的
+    const mainChain = type => {
+      const key = active.find(x => x.type === type && x.pool.pickup > 0 && chains.has(x.chain))?.chain
+        ?? active.find(x => x.type === type && x.pool.fixedId > 0 && chains.has(x.chain))?.chain
+        ?? [...chains.values()].filter(c => c.type === type).sort((x, y) => y.rows.length - x.rows.length)[0]?.key;
+      const c = key ? chains.get(key) : null;
+      if (!c) return null;
+      // 游戏自己的保底计数（当期卡池里同一条链的任意一个都一样）：和记录里数出来的「已垫」对一下，差几抽就是漏了几抽没同步到
+      const pity = active.filter(x => x.chain === key).flatMap(x => x.pity).find(k => k.key === (type === 2 ? 'eUR' : 'c5')) ?? null;
+      return { key, shared: c.shared, type, rows: c.rows, timeline: c.timeline, pity, ...statsOf(c.rows) };
+    };
 
     // 总评：服装池 / 装备池分开
     const costumeRows = logs.filter(r => r.type === 1), equipRows = logs.filter(r => r.type === 2);
@@ -257,6 +348,7 @@
       available: true, at: data.at, assistant: data.assistant, firstAt: data.firstAt, serverLogs: data.serverLogs ?? null,
       mileage: data.mileage, equipMileage: data.equipMileage, logs, pools: poolStats, active, overall, lifetime, earliest,
       pullCount: logs.reduce((s, r) => s + r.pulls, 0),
+      order, chains: { costume: mainChain(1), equip: mainChain(2) },
     };
   }
 
@@ -369,7 +461,7 @@
     return out;
   }
 
-  // 每抽攒几点：从这个卡池的记录里算（免费抽不给点），没有记录时用卡池表的 PointCount，再不行按 1
+  // 每抽攒几点：从这个卡池的记录里算（实测每日免费抽也给点，12-10 的记录里免费单抽都是 1 点），没有记录时用卡池表的 PointCount，再不行按 1
   function pointsPerPull(pool, rows) {
     const paid = (rows ?? []).filter(r => Number(r.point) > 0 && r.pulls > 0);
     const n = paid.reduce((s, r) => s + r.pulls, 0);
@@ -565,7 +657,7 @@
   }
 
   const api = {
-    analyze, luckOf, summarize, verdictOf, gapLuck, timelineOf, topRate, upRate, isTop, itemLabel, tierOf, gradeText, toMs, fmt, pct, POOL_TYPE, BUY, LOG_TYPE, FIXED,
+    analyze, luckOf, summarize, verdictOf, gapLuck, timelineOf, orderLogs, chainKey, topRate, upRate, isTop, itemLabel, tierOf, gradeText, toMs, fmt, pct, POOL_TYPE, BUY, LOG_TYPE, FIXED,
     planTarget, parsePlan, pickPlanArticle, walletOf, budgetOf, reachProb, pullsFor, adviceContext, advise, ADVICE,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

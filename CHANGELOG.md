@@ -1,5 +1,14 @@
 # 更新记录 / Changelog
 
+## 0.0.3 · 2026-12-10
+
+修复：抽卡记录的间隔算上每日免费抽，选轴不再误报缺服装。Fixes: gacha history now counts daily free pulls in order; the team builder no longer reports false missing costumes.
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.0.3 · 游戏内助手插件 `AccountSnapshot.dll` 0.0.3 · 适配的游戏客户端与 0.0.1 相同 / same supported game client as 0.0.1。升级：关掉终端和游戏，用新包覆盖文件夹，再运行一次 `install-plugin.cmd` 更新插件 / To upgrade: close the terminal and the game, overwrite the folder with the new package, then run `install-plugin.cmd` again.
+
+- 抽卡记录：每个彩「隔了几抽」和「已抽」改成和游戏保底计数同一个口径——共用一个保底计数的卡池（含每日免费抽）每一抽按先后连起来数。以前每日免费抽在同一秒抽完所有卡池、记录里先后是乱的，往期卡池又只数本池的抽，间隔会差几抽到几十抽。现在按游戏的抽取顺序排（先服装后装备、各按卡池列表顺序）：助手 0.0.3 起同步时记下每批免费抽的先后；更早的记录可以运行一次 `node tools/gacha-reorder.mjs`，按一键日常日志补上。记录数出来的「已抽」和游戏计数对不上时，页面会提示可能漏了几抽没同步到。Gacha history: "pulls since the last rainbow" and the current count now match the game's pity counter — every pull in pools sharing a counter, daily free pulls included, is counted in order. Daily free pulls happen in one second across all pools and were recorded out of order, and past pools only counted their own pulls, so gaps could be off by a few to dozens of pulls. The game's draw order (costumes first, then equipment, each in pool-list order) is now used: plugin 0.0.3 records it when syncing, and `node tools/gacha-reorder.mjs` fixes older records from the daily-run log. The page warns when the count from the records differs from the game's counter (missed records).
+- 配队 · 选轴：攻略用到 wiki 还没收录的新服装（排轴里只有服装代码）、或者账号里有和正式角色同名的剧情试用角色时，不再误判「缺服装」；按账号里实际的那套服装检查和配装，详情页注明这几套的 SP / CD 没法核对。Team builder: guides that use costumes not yet in the wiki data (code only), or accounts with story trial characters sharing a name with a real one, no longer show a false "missing costume"; the owned costume is used for checks and gear-up, with a note that its SP / CD could not be verified.
+
 ## 0.0.2 · 2026-12-09
 
 界面整理、默认选项调整，日常更省心。UI tidy-up, new defaults and easier daily runs.

@@ -20,14 +20,14 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("格鲁菲终端")]
 [assembly: AssemblyProduct("格鲁菲终端")]
 [assembly: AssemblyCopyright("Copyright © 2026 YuuseiP")]
-[assembly: AssemblyVersion("0.0.2.0")]
-[assembly: AssemblyFileVersion("0.0.2.0")]
-[assembly: AssemblyInformationalVersion("0.0.2")]
+[assembly: AssemblyVersion("0.0.3.0")]
+[assembly: AssemblyFileVersion("0.0.3.0")]
+[assembly: AssemblyInformationalVersion("0.0.3")]
 
 public static class Program
 {
     // 0.0.1 = 首个公开版（内部开发版号到 0.6.2 为止，之后按公开版号继续）
-    public const string AppVersion = "0.0.2"; // 版本号只改这里（同时改上面的 AssemblyVersion）
+    public const string AppVersion = "0.0.3"; // 版本号只改这里（同时改上面的 AssemblyVersion）
     public static string Root, Runtime;
 
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);

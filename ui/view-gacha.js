@@ -231,12 +231,16 @@
   }
 
   // 出彩记录：最上面一行是「已抽 N 抽还没出彩」，下面每个彩一行，条长 = 隔了几抽（满格 = 保底抽数），颜色 = 这一彩快慢
-  function gapList(rows, pity) {
-    const tl = G.timelineOf(rows);
-    const nodes = tl.nodes;
-    if (!rows.length) return '<div class="muted">记录里还没有这类招募。</div>';
-    // 「已抽」优先用游戏自己的保底计数（每日免费抽会在同一秒里抽好几个卡池，记录分不出先后，按记录数可能差几抽）
+  // chain：bd2-gacha.js 的保底链（同一张保底表下同类卡池的每一抽按真实先后连起来，含每日免费抽）
+  function gapList(chain, order) {
+    if (!chain?.rows.length) return '<div class="muted">记录里还没有这类招募。</div>';
+    const tl = chain.timeline, nodes = tl.nodes, pity = chain.pity;
+    // 「已抽」用游戏自己的保底计数；记录按真实先后数出来的应该和它一样，不一样就是有几抽没进记录（或那一批免费抽的先后推不出）
     const pending = pity ? pity.now : tl.pending;
+    const drift = pity && nodes.length ? pity.now - tl.pending : 0;
+    const driftNote = !drift ? '' : drift > 0
+      ? `按记录数出来是 ${tl.pending} 抽，比游戏计数少 ${drift} 抽：这几抽没同步到记录里（服务器只给最近一段，隔几天没开游戏会漏），最近一个彩的间隔也会跟着多算。`
+      : `按记录数出来是 ${tl.pending} 抽，比游戏计数多 ${-drift} 抽：以游戏计数为准${order?.unsure ? '（有免费抽的先后推不出，见下面说明）' : ''}。`;
     const scale = Math.max(pity?.max ?? 0, pending, ...nodes.map(n => n.n), 10);
     const w = n => Math.max(4, Math.min(100, n / scale * 100)).toFixed(1);
     const oldest = nodes[nodes.length - 1];
@@ -253,9 +257,13 @@
     const pend = `<div class="gx-row now"><span class="gx-ic none"><em>?</em></span><div class="body">
         <div class="who"><b>已抽</b><small>${pending ? '还没出彩' : '刚出过彩'}${pity ? ` · 再 ${Math.max(0, pity.max - pity.now)} 抽必出（游戏保底计数 ${pity.now}/${pity.max}）` : ''}</small></div>
         <div class="track"><span class="bar wait" style="width:${w(pending)}%"><b>${pending}</b></span></div></div></div>`;
+    const orderNote = order?.unsure
+      ? `有 ${order.unsure} 批每日免费抽（${order.unsureAt.map(ms => esc(ms2text(ms).slice(5, 10))).join('、')}）里有已下架的卡池，先后推不出，那几天的间隔可能差一两抽。`
+      : '';
     return `<div class="gx-gaps">${pend}${list.map(one).join('') || '<div class="faint" style="padding:8px 0">记录里还没出过彩</div>'}</div>
       ${nodes.length > list.length ? `<div style="margin-top:8px"><button class="btn sm" data-act="gacha-more-tops">再显示 ${nodes.length - list.length} 个</button></div>` : ''}
-      <div style="margin-top:8px"><small class="faint">条越短越快：绿 = 比多数人快，橙 = 正常，红 = 慢，蓝 = 保底给的${pity ? `；满格 = ${pity.max} 抽保底` : ''}。同类卡池共用保底计数，所以各卡池的抽按时间连起来数；每日免费抽同一秒抽好几个卡池，先后分不出，间隔可能差几抽。</small></div>`;
+      ${driftNote ? `<div class="note warn" style="margin-top:8px">${esc(driftNote)}</div>` : ''}
+      <div style="margin-top:8px"><small class="faint">条越短越快：绿 = 比多数人快，橙 = 正常，红 = 慢，蓝 = 保底给的${pity ? `；满格 = ${pity.max} 抽保底` : ''}。和游戏保底计数一个口径：同类卡池共用计数，每日免费抽也算，所以各卡池的每一抽按先后连起来数（每日免费抽同一秒抽完所有卡池，按游戏的抽取顺序排：先服装后装备、各按卡池列表顺序）。${orderNote}</small></div>`;
   }
 
   function activeSection(a) {
@@ -267,11 +275,9 @@
     const pulled = a.active.filter(x => x.type === t && x.pulls > 0).sort((x, y) => y.pulls - x.pulls || (y.topCount - x.topCount));
     const pools = pulled.filter(x => x.paid > 0 || x.topCount > 0), freeOnly = pulled.filter(x => !(x.paid > 0 || x.topCount > 0));
     const idle = a.active.filter(x => x.type === t && !x.pulls).length;
-    const rows = a.logs.filter(r => r.type === t);
-    const st = t === 2 ? a.overall.equip : a.overall.costume;
-    const pity = a.active.filter(x => x.type === t).flatMap(x => x.pity).find(k => k.key === (t === 2 ? 'eUR' : 'c5')) ?? null;
-    const rate = G.timelineOf(rows).rate;
-    const summary = st.pulls ? `记录里 ${num(st.pulls)} 抽出 ${st.topCount} 彩${st.topCount ? `，平均 ${G.fmt(st.pulls / st.topCount, 1)} 抽一个` : ''}${rate ? ` · 官方平均 ${G.fmt(1 / rate, 1)} 抽一个` : ''}` : '';
+    const chain = t === 2 ? a.chains.equip : a.chains.costume;
+    const rate = chain?.timeline.rate;
+    const summary = chain?.pulls ? `记录里 ${num(chain.pulls)} 抽（免费 ${num(chain.free)}）出 ${chain.topCount} 彩${chain.topCount ? `，平均 ${G.fmt(chain.pulls / chain.topCount, 1)} 抽一个` : ''}${rate ? ` · 官方平均 ${G.fmt(1 / rate, 1)} 抽一个` : ''}` : '';
     const poolsHtml = !a.active.length
       ? '<div class="muted">同步时游戏里没有开着的卡池（或日程还没载入）：进一次招募界面再出来，3 秒后会重新同步。</div>'
       : `${pools.length ? `<div class="gx-pools">${pools.map(poolTile).join('')}</div>` : `<div class="muted">${freeOnly.length ? '本期只用了每日免费抽，还没出彩。' : '本期还没抽过这类卡池。'}</div>`}
@@ -281,7 +287,7 @@
       ${cats.length > 1 ? `<div class="gx-tabs"><span class="seg">${seg}</span></div>` : ''}
       <div class="gx-cols">
         <section class="card"><header><h2>本期抽数</h2><span class="muted">同步时开着的${esc(label)}卡池${idle ? ` · 另有 ${idle} 个本期没抽` : ''}</span></header>${poolsHtml}</section>
-        <section class="card"><header><h2>出彩记录</h2><span class="muted">${esc(summary)}</span></header>${gapList(rows, pity)}</section>
+        <section class="card"><header><h2>出彩记录</h2><span class="muted">${esc(summary)}</span></header>${gapList(chain, a.order)}</section>
       </div>`;
   }
 
@@ -299,7 +305,7 @@
         <div style="margin:6px 0">${verdictTag(p.top.verdict)} <small class="muted">出彩 ${p.topCount} 个${p.forcedTops ? `（含保底 ${p.forcedTops}）` : ''}${p.free ? ` · 免费 ${p.free} 抽` : ''}</small></div>
         ${timelineHtml(p.timeline, p.pulls)}</section>`;
     };
-    return `<div class="section-title"><h2>往期卡池</h2><span class="muted">按最近一次抽排序；同一卡池复刻也合在一起；当期卡池的出彩见上面</span></div>
+    return `<div class="section-title"><h2>往期卡池</h2><span class="muted">按最近一次抽排序；同一卡池复刻也合在一起；当期卡池的出彩见上面。每个彩隔了几抽按游戏保底计数的口径数：同类卡池（含每日免费抽）连起来算，不只数本池</span></div>
       ${withTop.length ? `<div class="cards">${withTop.map(card).join('')}</div>` : ''}
       ${none.length ? `<div class="note" style="margin-top:8px">没出彩的卡池：${none.map(p => `${esc(p.pool.name || `卡池 #${p.group}`)}（${num(p.pulls)} 抽${p.free === p.pulls ? '，免费' : ''}）`).join('、')}</div>` : ''}`;
   }

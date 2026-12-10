@@ -152,7 +152,7 @@ else if (snap) {
   const age = (Date.now() - Date.parse(AX.generatedAt)) / 36e5;
   info(`生成于 ${AX.generatedAt}（${age.toFixed(1)} 小时前）`);
   const ctx = Axis.prepare(snap, BD, Outfit);
-  const status = {}, thrown = [], unnamed = [], rawLabel = [], lackChar = [];
+  const status = {}, thrown = [], unnamed = [], rawLabel = [], lackChar = [], lackNew = [];
   let n = 0;
   for (const [mode, guides] of Object.entries(AX.modes)) for (const g of guides) for (const a of g.axes) {
     n++;
@@ -163,6 +163,12 @@ else if (snap) {
     for (const b of r.blockers) {
       if (/\d{6}-\d+/.test(b.text)) rawLabel.push(`${g.id}#${a.index} ${b.text}`);
       if (b.kind === 'char') lackChar.push(b.text.replace('缺角色 ', ''));
+      // wiki 表没有这一行的代码判了缺，账号里这名角色却还有没对上 wiki 的服装：多半是没录入的新服装没认出来
+      if (b.kind === 'costume' && !ctx.rowByCode.has(b.code)) {
+        const ch = ctx.chars.get(String(b.code).split('-')[0]);
+        const free = ch ? snap.costumes.filter(o => o.UseUniqueCharId === ch.UniqueCharId && !ctx.taken.has(o.instance)) : [];
+        if (free.length) lackNew.push(`${g.id}#${a.index} ${b.text}（账号里没对上的：${free.map(o => o.name).join('、')}）`);
+      }
     }
     for (const x of [...r.gaps, ...(r.reqs ?? [])]) if (/undefined|NaN|\[object/.test(x.text + (x.note ?? ''))) fail(`${g.id}#${a.index} 文案有 undefined / NaN：${x.text} ${x.note ?? ''}`);
   }
@@ -173,6 +179,33 @@ else if (snap) {
   const own = new Set(snap.characters.map(c => c.name));
   const wrong = [...new Set(lackChar)].filter(n => own.has(n));
   wrong.length ? fail(`判「缺角色」但账号里有：${wrong.join('、')}`) : ok(`「缺角色」都是账号里确实没有的（${[...new Set(lackChar)].join('、') || '无'}）`);
+  lackNew.length ? warn(`判「缺服装」但账号里这名角色还有没对上 wiki 的服装（核对是不是同一套）：${sample(lackNew)}`) : ok('没有「wiki 没录入的新服装」被判成缺服装');
+  // 剧情试用角色（Temporary、没有服装）和正式角色重名：按名字认人必须认到正式的（12-10 艾玛被试用条目盖掉，wiki 表没收录她，整套判成「缺服装」）
+  const shadow = [...ctx.charByName.values()].filter(c => c.Temporary && snap.characters.some(x => x.name === c.name && !x.Temporary));
+  shadow.length ? fail(`按名字认人认到了试用角色：${shadow.map(c => `${c.name}#${c.UniqueCharId}`).join('、')}`) : ok('重名的试用角色没有盖掉正式角色');
+  // wiki 表有这名角色、新服装还没录入，攻略排轴却已经在用它的代码（不带名字）：要认到快照里没对上 wiki 的那一套，并注明 SP / CD 没核对
+  // （12-10 神圣悠丝缇亚 626508-2「纯白圣诞」判成缺服装；马莫尼勒「奇迹海洋」快照序号 3、wiki 序号 2，698749-3 不能按序号认成它）
+  {
+    const byWho = new Map();
+    for (const e of matched?.extra ?? []) if (BD.some(r => r[0] === e.who)) byWho.set(e.who, [...(byWho.get(e.who) ?? []), e]);
+    const solo = [...byWho].filter(([, list]) => list.length === 1);
+    if (!solo.length) info('账号里没有「wiki 表有角色、服装没收录」的服装，跳过新服装认领用例');
+    else {
+      const bad = [];
+      for (const [who, [e]] of solo) {
+        const rows = BD.filter(r => r[0] === who), cid = String(rows[0][15]);
+        const code = `${cid}-${Math.max(...rows.map(r => r[16])) + 1}`;
+        const axis = { index: 0, section: '', title: '体检用例', text: '', foldText: '', rules: { globalRule: {}, skipTeams: [] }, battle: { title: '', teams: [{ index: 0, sp: [], members: [{ cid, code, name: who, requiredLevel: 0, skins: [{ code, name: '', requiredLevel: 0 }] }], rounds: [[{ cid, code, act: 'skill', burst: 0, lv: 0, pot: 0, order: 0, pos: 0 }]] }] } };
+        const fresh = Axis.prepare(snap, BD, Outfit);
+        const r = guard(`check 新服装用例 ${who}`, () => Axis.check(axis, fresh, { mode: 'other' }));
+        if (!r) continue;
+        const got = fresh.costumes.get(code)?.skin;
+        if (r.blockers.length || got !== e.name) bad.push(`${who}「${e.name}」→ ${r.blockers.map(b => b.text).join('；') || `认成「${got}」`}`);
+        else if (!r.notes.some(x => x.kind === 'nowiki')) bad.push(`${who}「${e.name}」认到了，但没有「SP / CD 没核对」的说明`);
+      }
+      bad.length ? fail(`wiki 没录入的新服装没认对：${sample(bad)}`) : ok(`wiki 没录入的新服装能认到快照里的那一套（${solo.map(([who, [e]]) => `${who}「${e.name}」`).join('、')}），并注明 SP / CD 没核对`);
+    }
+  }
   // 每条攻略的 PVP 站位：同一队格子不重复
   for (const g of AX.modes.pvp ?? []) for (const a of g.axes) for (const t of a.battle?.teams ?? []) {
     const pos = (t.rounds?.[0] ?? []).filter(x => x.pos >= 0).map(x => x.pos);
@@ -497,7 +530,8 @@ if (AX && snap) {
   globalThis.BD2Outfit = Outfit;
   const Team = require(path.join(ROOT, 'bd2-team.js'));
   const tctx = Team.prepare(snap, BD);
-  const bad = [], noData = [], missingSkin = new Set();
+  const bad = [], noData = [], missingSkin = new Set(), differ = new Set();
+  const pickCtx = Axis.prepare(snap, BD, Outfit);
   let applied = 0, pvpN = 0, petPlan = null;
   const t0 = Date.now();
   // 默认抽样（每种玩法前 2 篇、每篇前 4 条，PVP 3 组），约 10 秒；--full 全量（约 90 秒）
@@ -515,8 +549,19 @@ if (AX && snap) {
       if (problems.length) bad.push(`${label}：${problems.slice(0, 3).join('；')}`);
       for (const t of r.plan.guide?.teams ?? []) for (const round of t.rounds) for (const a of round) if (a.costumeName === '缺服装') missingSkin.add(`${a.name}（${a.note}）`);
       if (!petPlan && r.plan.guide?.teams?.some(t => t.rounds.some(round => round.some(a => a.pet)))) petPlan = r.plan;
+      // 配装认的技能服装要和选轴判定认的是同一套（12-10：马莫尼勒 698749-3「奇迹圣诞」选轴认不出，配装按序号错认成「奇迹海洋」）
+      const src = job.pvp ? null : g.axes.find(a => a.index === job.axis);
+      if (src && guard(`check ${label}`, () => Axis.check(src, pickCtx, { mode }))) {
+        const instOf = new Map([...pickCtx.taken].map(([inst, c]) => [c, String(inst)]));
+        for (const t of r.plan.guide?.teams ?? []) t.rounds.forEach((round, ri) => round.forEach((a, ai) => {
+          const s = src.battle.teams[t.team - 1]?.rounds?.[ri]?.[ai];
+          const want = s?.act === 'skill' && s.code ? instOf.get(s.code) : null;
+          if (want && a.costume !== '0' && String(a.costume) !== want) differ.add(`${label} ${a.name} ${s.code}：配装用「${a.costumeName}」，选轴认的是「${pickCtx.costumes.get(s.code)?.skin ?? '?'}」`);
+        }));
+      }
     }
   }
+  differ.size ? fail(`配装用的技能服装和选轴判定认的不是同一套：${sample([...differ], 6)}`) : ok('配装用的技能服装和选轴判定认的是同一套');
   info(`${full ? '全量' : '抽样（--full 全量）'}配装 ${applied} 次（其中 PVP ${pvpN} 次），用时 ${((Date.now() - t0) / 1000).toFixed(1)} 秒`);
   bad.length ? fail(`按轴配装的计划有问题：${sample(bad, 6)}`) : ok('每条轴生成的计划：装备存在、部位对、专武没给错人、同组不重复、站位和服装都对');
   if (noData.length) info(`${noData.length} 条轴没有排轴数据，不能一键配装：${sample(noData, 3)}`);
@@ -759,10 +804,10 @@ guard('抽卡记录', () => {
       if (m.active?.length !== 1 || x.group !== 101 || x.pulls !== 20 || Math.abs(x.leftDays - 5) > 1e-6) problems.push(`毫秒时间（now=${nowArg}）：当期 ${m.active?.map(y => `${y.group}:${y.pulls}`).join()} 剩 ${x?.leftDays} 天（应只有 101、20 抽、剩 5 天；「（不使用）」不算）`);
     }
   }
-  // 出金时间线：当期 101 是 b（十连第 1 抽出金）→ a（下一个十连第 1 抽出 UP），之后垫了 9 抽；装备池那一金是保底给的
+  // 出金时间线：101 先是开期前的 c（1 抽，没出）→ b（十连第 1 抽出金，按保底计数口径接着 c 数，隔 2 抽）→ a（下一个十连第 1 抽出 UP），之后垫了 9 抽；装备池那一金是保底给的
   if (act) {
     const tl = act.timeline;
-    if (tl.nodes.map(n => n.n).join() !== '10,1' || !tl.nodes[0].up || !tl.nodes[0].isNew || tl.pending !== 9 || tl.blocks.some(b => b.multi)) problems.push(`时间线（当期）：${tl.nodes.map(n => n.n).join()} 已垫 ${tl.pending}（应 10,1、已垫 9、最新一金是 UP + NEW）`);
+    if (tl.nodes.map(n => n.n).join() !== '10,2' || !tl.nodes[0].up || !tl.nodes[0].isNew || tl.pending !== 9 || tl.blocks.some(b => b.multi)) problems.push(`时间线（当期）：${tl.nodes.map(n => n.n).join()} 已垫 ${tl.pending}（应 10,2、已垫 9、最新一金是 UP + NEW）`);
     const eqTl = a.pools.find(p => p.group === 102)?.timeline;
     if (!eqTl || eqTl.nodes.length !== 1 || !eqTl.nodes[0].forced || eqTl.nodes[0].verdict.text !== '保底' || eqTl.nodes[0].luck != null) problems.push('时间线：保底给的金应标「保底」、不评欧非');
   }
@@ -778,7 +823,33 @@ guard('抽卡记录', () => {
     else if (Math.abs(tl.nodes[1].luck - gl(13, .03)) > 1e-12 || tl.nodes[0].verdict.text !== '欧皇') problems.push(`单金运气：13 抽 ${tl.nodes[1].luck}、5 抽判 ${tl.nodes[0].verdict.text}（应 ${gl(13, .03)}、欧皇）`);
     if (GA.gapLuck(1, .03) < .95 || GA.gapLuck(100, .03) >= .05 || Math.abs(GA.gapLuck(33, .03) - gl(33, .03)) > 1e-12) problems.push('单金运气：1 抽应超级欧皇、100 抽应大非酋');
   }
-  problems.length ? fail(`bd2-gacha.js：${sample(problems)}`) : ok('概率（与二项分布、暴力卷积一致）、欧非档位、保底排除、当期截取（秒 / 毫秒都对，「（不使用）」不算）、出金时间线（每金间隔、十连多金成组、保底不评）、UP / 歪、生涯统计、无概率卡池跳过都正确');
+  {
+    // 0.0.3：每日免费招募同一时刻抽完所有卡池，服务器给的先后是乱的；保底计数同一张保底表（fixedId）下同类卡池共用，免费抽也算。
+    // 卡池列表顺序 202、301、201、302 → 真实先后：服装 202→201，装备 301→302。文件里同一时刻的顺序故意排成「照旧算法倒过来就错」的样子
+    const P = (id, type, extra = {}) => ({ id, name: `池${id}`, type, fixedId: 1, rates: type === 2 ? { e54: .03 } : { c5: .03 }, ...extra });
+    const pools = { 201: P(201, 1, { pickup: 1 }), 202: P(202, 1), 301: P(301, 2), 302: P(302, 2), 401: { id: 401, name: '券池', type: 1, rates: { c5: .5 } } };
+    const T0 = (now - 3 * day) * 1000, T1 = (now - day) * 1000, Tm = (now - 2 * day) * 1000;
+    const one = (t, group, item, extra = {}) => ({ t, group, count: 1, buy: 0, items: [item], ...extra });
+    const batch = (t, s = {}) => [one(t, 202, c(1, 3), s[202]), one(t, 201, c(2, 5), s[201]), one(t, 301, e(3, 3, 3), s[301]), one(t, 302, e(4, 5, 4), s[302])];
+    const paid = { t: T0, group: 201, count: 10, buy: 1, items: threes(10) };
+    const run = (logs, active) => GA.analyze({ kind: 'gacha-log', active: active.map(group => ({ group, start: 0, end: 0 })), pools, logs }, { now });
+    const gaps = m => ['costume', 'equip'].map(k => `${m.chains[k]?.timeline.nodes.map(n => n.n).join('/')}+${m.chains[k]?.timeline.pending}`).join(' ');
+    const byList = run([...batch(T1), paid], [202, 301, 201, 302]);
+    if (gaps(byList) !== '12+0 2+0' || byList.order.inferred !== 1) problems.push(`同秒免费抽按卡池列表排：${gaps(byList)}（应 12+0 2+0：服装 202 先、201 后出彩隔 12 抽；装备 301 先、302 后隔 2 抽）`);
+    const bySeq = run([...batch(T1, { 201: { seq: 0 }, 202: { seq: 1 }, 302: { seq: 2 }, 301: { seq: 3 } }), paid], [202, 301, 201, 302]);
+    if (gaps(bySeq) !== '11+1 1+1' || bySeq.order.exact !== 1) problems.push(`有 seq 时按 seq：${gaps(bySeq)}（应 11+1 1+1）`);
+    // 202 已下架（不在卡池列表里）：从有 seq 的那一批学到它排在 201 后面
+    const quiet = [one(Tm, 201, c(5, 3), { seq: 0 }), one(Tm, 202, c(6, 3), { seq: 1 }), one(Tm, 301, e(7, 3, 3), { seq: 2 }), one(Tm, 302, e(8, 3, 3), { seq: 3 })];
+    const learned = run([...batch(T1), ...quiet, paid], [201, 301, 302]);
+    if (gaps(learned) !== '13+1 4+0' || learned.order.unsure) problems.push(`下架卡池按别的批次推：${gaps(learned)}（应 13+1 4+0、不算推不出；装备那批 301、302 两抽也算进计数）`);
+    const lost = run([...batch(T1), paid], [201, 301, 302]);
+    if (lost.order.unsure !== 1 || lost.order.unsureAt[0] !== T1) problems.push(`推不出位置又出过彩的批次应记「先后不确定」：${JSON.stringify(lost.order)}`);
+    // 各卡池自己的时间线也按链上的间隔（201 那一彩隔 12 抽，含 202 的免费抽）；共用的链不给单个卡池「已垫」；券池（没有保底表）各数各的
+    const p201 = byList.pools.find(p => p.group === 201)?.timeline;
+    if (p201?.nodes.map(n => n.n).join() !== '12' || p201.pending !== 0 || !p201.shared) problems.push(`卡池时间线按链数：${p201?.nodes.map(n => n.n).join()} 已垫 ${p201?.pending}（应 12、0、shared）`);
+    if (GA.chainKey(pools[401], 1, 401) !== 'g401' || GA.chainKey(pools[201], 1, 201) !== GA.chainKey(pools[202], 1, 202) || GA.chainKey(pools[201], 1, 201) === GA.chainKey(pools[301], 2, 301)) problems.push('保底链：券池应各数各的，同保底表同类共用，服装和装备分开');
+  }
+  problems.length ? fail(`bd2-gacha.js：${sample(problems)}`) : ok('概率（与二项分布、暴力卷积一致）、欧非档位、保底排除、当期截取（秒 / 毫秒都对，「（不使用）」不算）、出金时间线（每金间隔、十连多金成组、保底不评）、同秒免费抽的先后（seq / 卡池列表 / 下架卡池按别的批次推）与跨卡池连数、UP / 歪、生涯统计、无概率卡池跳过都正确');
 
   // 这期抽不抽：攻略写法 → 目标件数；兑换点数 + 二项分布的把握；各种账号情况下的判定
   const adv = [];
@@ -842,6 +913,18 @@ guard('抽卡记录', () => {
   badSum.length ? warn(`这些卡池的概率加起来不是 1（奖励表展开可能有问题）：${sample(badSum)}`) : ok('各卡池概率加起来都是 1');
   const noRate = real.pools.filter(p => p.rate == null && p.pulls > 0).map(p => p.pool.name || `#${p.group}`);
   if (noRate.length) warn(`没有出金概率的卡池（不进欧非）：${sample(noRate)}`);
+  // 记录按先后连起来数出来的「已垫」应该和游戏自己的保底计数一样；不一样 = 漏了记录，或同秒免费抽排错了（跑 node tools/gacha-reorder.mjs 补先后）
+  {
+    const lines = [], bad = [];
+    for (const [k, label] of [['costume', '服装'], ['equip', '装备']]) {
+      const ch = real.chains?.[k];
+      if (!ch?.pity) continue;
+      (ch.timeline.pending === ch.pity.now ? lines : bad).push(`${label}已垫 ${ch.timeline.pending}${ch.timeline.pending === ch.pity.now ? '' : `（游戏计数 ${ch.pity.now}）`}`);
+    }
+    const ord = real.order ? `；同秒免费抽 ${real.order.exact} 批有确切先后、${real.order.inferred} 批按卡池列表推、${real.order.unsure} 批推不出` : '';
+    if (bad.length) warn(`抽卡记录数出来的已垫和游戏保底计数对不上：${bad.join('、')}${ord}（漏了记录时正常；先后问题跑 node tools/gacha-reorder.mjs）`);
+    else if (lines.length) ok(`抽卡记录按先后连起来数，和游戏保底计数一致：${lines.join('、')}${ord}`);
+  }
   const noName = real.logs.flatMap(r => r.results.filter(it => !it.name || it.grade == null).map(it => `${it.type}-${it.id}`));
   noName.length ? warn(`没取到名字或星级的出货：${sample([...new Set(noName)])}`) : ok('出货都有名字和星级');
   // 真实快照 + 攻略规划下的当期建议（体检里没有本期选轴结果，只看攻略 / wiki / 资源）

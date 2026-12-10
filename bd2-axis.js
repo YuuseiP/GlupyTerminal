@@ -55,6 +55,7 @@
     const matched = outfitApi && snapshot ? outfitApi.matchSnapshot(snapshot) : { outfits: {} };
     const charByUid = new Map((snapshot?.characters ?? []).map(c => [c.UniqueCharId, c]));
     const costumes = new Map(), chars = new Map();
+    const taken = new Map(); // 快照服装实例 → 已对上的服装代码；adopt 给 wiki 没收录的服装找对应时要避开这些
     for (const [code, o] of Object.entries(matched.outfits ?? {})) {
       const row = rowByCode.get(code);
       if (!row) continue;
@@ -74,43 +75,55 @@
         spDec, cdDec, spFull, cdFull, pot: skill.filter(n => n.unlocked).length, potMax: skill.length || 3,
         spNode: skill.some(n => n.type === 'CpntSpDecreaseNode'), cdNode: skill.some(n => n.type === 'CpntCoolDownDecreaseNode'),
       });
+      taken.set(o.instance, code);
       const ch = charByUid.get(o.UseUniqueCharId);
       if (ch) chars.set(String(row[15]), ch);
     }
-    const charByName = new Map((snapshot?.characters ?? []).map(c => [nameKey(c.name), c]));
+    // 快照里剧情试用角色（Temporary、没有服装）和正式角色重名（艾玛、悠丝缇亚等十来个）：正式的排在后面，盖掉试用的
+    const formal = c => (c.Normal !== false && !c.Temporary ? 1 : 0);
+    const charByName = new Map((snapshot?.characters ?? []).slice().sort((a, b) => formal(a) - formal(b)).map(c => [nameKey(c.name), c]));
     const wikiCids = new Set((rows ?? []).map(r => String(r[15])));
-    return { rowByCode, nameByCid, costumes, chars, snapshot, rows, charByName, wikiCids };
+    return { rowByCode, nameByCid, costumes, chars, snapshot, rows, charByName, wikiCids, taken };
   }
   const nameKey = n => String(n ?? '').replace(/[\s·・]/g, '').replace(/娅/g, '亚');
-  // wiki 数据表（data/part*.js）没收录的角色（如克莱、辛西亚、卢克雷齐亚）对不上服装行，原来一律判「缺角色」。
-  // 这里按攻略成员名直接对快照角色；服装按攻略自带的服装名对快照服装（只有一套时直接用）。这类服装没有 wiki 的 SP / CD，不做费用检查
+  // wiki 数据表（data/part*.js）没收录的服装对不上服装行，这里直接对快照。两种情况：
+  //   - 整名角色都没收录（克莱、辛西亚、卢克雷齐亚、3★ 的艾玛…），原来一律判「缺角色」；
+  //   - 角色收录了、新服装还没录入，攻略排轴却已经在用它的代码（神圣悠丝缇亚 626508-2「纯白圣诞」），原来一律判「缺服装」。
+  // 角色按攻略成员名对快照；服装按攻略自带的服装名对快照服装。这类服装没有 wiki 的 SP / CD，不做费用检查（check 的 notes 里会说明）。
+  // wiki 表里有这一行的代码不走这里：有行说明 matchSnapshot 已经按名字对过，没对上就是真的没有
   function adopt(ctx, axis) {
+    const taken = ctx.taken ??= new Map();
     for (const team of axis.battle?.teams ?? []) for (const m of team.members ?? []) {
       const cid = String(m.cid ?? '');
       if (!cid) continue;
       const ch = ctx.chars.get(cid) ?? ctx.charByName?.get(nameKey(m.name));
       if (!ch) continue;
       ctx.chars.set(cid, ch);
-      if (ctx.wikiCids?.has(cid)) continue;
-      const mine = (ctx.snapshot?.costumes ?? []).filter(o => o.UseUniqueCharId === ch.UniqueCharId);
       const codes = new Set([m.code, ...(m.skins ?? []).map(x => x.code)].filter(Boolean));
       for (const t of axis.battle.teams) for (const mm of t.members ?? []) if (String(mm.cid) === cid) for (const x of mm.skins ?? []) if (x.code) codes.add(x.code);
       for (const acts of team.rounds ?? []) for (const a of acts) if (String(a.cid) === cid && a.code) codes.add(a.code);
-      if ([...codes].every(code => ctx.costumes.has(code))) continue;
-      for (const code of codes) {
-        if (ctx.costumes.has(code)) continue;
+      const unknown = [...codes].filter(code => !ctx.costumes.has(code) && !ctx.rowByCode.has(code));
+      if (!unknown.length) continue;
+      const mine = (ctx.snapshot?.costumes ?? []).filter(o => o.UseUniqueCharId === ch.UniqueCharId);
+      // 快照序号（Id 末两位）和 GameKee「角色-序号」多数一致，但不是全部（马莫尼勒「奇迹海洋」快照是 3、wiki 是 2）：
+      // 这名角色已对上的服装里只要有一套不一致，就不按序号认
+      const idxOk = mine.every(o => { const c = taken.get(o.instance); return !c || Number(String(c).split('-')[1]) === Number(o.Id) % 100; });
+      for (const code of unknown) {
+        // 已经对上别的代码的服装不能再认一次
+        const free = mine.filter(o => !taken.has(o.instance));
+        const left = unknown.filter(c => !ctx.costumes.has(c)).length;
         const skinName = (axis.battle.teams.flatMap(t => t.members ?? []).flatMap(mm => mm.skins ?? []).find(x => x.code === code && x.name) ?? {}).name;
         const key = n => String(n ?? '').replace(/[\s·・「」]/g, '');
-        // 先按服装名；v3 攻略不带服装名，再按序号（快照服装 Id = 角色号 × 100 + 序号，与 GameKee「角色-序号」多数一致）；
-        // 都对不上时，攻略只用这名角色的一套服装、我也只有一套，就认作同一套
+        // 先按服装名；攻略不带服装名时（v3 攻略、wiki 还没录入的新服装）按序号；
+        // 都对不上时，攻略只剩这一套没认出来、我也只剩一套没对上，就认作同一套
         const idx = Number(String(code).split('-')[1]);
-        const o = (skinName ? mine.find(c => key(c.name) === key(skinName)) ?? mine.find(c => key(c.name).includes(key(skinName)) || key(skinName).includes(key(c.name))) : null)
-          ?? (!skinName ? mine.find(c => Number(c.Id) % 100 === idx) : null)
-          ?? (mine.length === 1 && codes.size === 1 ? mine[0] : null);
+        const o = (skinName ? free.find(c => key(c.name) === key(skinName)) ?? free.find(c => key(c.name).includes(key(skinName)) || key(skinName).includes(key(c.name))) : idxOk ? free.find(c => Number(c.Id) % 100 === idx) : null)
+          ?? ((skinName ? mine.length === 1 && codes.size === 1 : left === 1) && free.length === 1 ? free[0] : null);
         if (!o) continue;
+        taken.set(o.instance, code);
         const skill = (o.nodes ?? []).filter(n => SKILL_NODE.test(n.type));
         ctx.costumes.set(code, { code, row: null, sp: [], cd: [], level: Math.max(0, Math.min(5, Number(o.Level) || 0)), skin: o.name, who: ch.name, burst: Math.max(0, Number(o.BurstLevel) || 0),
-          spDec: 0, cdDec: 0, spFull: 0, cdFull: 0, pot: skill.filter(n => n.unlocked).length, potMax: skill.length || 3, spNode: false, cdNode: false, noWiki: true });
+          spDec: 0, cdDec: 0, spFull: 0, cdFull: 0, pot: skill.filter(n => n.unlocked).length, potMax: skill.length || 3, spNode: false, cdNode: false, noWiki: true, guess: !skinName });
       }
     }
   }
@@ -570,7 +583,7 @@
     const battle = axis.battle;
     const score = scoreOf(axis.title, battle?.title);
     const base = { axis, index: axis.index, title: axis.title, section: axis.section, tier: tierOf(axis.section, axis.title), difficulty: difficultyOf(`${axis.title} ${battle?.title ?? ''}`), score };
-    if (!battle?.teams?.length) return { ...base, status: 'text', blockers: [], gaps: [], reqs: [], unknown: [], teams: [], suggestions: [] };
+    if (!battle?.teams?.length) return { ...base, status: 'text', blockers: [], gaps: [], reqs: [], unknown: [], notes: [], teams: [], suggestions: [] };
     adopt(ctx, axis);
     const blockers = [], levelGaps = [];
     const skipNames = new Set();
@@ -581,8 +594,11 @@
         const info = ctx.costumes.get(code);
         const acts = (team.rounds ?? []).flat().filter(a => a.code === code);
         const need = acts.length ? Math.max(...acts.map(a => a.lv ?? 0)) : (m.skins.find(s => s.code === code)?.requiredLevel ?? 0);
-        if (!info) blockers.push({ kind: 'costume', team: team.index, code, text: `缺服装 ${skinLabel(ctx, code)}` });
-        else if (info.level < need) levelGaps.push({ kind: 'level', team: team.index, code, lack: need - info.level, text: `${skinLabel(ctx, code)} +${info.level}，攻略 +${need}（SP / CD 已按我的破度核算，只少伤害）` });
+        if (!info) {
+          // wiki 还没录入名字的新服装只有代码：带上角色名和第几套，好认一点
+          const label = skinLabel(ctx, code);
+          blockers.push({ kind: 'costume', team: team.index, code, text: `缺服装 ${label === code ? `${m.name} 第 ${Number(String(code).split('-')[1]) || '?'} 套（wiki 还没录入名字，代码 ${code}）` : label}` });
+        } else if (info.level < need) levelGaps.push({ kind: 'level', team: team.index, code, lack: need - info.level, text: `${skinLabel(ctx, code)} +${info.level}，攻略 +${need}（${info.noWiki ? 'wiki 还没收录这套，SP / CD 查不到：这两档之间要是有减费 / 减 CD，照抄会差一点' : 'SP / CD 已按我的破度核算，只少伤害'}）` });
       }
     }
     const auto = MODE_BY_KEY.get(mode)?.auto;
@@ -597,6 +613,18 @@
       return { index: team.index, members: team.members, rounds: team.rounds, spRows: t.spRows, problems, guess: t.guess, cap: t.cap };
     });
     const { reqs, unknown } = parseHard(axis, ctx, globalText);
+    // wiki 没收录的技能服装（adopt 直接对快照认的）：SP / CD 没法核对，页面上要说明；
+    // 角色收录了、这套新服装连名字都没录入的，是按序号 / 排除法认的，顺带说一句
+    const notes = [];
+    if (!auto) {
+      const loose = new Map();
+      for (const team of battle.teams) for (const a of (team.rounds ?? []).flat()) {
+        const info = a.act === 'skill' && a.code ? ctx.costumes.get(a.code) : null;
+        if (info?.noWiki) loose.set(a.code, info);
+      }
+      const label = ([code, i]) => `${i.who}「${i.skin}」${i.guess && ctx.wikiCids?.has(String(code).split('-')[0]) ? `（攻略里是 ${code}，wiki 还没录入名字，按账号里没对上 wiki 的那套认的，不是同一套的话以攻略原文为准）` : ''}`;
+      if (loose.size) notes.push({ kind: 'nowiki', codes: [...loose.keys()], text: `没核对 SP / CD 的技能服装（wiki 数据表还没收录）：${[...loose].map(label).join('、')}。上面的检查里这几套按和作者一样的费用、冷却算，抄的时候留意。` });
+    }
     // 文字里已写了「N 火」并打了勾 / 叉的服装，排轴里的爆发差距不再重复列
     const burstCovered = (code, n) => reqs.some(q => q.kind === 'burst' && q.codes?.includes(code) && q.n >= n);
     const gaps = [...levelGaps, ...growthGaps(axis, ctx).filter(g => g.kind !== 'burst' || !burstCovered(g.code, g.n))];
@@ -609,7 +637,7 @@
       ...reqs.filter(r => r.ok === false).map(r => `${r.text}：${r.note}`),
       ...gaps.map(g => g.text),
     ];
-    return { ...base, status, blockers, gaps, reqs, unknown, teams, suggestions, lack, missing: blockers.length, guess: teams.some(t => t.guess) };
+    return { ...base, status, blockers, gaps, reqs, unknown, notes, teams, suggestions, lack, missing: blockers.length, guess: teams.some(t => t.guess) };
   }
 
   const ORDER = { ok: 0, growth: 0, sp: 1, blocked: 2, text: 3 };

@@ -18,6 +18,8 @@ using UnityEngine;
 //   装备按「角色星级 × 装备品级」分档（e54 = 5★角色 UR，同 GachaProbabilityGroupItem）。
 // - 保底：GachaGroupTable.FixedId → GachaFixedTable 各档保底抽数，当前计数 ὤὤὭὠὬὡὮὦὡὢὧ.ὦὫὮὨὡὩὠὪὪὤὦ（同 GachaFixedInfoButton）；
 //   记录里 GachaFixedInfos 的 ApplySortId 标出哪一抽是保底给的（同 GachaHistoryObtainedItem.IsFixedGachaItem）。
+// - 同秒先后（0.0.3）：每日免费招募一个请求抽完所有卡池，服务器记成同一时刻、先后是乱的；新到的这种批次按招募日程顺序写 seq（MarkFreeGachaOrder），
+//   旧记录的 seq 合并时保留。终端按 seq 把保底计数连起来数（bd2-gacha.js orderLogs）。
 // - 什么时候同步：游戏数据载入 30 秒后一次；离开招募界面 3 秒后；一键日常每轮结束后；之后每 15 分钟（增量，只拿新记录）；F10 手动；终端「手动快照」/ 抽卡页「重新读取」时（0.6.10）。
 //   招募界面开着、战斗中、一键日常在跑时不自动发（不和玩家自己点「招募记录」抢游戏的回调）；0.6.11 起手动请求在招募主界面也发，只避开招募记录页和抽卡结果。全部未实机验证。
 public sealed partial class GearAssistant
@@ -369,6 +371,47 @@ public sealed partial class GearAssistant
             "buy", (int)entry.BuyType, "count", entry.GachaCount, "point", entry.GetPoint, "pickup", entry.PickupItemId, "cost", cost, "items", items);
     }
 
+    // 0.0.3：每日免费招募（游戏「每日结算」/ 一键日常）一个请求把所有卡池各抽一次，先服装后装备、各按招募日程顺序
+    // （DailySettleClaim.DailyFreeGacha 与游戏 DailySettlementUI 同序）。服务器把这一批记成同一时刻、给回来的先后是乱的，
+    // 而保底计数是同类卡池共用的，终端要按真实先后数「隔了几抽」：这里给本次新到的这种批次写 seq（越小越早）。
+    // 只给新到的记录写：日程是现在的，刚抽完不久，卡池都还在；批次里有卡池不在当前日程就不写（终端再按别的批次推）。
+    static void MarkFreeGachaOrder(List<JObject> fresh, List<ὪὬὥὮὮὬὯὤὮὤὢ> schedules, JObject pools)
+    {
+        try
+        {
+            if (fresh == null || fresh.Count < 2 || schedules == null) return;
+            var slot = new Dictionary<int, int>();
+            int i = 0;
+            foreach (var schedule in schedules)
+            {
+                int groupId;
+                try { groupId = schedule.ὡὪὩὦὫὭὭὨὠὤὨ(); } catch { continue; }
+                if (!slot.ContainsKey(groupId)) slot[groupId] = i;
+                i++;
+            }
+            foreach (var batch in fresh.GroupBy(row => (long)row["t"]))
+            {
+                var list = batch.ToList();
+                if (list.Count < 2) continue;
+                bool ok = true;
+                var rank = new Dictionary<JObject, int>();
+                foreach (var row in list)
+                {
+                    int groupId = (int)row["group"], at;
+                    var pool = pools[groupId.ToString()] as JObject;
+                    var typeToken = pool != null && pool["type"] != null && pool["type"].Type == JTokenType.Integer ? pool["type"] : row["gachaType"];
+                    int type = typeToken != null && typeToken.Type == JTokenType.Integer ? (int)typeToken : 1;
+                    if ((int)row["buy"] != 0 || row["seq"] != null || !slot.TryGetValue(groupId, out at)) { ok = false; break; }
+                    rank[row] = (type == 2 ? 10000 : 0) + at;
+                }
+                if (!ok) continue;
+                int n = 0;
+                foreach (var row in list.OrderBy(row => rank[row])) row["seq"] = n++;
+            }
+        }
+        catch (Exception error) { Debug.LogWarning("[Assistant] 招募记录：写免费招募先后出错：" + error.Message); }
+    }
+
     void WriteGachaLog()
     {
         try
@@ -376,12 +419,21 @@ public sealed partial class GearAssistant
             JObject old = null;
             try { if (File.Exists(gachaPath)) old = JObject.Parse(File.ReadAllText(gachaPath)); } catch (Exception error) { log.LogWarning("招募记录：旧文件读不了，重新开始：" + error.Message); }
             var oldKeys = new HashSet<string>();
+            var oldSeq = new Dictionary<string, int>();   // 0.0.3：旧记录里的同秒先后（seq）要留着，服务器再给一遍同一条时别冲掉
             var oldLogs = old == null ? null : old["logs"] as JArray;
-            if (oldLogs != null) foreach (var row in oldLogs) { var key = (string)row["key"]; if (key != null) oldKeys.Add(key); }
+            if (oldLogs != null)
+                foreach (var row in oldLogs)
+                {
+                    var key = (string)row["key"];
+                    if (key == null) continue;
+                    oldKeys.Add(key);
+                    if (row["seq"] != null && row["seq"].Type == JTokenType.Integer) oldSeq[key] = (int)row["seq"];
+                }
 
             var game = ὤὤὭὠὬὡὮὦὡὢὧ.ὡὧὬὩὬὡὠὭὢὬὣ() ?? new List<GachaHistoryLogDBInfo>();
             var keys = new HashSet<string>();
             var logs = new List<JObject>();
+            var fresh = new List<JObject>();
             int added = 0;
             foreach (var entry in game)
             {
@@ -389,7 +441,9 @@ public sealed partial class GearAssistant
                 var row = GachaLogRow(entry);
                 string key = (string)row["key"];
                 if (!keys.Add(key)) continue;
-                if (!oldKeys.Contains(key)) added++;
+                int seq;
+                if (oldSeq.TryGetValue(key, out seq)) row["seq"] = seq;
+                if (!oldKeys.Contains(key)) { added++; fresh.Add(row); }
                 logs.Add(row);
             }
             if (oldLogs != null)
@@ -424,6 +478,7 @@ public sealed partial class GearAssistant
             foreach (var row in logs) { int groupId = (int)row["group"]; if (!groupIds.Contains(groupId)) groupIds.Add(groupId); }
             var pools = new JObject();
             foreach (int groupId in groupIds) pools[groupId.ToString()] = GachaPool(groupId);
+            MarkFreeGachaOrder(fresh, schedules, pools);
 
             var totals = new JArray();
             try
