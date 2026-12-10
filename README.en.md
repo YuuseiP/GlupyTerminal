@@ -23,6 +23,7 @@ The name comes from Glupy (格鲁菲), as in the in-game Glupy Diner.
 - [After a game update](#after-a-game-update)
 - [Uninstall](#uninstall)
 - [Troubleshooting](#troubleshooting)
+- [Reporting a problem](#reporting-a-problem)
 - [Data and privacy](#data-and-privacy)
 - [Building from source](#building-from-source)
 - [License and notices](#license-and-notices)
@@ -43,6 +44,7 @@ The name comes from Glupy (格鲁菲), as in the in-game Glupy Diner.
 | Collection / Pull history | Collection progress; rainbow-pull timeline and current banner analysis |
 | Mod settings (MOD 设置) | Edits BepInEx plugin configs with Chinese labels (applied on next game start) |
 | Settings (设置) | Three UI themes, image / video backgrounds, whether to start the game when the terminal opens (off by default), art cache |
+| Feedback (问题反馈) | Record a problem, pack the logs (user name etc. removed) and open a prefilled GitHub issue in one click; see [Reporting a problem](#reporting-a-problem) |
 
 **In-game assistant plugin `AccountSnapshot.dll`** (a BepInEx 5 plugin)
 
@@ -198,9 +200,19 @@ The plugin has a version guard: when the game client changes, it disables F7 / F
 | Guides / panels never update, "没找到 node" | Install [Node.js](https://nodejs.org/) LTS and restart the terminal |
 | Port 4173 in use | The terminal switches ports automatically; the actual port is in `%LOCALAPPDATA%\BD2Gear\port.txt` |
 
+## Reporting a problem
+
+If your issue isn't listed above, use the terminal's built-in Feedback page:
+
+1. Open "系统 → 问题反馈" (System → Feedback) in the sidebar, or "反馈问题" in the status bar. Pick a category and describe what happened.
+2. Press "开始记录" (Start recording), reproduce the problem in the game, then come back and press "结束并打包" (Stop and pack). "直接打包（不录）" packs without recording.
+3. Press "在 GitHub 提交反馈" (Submit on GitHub): your browser opens a prefilled issue and Explorer selects the zip; drag the zip into the issue box and submit. Without a GitHub account, email the zip to **y2457136@163.com** ("用邮件发送" fills in the subject and text; with webmail use "复制邮箱地址" / "复制文字版" and attach the zip yourself).
+
+The zip is saved to `<terminal folder>\captures\feedback\` (last 10 kept). It holds the plugin and Unity logs written while recording, the terminal log, assistant status files, BepInEx configs, page errors and environment info (Windows / .NET / Node.js / game and plugin versions). User name, PC name, profile paths, tokens and emails are removed; **the account snapshot is not included** unless you tick "附上账号快照" (attach account snapshot). You can unzip and check it before sending.
+
 ## Data and privacy
 
-- Snapshots, plans and settings stay on your PC in the terminal's `captures\` folder. The project **uploads no account data** and has no analytics or telemetry.
+- Snapshots, plans and settings stay on your PC in the terminal's `captures\` folder. The project **uploads no account data** and has no analytics or telemetry. Feedback zips also stay on your PC; the terminal never sends them, you decide whether and where to share them.
 - The terminal reads public content from the [GameKee BD2 wiki](https://www.gamekee.com/zsca2/) (guides, tiers, panels) and [BD2 DB](https://browndust2-db.souseha.com/) (character and gear art, cached locally).
 - The plugin runs inside the game and only uses the game's own functions and connections. It includes an option to route the game's connections through a local proxy, which is off by default.
 

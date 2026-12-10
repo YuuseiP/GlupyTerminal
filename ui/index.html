@@ -7,6 +7,11 @@
 <link rel="stylesheet" href="/ui/app.css">
 <link rel="stylesheet" href="/ui/themes.css">
 <!-- 先于样式套上主题，免得刚打开时闪一下默认配色（主题存在 bd2-v5 里，见 ui/themes.js） -->
+<!-- 问题反馈用：最早挂上，收集页面报错、Promise 未处理的拒绝、资源加载失败和 console.error（最多 50 条，ui/view-feedback.js 打包时带上） -->
+<script>(function(){var E=window.__glupyErrors=[];function add(o){try{o.at=new Date().toISOString();o.route=location.hash;E.push(o);if(E.length>50)E.shift();}catch(x){}}
+addEventListener('error',function(e){var t=e.target;if(t&&t!==window&&(t.src||t.href)){add({type:'resource',src:String(t.src||t.href)});return;}add({type:'error',message:String(e.message),source:(e.filename||'')+':'+e.lineno+':'+e.colno,stack:e.error&&e.error.stack?String(e.error.stack).slice(0,1500):''});},true);
+addEventListener('unhandledrejection',function(e){var r=e.reason;add({type:'promise',message:String(r&&r.message||r),stack:r&&r.stack?String(r.stack).slice(0,1500):''});});
+var ce=console.error;console.error=function(){try{add({type:'console',message:Array.prototype.map.call(arguments,function(a){return a&&a.stack?a.stack:String(a);}).join(' ').slice(0,1500)});}catch(x){}return ce.apply(console,arguments);};})();</script>
 <script>(function(){var t='glupy';try{var s=JSON.parse(localStorage.getItem('bd2-v5')||'{}');if(s&&(s.theme==='endfield-dark'||s.theme==='endfield-light'))t=s.theme;}catch(e){}document.documentElement.dataset.theme=t;})();</script>
 </head>
 <body>
@@ -30,6 +35,7 @@
   <div class="group">系统</div>
   <a href="#mods" data-view="mods"><svg viewBox="0 0 24 24"><path d="M10 4a2 2 0 1 1 4 0v2h4a1 1 0 0 1 1 1v4h-2a2 2 0 1 0 0 4h2v4a1 1 0 0 1-1 1h-4v-2a2 2 0 1 0-4 0v2H6a1 1 0 0 1-1-1v-4h2a2 2 0 1 0 0-4H5V7a1 1 0 0 1 1-1h4z"/></svg><span class="lbl">MOD 设置</span><span class="nb"></span></a>
   <a href="#settings" data-view="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="lbl">设置</span><span class="nb"></span></a>
+  <a href="#feedback" data-view="feedback"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/><path d="M12 8v4"/><path d="M12 14.5v.01"/></svg><span class="lbl">问题反馈</span><span class="nb"></span></a>
   <div class="spacer"></div>
   <div class="foot">格鲁菲终端</div>
 </nav>
@@ -46,6 +52,7 @@
   <section class="view" id="view-gacha" hidden></section>
   <section class="view" id="view-mods" hidden></section>
   <section class="view" id="view-settings" hidden></section>
+  <section class="view" id="view-feedback" hidden></section>
 </main>
 <aside id="drawer"><div class="dh"></div><div class="db"></div></aside>
 <div id="log"></div>
@@ -88,6 +95,7 @@
 <script src="/ui/modcfg-zh.js"></script>
 <script src="/ui/view-mods.js"></script>
 <script src="/ui/view-settings.js"></script>
+<script src="/ui/view-feedback.js"></script>
 <script>App.start();</script>
 </body>
 </html>

@@ -1,7 +1,8 @@
 // 打开规划器时的攻略库同步（v5 第 2 批）：exe 启动时隐藏运行，设置 / 选轴页「立即同步」也调它。
 // 顺序：guide-crawl --quick（按 new_update_list 增量，差太多自动全量）→ 有变化才跑 gear-prefs → 总是重建选轴数据 guide-axes
 //      → 毕业面板 data/panels.js 超过 3 天才重抓 panel-crawl。
-// 进度写 captures/guides/sync-status.json：{ state: running|done|error, startedAt, finishedAt, step, changed, steps, error }
+// 进度写 captures/guides/sync-status.json：{ state: running|done|error, startedAt, finishedAt, step, stepAt, plan, changed, steps, error }
+//   plan = 这次要跑的步骤和预计耗时 [{ label, ms }]（取上次同一步的实际耗时），选轴页「立即同步」按它画进度条
 // 用法：node tools/guide-sync.mjs [--full]（--full 强制全量扫描攻略库）
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,12 +22,26 @@ try {
 } catch { }
 fs.writeFileSync(LOCK, String(process.pid));
 
-const status = { state: 'running', startedAt: new Date().toISOString(), finishedAt: null, step: '', changed: [], steps: [], error: null };
+// 每步预计耗时：上次同一步的实际耗时，没有就用经验值
+const lastMs = {};
+try { for (const s of JSON.parse(fs.readFileSync(STATUS, 'utf8')).steps ?? []) if (s.ok && s.ms > 0) lastMs[s.label] = s.ms; } catch { }
+const GUESS = { 增量同步攻略库: 1500, 全量扫描攻略库: 60000, 统计攻略作者配装: 3000, 生成选轴数据: 1500, 重抓毕业面板: 30000 };
+const planned = label => ({ label, ms: lastMs[label] ?? GUESS[label] ?? 3000 });
+
+const status = { state: 'running', startedAt: new Date().toISOString(), finishedAt: null, step: '', stepAt: null, plan: [], changed: [], steps: [], error: null };
 const save = () => { try { fs.writeFileSync(STATUS, JSON.stringify(status, null, 1)); } catch { } };
+const CRAWL = FULL ? '全量扫描攻略库' : '增量同步攻略库';
+const needPrefs = () => !fs.existsSync(path.join(ROOT, 'captures', 'guides', 'gear-prefs.js'));
+status.plan = [CRAWL, ...(needPrefs() ? ['统计攻略作者配装'] : []), '生成选轴数据', ...(panelsAge() > PANEL_DAYS ? ['重抓毕业面板'] : [])].map(planned);
 save();
 
 function run(label, script, args = []) {
-  status.step = label; save();
+  // 计划外的步骤（增量同步后才知道要统计配装）插到「生成选轴数据」前面
+  if (!status.plan.some(p => p.label === label)) {
+    const at = status.plan.findIndex(p => p.label === '生成选轴数据');
+    status.plan.splice(at < 0 ? status.plan.length : at, 0, planned(label));
+  }
+  status.step = label; status.stepAt = new Date().toISOString(); save();
   const began = Date.now();
   return new Promise(resolve => {
     const child = spawn(process.execPath, [path.join(ROOT, 'tools', script), ...args], { cwd: ROOT, windowsHide: true });
@@ -53,13 +68,13 @@ function panelsAge() {
 }
 
 try {
-  const crawl = await run(FULL ? '全量扫描攻略库' : '增量同步攻略库', 'guide-crawl.mjs', FULL ? [] : ['--quick']);
+  const crawl = await run(CRAWL, 'guide-crawl.mjs', FULL ? [] : ['--quick']);
   if (crawl.code !== 0) throw new Error(`攻略库同步失败：${status.steps.at(-1).tail}`);
   const line = crawl.lines.find(l => l.startsWith('RESULT '));
   const result = line ? JSON.parse(line.slice(7)) : { mode: '?', changed: [] };
   status.mode = result.mode;
   status.changed = result.changed ?? [];
-  if (status.changed.length || !fs.existsSync(path.join(ROOT, 'captures', 'guides', 'gear-prefs.js'))) await run('统计攻略作者配装', 'gear-prefs.mjs');
+  if (status.changed.length || needPrefs()) await run('统计攻略作者配装', 'gear-prefs.mjs');
   const axes = await run('生成选轴数据', 'guide-axes.mjs');
   if (axes.code !== 0) throw new Error(`选轴数据生成失败：${status.steps.at(-1).tail}`);
   if (panelsAge() > PANEL_DAYS) await run('重抓毕业面板', 'panel-crawl.mjs');
@@ -68,7 +83,7 @@ try {
   status.state = 'error';
   status.error = error.message;
 }
-status.step = '';
+status.step = ''; status.stepAt = null;
 status.finishedAt = new Date().toISOString();
 save();
 try { fs.unlinkSync(LOCK); } catch { }

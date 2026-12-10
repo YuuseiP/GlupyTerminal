@@ -20,14 +20,14 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("格鲁菲终端")]
 [assembly: AssemblyProduct("格鲁菲终端")]
 [assembly: AssemblyCopyright("Copyright © 2026 YuuseiP")]
-[assembly: AssemblyVersion("0.0.3.0")]
-[assembly: AssemblyFileVersion("0.0.3.0")]
-[assembly: AssemblyInformationalVersion("0.0.3")]
+[assembly: AssemblyVersion("0.0.4.0")]
+[assembly: AssemblyFileVersion("0.0.4.0")]
+[assembly: AssemblyInformationalVersion("0.0.4")]
 
 public static class Program
 {
     // 0.0.1 = 首个公开版（内部开发版号到 0.6.2 为止，之后按公开版号继续）
-    public const string AppVersion = "0.0.3"; // 版本号只改这里（同时改上面的 AssemblyVersion）
+    public const string AppVersion = "0.0.4"; // 版本号只改这里（同时改上面的 AssemblyVersion）
     public static string Root, Runtime;
 
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
@@ -152,6 +152,8 @@ public sealed class AppForm : Form
         menu.Items.Add("打开格鲁菲终端", null, (s, e) => ShowWindow());
         menu.Items.Add("启动游戏", null, (s, e) => { string error = server.LaunchGame(); if (error != "") tray.ShowBalloonTip(3000, "格鲁菲终端", error, ToolTipIcon.Info); });
         menu.Items.Add("打开数据目录", null, (s, e) => Shell(server.AccountDir));
+        // 页面打不开（WebView2 坏了、脚本报错）时也能交日志：直接打包，选中 zip（Feedback.cs）
+        menu.Items.Add("打包问题反馈（日志）", null, (s, e) => PackFeedback());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("退出（停止 F10 助手服务）", null, (s, e) => Quit());
         tray = new NotifyIcon { Icon = new Icon(Icon, SystemInformation.SmallIconSize), Text = "格鲁菲终端 " + Program.AppVersion + " · 本地服务运行中", ContextMenuStrip = menu, Visible = true };
@@ -224,10 +226,36 @@ public sealed class AppForm : Form
         }
     }
 
+    // 托盘「打包问题反馈」：后台打包（要读几 MB 日志），完了在资源管理器里选中 zip
+    void PackFeedback()
+    {
+        if (!serverOk) { tray.ShowBalloonTip(4000, "格鲁菲终端", "本地服务没启动，打不了包", ToolTipIcon.Warning); return; }
+        ThreadPool.QueueUserWorkItem(state =>
+        {
+            var desc = new System.Collections.Generic.Dictionary<string, object>();
+            desc["desc"] = "（从托盘菜单直接打包，没有填写说明）";
+            var result = server.FeedbackPack(desc);
+            try
+            {
+                BeginInvoke((Action)(() =>
+                {
+                    object ok;
+                    if (result.TryGetValue("ok", out ok) && ok is bool && (bool)ok)
+                    {
+                        server.RevealFeedback(Convert.ToString(result["name"]));
+                        tray.ShowBalloonTip(6000, "已打包问题反馈", result["name"] + "\n已在资源管理器里选中。在终端「问题反馈」页能一键打开预填好的 GitHub 反馈页", ToolTipIcon.Info);
+                    }
+                    else tray.ShowBalloonTip(5000, "格鲁菲终端", Convert.ToString(result["error"]), ToolTipIcon.Warning);
+                }));
+            }
+            catch { }
+        });
+    }
+
     static void OpenExternal(string url)
     {
         Uri uri;
-        if (Uri.TryCreate(url, UriKind.Absolute, out uri) && (uri.Scheme == "http" || uri.Scheme == "https")) Shell(uri.AbsoluteUri);
+        if (Uri.TryCreate(url, UriKind.Absolute, out uri) && (uri.Scheme == "http" || uri.Scheme == "https" || uri.Scheme == "mailto")) Shell(uri.AbsoluteUri);   // mailto：问题反馈页「用邮件发送」
     }
 
     // 把游戏窗口切到前台（点击来自终端，本进程有前台权限；游戏进程自己抢前台通常会被 Windows 拦）

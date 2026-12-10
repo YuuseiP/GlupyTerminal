@@ -603,3 +603,40 @@ details.cgroup .list { margin-left: 18px; }
 .gx-row .bar.wait { background: var(--accent-soft); color: var(--accent-2); border: 1px solid var(--accent-line); }
 /* 日常页：正在做的那一项，实时进度（view-daily.js） */
 .warn-text { color: var(--warn); }
+/* ---------- 问题反馈页（ui/view-feedback.js）与状态栏「● 正在记录问题」 ---------- */
+.card.fb { max-width: 920px; margin-bottom: 16px; }
+.fb-label { display: block; font-weight: 600; font-size: 13px; margin: 14px 0 6px; }
+.fb-input { display: block; width: 100%; box-sizing: border-box; background: var(--sunken); border: 1px solid var(--line-strong); border-radius: 8px; padding: 7px 10px; outline: none; font: inherit; color: inherit; }
+select.fb-input { width: auto; min-width: 260px; }
+textarea.fb-input { resize: vertical; min-height: 64px; line-height: 1.55; }
+.fb-input:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+.fb-check { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 14px; cursor: pointer; }
+.fb-hint { margin: 10px 0 14px; padding: 9px 12px; border-radius: 9px; background: var(--accent-soft); border: 1px solid var(--accent-line); }
+.fb-sus { margin: 10px 0 14px; padding: 9px 12px; border-radius: 9px; background: var(--warn-soft); border: 1px solid rgba(233, 186, 78, .3); }
+.fb-sus ul { margin: 6px 0 0; padding-left: 20px; }
+.fb-steps { margin: 12px 0; padding-left: 22px; }
+.fb-steps li { margin: 10px 0; }
+.fb-steps li .btn { margin-right: 10px; text-decoration: none; }
+.fb-steps li span { color: var(--muted); }
+#status .st.rec { cursor: pointer; animation: fb-blink 1.6s ease-in-out infinite; }
+@keyframes fb-blink { 50% { opacity: .55; } }
+/* ---------- 选轴页「立即同步」：按钮 → 进度条 → 对勾 / 叉号 → 按钮（ui/view-axes.js syncButton；--t 是负的已播放时长，页面重画时动画接着播） ---------- */
+.sync-slot { display: inline-flex; align-items: center; min-height: 30px; }
+.sync-btn.idle { animation: sync-pop .3s cubic-bezier(.2, .8, .2, 1.2) both; animation-delay: var(--t, 0ms); }
+.sync-btn.run, .sync-btn.ok, .sync-btn.fail { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 28px; box-sizing: border-box; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sync-btn.run { width: 200px; padding: 0 12px; overflow: hidden; background: var(--sunken); border: 1px solid var(--line-strong); animation: sync-grow .34s cubic-bezier(.2, .8, .2, 1) both; animation-delay: var(--t, 0ms); }
+.sync-btn.run i { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 12px; background: var(--accent); color: var(--accent-ink); clip-path: inset(0 calc((1 - var(--p, 0)) * 100%) 0 0); }
+.sync-btn.run b, .sync-btn.run i b { font-weight: 500; }
+.sync-btn.ok, .sync-btn.fail { padding: 0 12px 0 3px; animation: sync-pop .34s cubic-bezier(.2, .8, .2, 1.2) both; animation-delay: var(--t, 0ms); }
+.sync-btn.ok { color: var(--good); background: var(--good-soft); }
+.sync-btn.fail { color: var(--bad); background: var(--bad-soft); animation: sync-pop .34s cubic-bezier(.2, .8, .2, 1.2) both, sync-shake .42s ease-in-out both; animation-delay: var(--t, 0ms), calc(var(--t, 0ms) + .62s); }
+.sync-btn svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transform: rotate(-90deg); }
+.sync-btn svg circle { stroke-dasharray: 63; stroke-dashoffset: 63; animation: sync-draw .42s ease-out forwards; animation-delay: calc(var(--t, 0ms) + .08s); }
+.sync-btn svg path { stroke-dasharray: 18; stroke-dashoffset: 18; transform: rotate(90deg); transform-origin: 12px 12px; animation: sync-draw .3s cubic-bezier(.3, .7, .3, 1) forwards; animation-delay: calc(var(--t, 0ms) + .42s); }
+.sync-btn.ok b, .sync-btn.fail b { font-weight: 500; animation: sync-fade .26s ease-out both; animation-delay: calc(var(--t, 0ms) + .5s); }
+@keyframes sync-grow { from { width: 76px; background: var(--panel-2); } }
+@keyframes sync-pop { 0% { transform: scale(.82); opacity: 0; } 70% { transform: scale(1.04); opacity: 1; } 100% { transform: none; } }
+@keyframes sync-draw { to { stroke-dashoffset: 0; } }
+@keyframes sync-fade { from { opacity: 0; transform: translateX(-4px); } }
+@keyframes sync-shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { .sync-btn, .sync-btn * { animation-duration: 1ms !important; animation-delay: 0ms !important; } }

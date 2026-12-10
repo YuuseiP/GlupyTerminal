@@ -1027,6 +1027,29 @@ guard('一键日常分组', () => {
   problems.length ? fail(`F10 日常页和终端日常页的分组对不上（两边要一起改）：${sample(problems)}`) : ok(`F10 和终端日常页分组相同（${csNames.join(' / ')}），都按 daily-plan.json 的顺序列出`);
 });
 
+// ---------- 问题反馈：终端（Feedback.cs）和页面（view-feedback.js）的问题类型一致，编译脚本、页面入口都接上了（12-10） ----------
+head('问题反馈');
+guard('问题反馈', () => {
+  const cs = fs.readFileSync(path.join(ROOT, 'tools', 'app', 'Feedback.cs'), 'utf8');
+  const js = fs.readFileSync(path.join(ROOT, 'ui', 'view-feedback.js'), 'utf8');
+  const server = fs.readFileSync(path.join(ROOT, 'tools', 'app', 'LocalServer.cs'), 'utf8');
+  const build = fs.readFileSync(path.join(ROOT, 'tools', 'build-app.ps1'), 'utf8');
+  const html = fs.readFileSync(path.join(ROOT, 'ui', 'index.html'), 'utf8');
+  const pageTest = fs.readFileSync(path.join(ROOT, 'tools', 'selftest-page.js'), 'utf8');
+  const problems = [];
+  const csKinds = [...(cs.match(/FeedbackKinds =\s*\{([\s\S]*?)\};/)?.[1] ?? '').matchAll(/new\[\] \{ "([^"]+)", "([^"]+)" \}/g)].map(m => `${m[1]}=${m[2]}`);
+  const jsKinds = [...(js.match(/const KINDS = \[([\s\S]*?)\n {2}\];/)?.[1] ?? '').matchAll(/\['([^']+)', '([^']+)',/g)].map(m => `${m[1]}=${m[2]}`);
+  if (!csKinds.length) problems.push('Feedback.cs 里找不到 FeedbackKinds');
+  else if (JSON.stringify(csKinds) !== JSON.stringify(jsKinds)) problems.push(`问题类型对不上：终端 ${csKinds.join('、')}；页面 ${jsKinds.join('、')}`);
+  if (!/partial class LocalServer/.test(server) || !/case "\/api\/feedback": Feedback\(stream, request\)/.test(server)) problems.push('LocalServer.cs 没接上 /api/feedback（类要是 partial）');
+  if (!/app\\Feedback\.cs/.test(build) || !/System\.IO\.Compression\.dll/.test(build)) problems.push('build-app.ps1 没编进 Feedback.cs 或没引用 System.IO.Compression.dll');
+  if (!/data-view="feedback"/.test(html) || !/id="view-feedback"/.test(html) || !/\/ui\/view-feedback\.js/.test(html)) problems.push('index.html 缺问题反馈的导航、页面容器或脚本');
+  if (!/__glupyErrors/.test(html)) problems.push('index.html 开头没挂页面报错收集（__glupyErrors）');
+  if (!/'feedback'\]/.test(pageTest)) problems.push('tools/selftest-page.js 的路由表没有 feedback');
+  if (!/needsData: false/.test(js)) problems.push('问题反馈页没设 needsData: false（没快照时打不开）');
+  problems.length ? fail(`问题反馈：${sample(problems)}`) : ok(`问题反馈：${csKinds.length} 种问题类型终端和页面一致，接口、编译、页面入口都接上了`);
+});
+
 // ---------- 汇总 ----------
 const count = level => results.filter(r => r.level === level).length;
 console.log(`\n体检完成：${count('FAIL')} 项失败，${count('WARN')} 项提醒，${count('OK')} 项通过`);

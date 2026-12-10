@@ -52,13 +52,105 @@
           : g?.syncedAt ? `攻略库 ${ago(g.syncedAt)}同步` : '攻略库还没同步';
     const built = globalThis.BD2Axes?.generatedAt;
     return `<div class="toolbar"><small>${text}${built ? ` · 选轴数据 ${when(built)}生成` : ''}</small>
-      <button class="btn sm" data-act="sync" ${run ? 'disabled' : ''}>${run ? '同步中…' : '立即同步'}</button></div>`;
+      <span class="sync-slot">${syncButton()}</span></div>`;
   }
-  // 同步完成后重新载入 axes.js
-  function reloadAxes() {
+
+  // ---------- 「立即同步」按钮：点了变成进度条 → 画对勾（失败画叉号并抖一下）→ 变回按钮 ----------
+  // 进度按 sync-status.json 的 plan 推算（每步预计耗时 = 上次同一步的实际耗时，tools/guide-sync.mjs），同步期间每 300 ms 直接读状态文件。
+  // 状态放在模块里、每帧按选择器找元素更新，页面重画不会打断；形变 / 对勾动画用负的延迟（--t）接着播。
+  const SYNC_MIN_MS = 900, SYNC_OK_MS = 1600, SYNC_FAIL_MS = 2800;
+  const sync = { phase: 'idle', at: 0, since: 0, shown: 0, file: null, result: null, timer: 0, raf: 0, doneStarted: 0 };
+  function syncButton() {
+    const t = `--t:-${Math.min(Date.now() - sync.at, 9000)}ms`;
+    if (sync.phase === 'run') {
+      const pct = Math.round(sync.shown * 100), label = `${esc(syncStepLabel())} ${pct}%`;
+      return `<span class="sync-btn run" style="${t};--p:${sync.shown.toFixed(3)}" role="progressbar" aria-label="正在同步攻略库" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><b>${label}</b><i aria-hidden="true"><b>${label}</b></i></span>`;
+    }
+    if (sync.phase === 'ok' || sync.phase === 'fail') {
+      const mark = sync.phase === 'ok' ? '<path d="M7.5 12.5l3 3 6-6.5"/>' : '<path d="M9 9l6 6M15 9l-6 6"/>';
+      return `<span class="sync-btn ${sync.phase}" style="${t}" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/>${mark}</svg><b>${esc(sync.result?.text ?? '')}</b></span>`;
+    }
+    return `<button class="btn sm sync-btn idle" style="${t}" data-act="sync">立即同步</button>`;
+  }
+  const syncFresh = s => s && Date.parse(s.startedAt) >= sync.since;
+  function syncStepLabel() {
+    const s = sync.file;
+    if (!syncFresh(s)) return '同步攻略库';
+    return s.state !== 'running' ? (s.state === 'done' ? '完成' : '出错') : s.step || '同步攻略库';
+  }
+  // 上一次同步的步骤当作这次的预计（状态文件还没换成这一轮时用）
+  function syncLastPlan() {
+    const steps = (App.status?.guideSync?.steps ?? []).filter(s => s.ms > 0);
+    return steps.length ? steps.map(s => ({ label: s.label, ms: s.ms })) : [{ label: '同步攻略库', ms: 2000 }];
+  }
+  // 跑到哪了（0～1）：前面步骤的预计耗时 + 当前步骤按指数逼近（不会自己走满，等真的完成才到 100%）
+  function syncTarget(now) {
+    const s = sync.file, fresh = syncFresh(s);
+    if (fresh && s.state !== 'running') return 1;
+    const plan = fresh && s.plan?.length ? s.plan : syncLastPlan();
+    const total = plan.reduce((sum, p) => sum + p.ms, 0) || 2000;
+    let i = fresh ? plan.findIndex(p => p.label === s.step) : 0, done = 0;
+    if (i < 0) i = 0;
+    for (let k = 0; k < i; k++) done += plan[k].ms;
+    const ms = plan[i]?.ms || total, began = fresh && s.stepAt ? Date.parse(s.stepAt) : sync.at;
+    return Math.min(0.96, (done + ms * (1 - Math.exp(-Math.max(0, now - began) / ms))) / total);
+  }
+  function syncPaint(full) {
+    for (const slot of document.querySelectorAll('.sync-slot')) {
+      const bar = slot.querySelector('.sync-btn.run');
+      if (full || !bar) { slot.innerHTML = syncButton(); continue; }
+      const pct = Math.round(sync.shown * 100), label = `${syncStepLabel()} ${pct}%`;
+      bar.style.setProperty('--p', sync.shown.toFixed(3));
+      bar.setAttribute('aria-valuenow', pct);
+      for (const b of bar.querySelectorAll('b')) if (b.textContent !== label) b.textContent = label;
+    }
+  }
+  function syncPhase(phase) { sync.phase = phase; sync.at = Date.now(); syncPaint(true); }
+  async function syncRead() {
+    try { sync.file = await fetch(`/captures/guides/sync-status.json?t=${Date.now()}`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null); } catch { }
+    if (sync.phase === 'run' && document.hidden && syncFresh(sync.file) && sync.file.state !== 'running') syncFinish();   // 窗口在后台时不跑动画帧，直接收尾
+  }
+  function syncStart(since) {
+    if (sync.phase === 'run') return;
+    Object.assign(sync, { since, shown: 0, file: null, result: null });
+    syncPhase('run');
+    clearInterval(sync.timer); sync.timer = setInterval(syncRead, 300); syncRead();
+    cancelAnimationFrame(sync.raf); sync.raf = requestAnimationFrame(syncTick);
+  }
+  function syncTick() {
+    if (sync.phase !== 'run') return;
+    const now = Date.now(), elapsed = now - sync.at;
+    let target = syncTarget(now);
+    if (elapsed < SYNC_MIN_MS) target = Math.min(target, elapsed / SYNC_MIN_MS);   // 再快也让进度条走满一遍
+    sync.shown += (target - sync.shown) * (target >= 1 ? 0.3 : 0.12);
+    if (syncFresh(sync.file) && sync.file.state !== 'running' && elapsed >= SYNC_MIN_MS && sync.shown > 0.995) return syncFinish();
+    if (elapsed > 10 * 60 * 1000) { sync.result = { ok: false, text: '同步超时：10 分钟还没结束' }; return syncEnd(); }
+    syncPaint(false);
+    sync.raf = requestAnimationFrame(syncTick);
+  }
+  function syncFinish() {
+    const s = sync.file, n = s?.changed?.length ?? 0;
+    sync.doneStarted = Date.parse(s?.startedAt) || Date.now();
+    sync.result = s?.state === 'done' ? { ok: true, text: n ? `更新了 ${n} 篇` : '已是最新' } : { ok: false, text: s?.error || '同步失败' };
+    if (sync.result.ok && s.finishedAt) { lastSync = s.finishedAt; reloadAxes(n ? `攻略库更新了 ${n} 篇，选轴已重算` : ''); }
+    syncEnd();
+  }
+  function syncEnd() {
+    if (sync.phase !== 'run') return;
+    clearInterval(sync.timer); cancelAnimationFrame(sync.raf);
+    sync.shown = 1;
+    const ok = sync.result.ok;
+    syncPhase(ok ? 'ok' : 'fail');
+    if (!ok) App.toast(`攻略库同步失败：${sync.result.text}`);
+    setTimeout(() => { syncPhase('idle'); if (App.view === 'axes') { App.dirty.add('axes'); App.keepScroll = true; App.render(); } }, ok ? SYNC_OK_MS : SYNC_FAIL_MS);
+  }
+  App.guideSyncButton = () => ({ phase: sync.phase, shown: sync.shown, result: sync.result });   // 体检 / 调试用
+
+  // 同步完成后重新载入 axes.js（msg 为空就不弹提示）
+  function reloadAxes(msg) {
     const script = document.createElement('script');
     script.src = `/captures/guides/axes.js?t=${Date.now()}`;
-    script.onload = () => { script.remove(); cache.clear(); tacticCache.clear(); App.invalidate(); App.toast('攻略库已更新，选轴已重算'); };
+    script.onload = () => { script.remove(); cache.clear(); tacticCache.clear(); App.invalidate(); if (msg) App.toast(msg); };
     script.onerror = () => script.remove();
     document.head.append(script);
   }
@@ -74,10 +166,11 @@
   }
   setInterval(() => {
     const s = App.status?.guideSync;
+    // 不是点按钮开始的同步（终端启动时、问题反馈页触发的）也显示进度
+    if (s?.state === 'running' && sync.phase === 'idle' && Date.parse(s.startedAt) > sync.doneStarted) syncStart(Date.parse(s.startedAt) - 1000);
     if (s?.state === 'running' || !s?.finishedAt) return;
-    if (lastSync && lastSync !== s.finishedAt) reloadAxes();
+    if (lastSync && lastSync !== s.finishedAt) reloadAxes('攻略库已更新，选轴已重算');
     lastSync = s.finishedAt;
-    if (App.view === 'axes' && document.querySelector('[data-act="sync"][disabled]')) { App.dirty.add('axes'); App.keepScroll = true; App.render(); }
   }, 3000);
 
   // 给 F10 助手的逐回合提示：hints[team][round]，助手在第 r 回合显示第 r + 1 回合的这一行（含召唤物出手顺序、爆发不够的提醒，见 Axis.roundHints）
@@ -492,8 +585,13 @@
     action(name, act) {
       const st = ui();
       if (name === 'sync') {
-        act.disabled = true; act.textContent = '同步中…';
-        fetch('/api/guide-sync', { method: 'POST' }).then(r => r.json()).then(r => App.toast(r.ok ? '已开始同步攻略库' : r.error)).catch(() => App.toast('本地服务没有响应'));
+        if (sync.phase !== 'idle') return;
+        syncStart(Date.now() - 2000);
+        fetch('/api/guide-sync', { method: 'POST' }).then(r => r.json()).then(r => {
+          if (r.ok) return;
+          if (/已经在同步/.test(r.error ?? '')) { sync.since = Date.now() - 10 * 60 * 1000; return; }   // 已有一轮在跑：跟着它的进度
+          sync.result = { ok: false, text: r.error || '没能开始同步' }; syncEnd();
+        }).catch(() => { sync.result = { ok: false, text: '本地服务没有响应' }; syncEnd(); });
         return;
       }
       if (name === 'axis') { const guide = currentGuide(); st.axis[guide.id] = Number(act.dataset.index); App.saveStore(); return rerender(); }

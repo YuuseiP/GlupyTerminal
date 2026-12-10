@@ -124,6 +124,7 @@ Success = the plugin appears in `LogOutput.log`, a recent `account-*.json` snaps
 | No snapshots in `captures\account` | Re-run `install-plugin.ps1 -Check` and check `[Export] Directory` |
 | Terminal window is blank | Install the WebView2 Runtime |
 | Guides / panels never update, "没找到 node" | Install Node.js LTS and restart the terminal |
+| Anything else | Have the user open the terminal's "问题反馈" (Feedback) page, record the problem and pack it; the zip in `captures\feedback\` has the logs, status files and an environment report with detected causes (`report.md`). Read it before guessing |
 
 ## Uninstall (only when the user asks)
 

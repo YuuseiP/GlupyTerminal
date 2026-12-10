@@ -13,7 +13,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-public sealed class LocalServer
+public sealed partial class LocalServer   // 问题反馈（/api/feedback、终端日志落盘）在 Feedback.cs
 {
     // 首选 4173；被占用或落在 Windows 保留端口段（Hyper-V / WSL 开机时整段保留，netsh int ipv4 show excludedportrange protocol=tcp）
     // 时改用上次成功的端口，再不行让系统分配。实际端口写进 PortFile，重复启动时据此唤起已有窗口。
@@ -49,6 +49,7 @@ public sealed class LocalServer
     {
         try
         {
+            AppendTerminalLog("==== 格鲁菲终端 " + Program.AppVersion + " 启动 ====");
             string firstError = "";
             var candidates = new List<int> { PreferredPort };
             int saved = SavedPort();
@@ -295,6 +296,7 @@ public sealed class LocalServer
                 if (request.Method == "POST") { string error = StartArtRefresh("手动刷新"); SendJson(stream, 200, error == "" ? Obj("ok", true) : Obj("ok", false, "error", error)); return; }
                 break;
             case "/api/modcfg": if (request.Method == "POST") { SaveModCfg(stream, request); return; } ModCfg(stream); return;
+            case "/api/feedback": Feedback(stream, request); return;
             case "/app-state.js": Send(stream, 200, "application/javascript; charset=utf-8", Encoding.UTF8.GetBytes(StoreScript()), null); return;
         }
         if (request.Path.StartsWith("/api/")) { SendJson(stream, 404, Obj("ok", false, "error", "没有这个接口")); return; }
@@ -873,6 +875,7 @@ public sealed class LocalServer
                     {
                         string text; lock (output) text = output.ToString().Trim();
                         string last = text.Split(new[] { '\n' }).Select(line => line.Trim()).Where(line => line != "" && !line.StartsWith("RESULT ")).LastOrDefault() ?? "";
+                        SaveScriptLog("guide-sync.log", "攻略库同步" + (full ? "（全量）" : "") + "结束，退出码 " + process.ExitCode, text);
                         Log((process.ExitCode == 0 ? "攻略库：" : "⚠ 攻略库同步出错：") + last);
                     }
                     catch { }
@@ -887,6 +890,7 @@ public sealed class LocalServer
             catch (Exception error)
             {
                 string text = error is System.ComponentModel.Win32Exception ? "没找到 node，请先安装 Node.js 并加入 PATH" : error.Message;
+                SaveScriptLog("guide-sync.log", "攻略库同步没能启动", text);
                 Log("⚠ 攻略库同步没能启动：" + text);
                 return text;
             }
@@ -984,6 +988,7 @@ public sealed class LocalServer
                         status["message"] = summary;
                         status["refreshedAt"] = DateTime.Now.ToString("o");
                         WriteArtStatus(status);
+                        SaveScriptLog("art-refresh.log", "立绘刷新结束，退出码 " + process.ExitCode, text);
                         Log((ok ? "立绘已刷新：" : "⚠ 立绘刷新出错：") + summary);
                     }
                     catch { }
@@ -1059,6 +1064,7 @@ public sealed class LocalServer
         {
             log.Add(new object[] { ++logSeq, DateTime.Now.ToString("HH:mm:ss"), message });
             if (log.Count > 120) log.RemoveRange(0, log.Count - 120);
+            AppendTerminalLog(message);   // 同时落盘 captures/logs/terminal.log，问题反馈打包时带上
         }
     }
 
@@ -1208,10 +1214,12 @@ public sealed class LocalServer
     {
         int after;
         int.TryParse(afterText, out after);
+        object feedback = FeedbackStatus();   // 在 statusLock 外取：打包时持有 feedbackLock 再写日志，反过来拿锁会死锁
         lock (statusLock)
         {
             var result = new Dictionary<string, object>(lastStatus);
             result["ok"] = true;
+            result["feedback"] = feedback;
             result["version"] = Program.AppVersion;
             result["now"] = DateTime.Now.ToString("o");
             result["seq"] = logSeq;
@@ -1378,6 +1386,7 @@ public sealed class LocalServer
     void Open(Stream stream, Request request)
     {
         string target = request.Param("target"), path = null;
+        if (target == "feedback") { string error = RevealFeedback(request.Param("name")); SendJson(stream, 200, error == "" ? Obj("ok", true) : Obj("ok", false, "error", error)); return; }
         if (target == "account") path = account;
         else if (target == "guides") path = guides;
         else if (target == "gamelog" && gameDir != "") path = Path.Combine(gameDir, @"BepInEx\LogOutput.log");

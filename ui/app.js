@@ -350,6 +350,7 @@
   };
 
   App.toast = text => {
+    try { const list = globalThis.__glupyToasts ??= []; list.push({ at: new Date().toISOString(), route: location.hash, text: String(text) }); if (list.length > 30) list.shift(); } catch { }   // 问题反馈打包时带上最近弹过的提示
     const el = $('#toast');
     el.textContent = text;
     el.classList.add('show');
@@ -586,7 +587,11 @@
       if (s.assistant?.error) parts.push(st('bad', `助手：${esc(s.assistant.error)}`));
     }
     if (App.codeStale) parts.push(`<button class="btn sm primary" data-act="reload" title="页面脚本在这个窗口打开后改过；旧代码算出的结果不准，也不能同步给 F10">代码已更新 · 点此刷新</button>`);
+    // 问题反馈正在记录：放最前面，点了回到问题反馈页（ui/view-feedback.js）
+    const rec = s?.feedback?.recording ? s.feedback : null;
+    if (rec) parts.unshift(`<span class="st bad rec" data-act="goto" data-target="feedback" title="正在为问题反馈记录日志：把出问题的操作做完后，点这里回到「问题反馈」页结束并打包"><i></i>● 正在记录问题${App.feedbackElapsed ? ` ${App.feedbackElapsed(rec.startedAt)}` : ''}</span>`);
     $('#status').innerHTML = `${parts.join('')}<span class="grow"></span>
+      <button class="link" data-act="goto" data-target="feedback" title="遇到问题：录一遍、打包日志，一键打开预填好的 GitHub 反馈页">反馈问题</button>
       <button class="link" data-act="log">日志${warnUnseen ? `<span class="badge">${warnUnseen}</span>` : ''}</button>
       <button class="link" data-act="open" data-target="account">数据目录</button>`;
     const foot = $('#nav .foot');
@@ -760,6 +765,7 @@
       const { act: name, instance, target } = act.dataset;
       if (name === 'close-drawer') return App.closeDrawer();
       if (name === 'reload') return location.reload();
+      if (name === 'goto') { location.hash = `#${target}`; return; }
       if (name === 'open-in-game') return App.openInGame(instance);
       if (name === 'snap-now') return App.requestSnapshot();
       if (name === 'unlock') { App.unlock(instance); return App.openItem(instance); }

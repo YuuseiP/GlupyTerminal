@@ -25,6 +25,10 @@ using Proto.Design.common;
 //   钓点时间到（ReturnOnTimeUp）：钓点房间有时长（FishingDefaultTable.RoomDuration），到点后游戏等这一竿结束、把人送回码头并提示
 //         「游戏时间结束」。旁观 FishingManager.EnterLobby 认出这一种回码头，等码头加载完关掉提示，再调钓点「移动」按钮确认后
 //         用的同一个 FishingManager.EnterPackFishing(原钓点) 回去，回到钓鱼界面后接着钓。
+//   伤害请求跟踪（12-10）：旁观每一下出手发出的「鱼体力更新」请求和服务器的回应 / 拒绝（只记账，不改请求）。客户端要等回应才扣鱼血，
+//         网络慢时打死鱼的那一下还没回来、后面几下已经排上队，到服务器时鱼已是 0 血，被拒成「已耗尽体力」（error:150302）。
+//         所以出手前先扣掉「还在路上的伤害」：已经够打死就等回应；时限判断按实测往返和排队估到达时间；抛竿前等上一条鱼的请求全部落地。
+//         被拒时按「多打了一下 / 出手晚了 / 原因不明」写日志。
 // 不发任何自制网络包，所有请求都由游戏原有流程发出。游戏自带的「自动钓鱼」（Auto 状态）运行时本助手不动。
 // 2026-11-30 依据反编译 Assembly-CSharp（12-01 客户端；当前适配的 MVID 见编译时生成的 ClientLock）编写，游戏内行为未实机验证。
 public sealed class FishingAssistant : MonoBehaviour
@@ -83,15 +87,45 @@ public sealed class FishingAssistant : MonoBehaviour
     float nextMash;
     Vector3 lastNeedle;
     float popupSeen = -1f;
-    // 服务器报错弹窗（MessagePopupUI）：只自动关「已耗尽体力」（error:150302），别的报错停手、不替玩家点
+    // 服务器报错弹窗（MessagePopupUI）：只自动关「已耗尽体力」（error:150302 = 鱼体力更新请求 503 被拒、错误码 2），别的报错停手、不替玩家点
     static readonly FieldInfo MessageTextField = typeof(MessagePopupUI).GetField("_textMessage", BindingFlags.Instance | BindingFlags.NonPublic);
     static readonly FieldInfo MessageOkField = typeof(MessagePopupUI).GetField("_buttonOK", BindingFlags.Instance | BindingFlags.NonPublic);
     float errorSeen = -1f;
     readonly List<float> errorCloses = new List<float>();
     float missingSince = -1f;
     int sessionCasts;
-    float settleUntil;   // 鱼跑掉后先别急着抛竿：上一条鱼的伤害请求可能还在路上，回应迟到会打断下一竿
+    float settleUntil;   // 伤害请求跟踪不可用时的兜底：鱼跑掉后先等 5 秒再抛竿，上一条鱼的伤害请求可能还在路上，回应迟到会打断下一竿
     int unstuck;
+
+    // ---------- 伤害请求跟踪（12-10，反编译 1F4C8DDE 核对）----------
+    // 每一下出手：FishingManager 发 ὩὢὨὨὣὩὪὬὢὭὨ.ὡὫὪὯὡὢὡὬὡὩὢ(-伤害, 回调)（鱼回血也走它，值为正），回调里才扣本地鱼血、做死亡检查。
+    // 请求走 NetworkManager 的串行队列（HTTP，前一个回应回来才发下一个；超时 5～6 秒后同一个包退避重发，最长到发出后 20 秒），回应严格按顺序。
+    // 服务器拒绝：错误码 1（没有进行中的搏斗）只记游戏日志、不弹窗、不走回调；其他错误码走 NetworkManager.OpenPacketErrorPopup，
+    //   文字编号 = 100000 + 包号 × 100 + 错误码，503 × 100 + 2 = 150302「已耗尽体力」，也不走回调。
+    // 这里旁观请求函数（记下发出时刻、鱼血、时限、前面还在路上的伤害，并把回调包一层记回应时刻）和 OpenPacketErrorPopup（记拒绝），只记账不改值。
+    sealed class NetHit
+    {
+        public float At;          // 发出（进游戏队列）的时刻，realtimeSinceStartup
+        public int Delta;         // 负 = 伤害，正 = 鱼回血
+        public int Serial;        // 第几条鱼（fightSerial）
+        public float Hp;          // 发出时客户端的鱼血（只含已回应的伤害）
+        public float Limit;       // 发出时客户端的时限（界面上的「体力」，按整秒扣）
+        public int Ahead;         // 发出时这条鱼前面还在路上的伤害
+        public int Queued;        // 发出时前面还在路上的请求个数（不分鱼）
+    }
+    const int StaminaPacket = (int)PacketCodeTypeProto.Types.PacketCodeType.FishingBiteFishStaminaUpdate;   // 503
+    const float NetGiveUp = 25f;   // 游戏退避重发到发出后 20 秒为止，再过 5 秒还没回应就不等了
+    readonly List<NetHit> netQueue = new List<NetHit>();
+    bool tracking;                 // 两个钩子都挂上了
+    string netHook = "";           // 非空：钩子没挂上（游戏更新后要重新核对），退回旧规则
+    int fightSerial, caughtSerial = -1, escapedSerial = -1;
+    float replyAvg = -1f;          // 前面没有排队时一个伤害请求的往返（滑动平均，秒）
+    float fightReplySum, fightReplyMax;
+    int fightReplyCount, fightHeld;
+    bool replyHolding;
+    int totalHeld, rejectExtra, rejectLate, rejectOther, netLost;
+    string lastReject = "";        // 最近一次拒绝的原因（给弹窗那行日志用）
+    float lastNetTrouble = -100f;  // 最近一次拒绝 / 超时的时刻，realtimeSinceStartup
 
     // 钓点时间到 → 游戏送回码头 → 自动回原钓点（时间都用 unscaledTime）
     // 切图协程：EnterPackFishing 在钓鱼包内移动时跑它，跑完置空；还在跑时再调 EnterPackFishing 会把它掐掉重来
@@ -143,6 +177,25 @@ public sealed class FishingAssistant : MonoBehaviour
         StartPurge(Time.time, "手动一键整理");
     }
 
+    // 网络一行：跟踪没挂上时说明；往返慢、等过回应或被拒过才显示，平时不占地方
+    string NetLine()
+    {
+        if (netHook != "") return netHook;
+        int rejects = rejectExtra + rejectLate + rejectOther;
+        if (rejects == 0 && totalHeld == 0 && netLost == 0 && replyAvg < 0.5f) return null;
+        string line = "网络：伤害回应往返约 " + (replyAvg < 0f ? "?" : replyAvg.ToString("0.00")) + " 秒";
+        if (totalHeld > 0) line += " · 路上的伤害已够打死、等回应 " + totalHeld + " 次";
+        if (rejects > 0) line += " · 服务器拒绝伤害 " + RejectSummary();
+        if (netLost > 0) line += " · " + netLost + " 个请求超时没回应";
+        return line;
+    }
+
+    string RejectSummary()
+    {
+        if (!tracking) return "原因没记到（伤害请求跟踪不可用）";
+        return "多打 " + rejectExtra + " / 出手晚 " + rejectLate + " / 原因不明 " + rejectOther + (replyAvg > 0f ? "，往返约 " + replyAvg.ToString("0.00") + " 秒" : "");
+    }
+
     // 与按 F11 完全相同：在钓鱼场景里开 / 关
     public void Toggle()
     {
@@ -174,6 +227,8 @@ public sealed class FishingAssistant : MonoBehaviour
             if (UseBait) lines.Add(BaitLine());
             if (backHook != "") lines.Add(backHook);
             else if (backs > 0) lines.Add("钓点时间到已自动回钓点 " + backs + " 次");
+            string net = NetLine();
+            if (net != null) lines.Add(net);
             lines.Add(RateLine());
         }
         else
@@ -211,19 +266,200 @@ public sealed class FishingAssistant : MonoBehaviour
             backHook = "钓点时间到后自动回钓点不可用（游戏更新后要重新核对 FishingManager.EnterLobby）：" + error.Message;
             log.LogWarning("自动钓鱼：" + backHook);
         }
+        // 伤害请求跟踪：先挂拒绝的钩子，挂上了再挂请求的（只挂一半的话被拒的请求会一直算「在路上」）
+        try
+        {
+            var harmony = new HarmonyLib.Harmony("local.browndust.fishing");
+            var popup = typeof(BDNetwork.NetworkManager).GetMethod("OpenPacketErrorPopup", BindingFlags.Instance | BindingFlags.Public, null, new[] { typeof(int), typeof(int), typeof(bool) }, null);
+            if (popup == null) throw new MissingMethodException("NetworkManager", "OpenPacketErrorPopup(int, int, bool)");
+            harmony.Patch(popup, new HarmonyLib.HarmonyMethod(typeof(FishingAssistant).GetMethod("OnPacketError", BindingFlags.Static | BindingFlags.NonPublic)));
+            // 编译期引用：游戏更新改了名字或签名，编译就会报错
+            var send = new Action<int, Action<int>>(ὩὢὨὨὣὩὪὬὢὭὨ.ὡὫὪὯὡὢὡὬὡὩὢ).Method;
+            harmony.Patch(send, new HarmonyLib.HarmonyMethod(typeof(FishingAssistant).GetMethod("OnStaminaSend", BindingFlags.Static | BindingFlags.NonPublic)));
+            tracking = true;
+        }
+        catch (Exception error)
+        {
+            netHook = "伤害请求跟踪不可用，按旧规则（最后 1 秒、鱼跑后等 5 秒）出手：" + error.Message;
+            log.LogWarning("自动钓鱼：" + netHook);
+        }
     }
 
     // FishingManager.EnterLobby(带提示, 提示文字编号, …) 的前缀，只旁观不拦。2026-12-04 反编译核对，带提示回码头只有两处：
     //   钓鱼界面的房间计时器到点（FishingGameFieldDefaultUI → 等状态回到 None → ReleaseFishing → EnterLobby(true)，编号 0 = 文字 38072「游戏时间结束」）；
-    //   多人房重连失败（编号 125891）。手动回码头都不带提示。只认前者。前缀里当前钓点编号还没被改成码头（0）。
+    //   多人房重连失败（FishingNetworkManager 重连回应里房间已不在进行中，编号 125891）。手动回码头都不带提示。
+    //   前者自动回钓点；后者是网络断线，停手并写清原因。前缀里当前钓点编号还没被改成码头（0）。
     static void OnEnterLobby(bool __0, int __1)
     {
         try
         {
             var self = Current;
-            if (self != null && __0 && __1 == 0) self.OnRoomTimeUp();
+            if (self == null || !__0) return;
+            if (__1 == 0) self.OnRoomTimeUp();
+            else if (__1 == 125891) self.OnRoomLost();
         }
         catch { }
+    }
+
+    void OnRoomLost()
+    {
+        log.LogInfo("自动钓鱼：网络断线后钓鱼房间重连失败，游戏把人送回码头（提示编号 125891）" + (netQueue.Count > 0 ? "，还有 " + netQueue.Count + " 个伤害请求没回应，不再等" : ""));
+        netQueue.Clear();
+        lastNetTrouble = Time.realtimeSinceStartup;
+        if (active) Stop("网络断线：钓鱼房间重连失败，游戏把你送回了码头（网络稳了再进钓点按 " + Hotkey + "）");
+    }
+
+    // ---------- 伤害请求跟踪的两个钩子（只记账，不改请求内容；回调包一层，原回调照常调用）----------
+    static void OnStaminaSend(int __0, ref Action<int> __1)
+    {
+        var self = Current;
+        if (self == null) return;
+        try
+        {
+            var hit = self.NetSent(__0);
+            var inner = __1;
+            __1 = delegate(int value)
+            {
+                try { self.NetReplied(hit); } catch { }
+                if (inner != null) inner(value);
+            };
+        }
+        catch { }
+    }
+
+    static void OnPacketError(int __0, int __1)
+    {
+        if (__0 != StaminaPacket) return;
+        var self = Current;
+        if (self == null) return;
+        try { self.NetRejected(__1); } catch (Exception error) { self.Guard("伤害请求被拒", error); }
+    }
+
+    NetHit NetSent(int delta)
+    {
+        float strength, crit, hp, limit;
+        ReadFight(out strength, out crit, out hp, out limit);
+        int ahead = 0;
+        for (int i = 0; i < netQueue.Count; i++)
+            if (netQueue[i].Serial == fightSerial && netQueue[i].Delta < 0) ahead -= netQueue[i].Delta;
+        var hit = new NetHit { At = Time.realtimeSinceStartup, Delta = delta, Serial = fightSerial, Hp = hp, Limit = limit, Ahead = ahead, Queued = netQueue.Count };
+        netQueue.Add(hit);
+        return hit;
+    }
+
+    void NetReplied(NetHit hit)
+    {
+        int index = netQueue.IndexOf(hit);
+        if (index < 0) return;
+        // 回应按顺序：排在它前面还没记到回应的（错误码 1 之类，不走回调也不弹窗）一并算已回应
+        netQueue.RemoveRange(0, index + 1);
+        float took = Time.realtimeSinceStartup - hit.At;
+        if (hit.Queued == 0) replyAvg = replyAvg < 0f ? took : replyAvg * 0.8f + took * 0.2f;
+        if (hit.Serial == fightSerial)
+        {
+            fightReplySum += took;
+            fightReplyCount++;
+            if (took > fightReplyMax) fightReplyMax = took;
+        }
+    }
+
+    // 服务器拒绝了队首那个请求：按发出时的账判断原因
+    void NetRejected(int code)
+    {
+        float now = Time.realtimeSinceStartup;
+        lastNetTrouble = now;
+        NetHit hit = null;
+        if (netQueue.Count > 0) { hit = netQueue[0]; netQueue.RemoveAt(0); }
+        string head = "自动钓鱼：伤害请求被服务器拒绝（error:" + (100000 + StaminaPacket * 100 + code) + "）——原因：";
+        if (hit == null)
+        {
+            rejectOther++;
+            lastReject = "原因不明：没记到对应的出手";
+            log.LogInfo(head + lastReject + "（钩子挂上前发出的，或已超过 " + NetGiveUp + " 秒不再等）");
+            return;
+        }
+        float took = now - hit.At;
+        float half = replyAvg > 0f ? replyAvg * 0.5f : 0.15f;
+        string what = hit.Delta < 0 ? "伤害 " + (-hit.Delta) : "鱼回血 " + hit.Delta;
+        string net = "从出手到被拒 " + took.ToString("0.00") + " 秒，发出时前面排着 " + hit.Queued + " 个请求" + (replyAvg > 0f ? "，平时往返约 " + replyAvg.ToString("0.00") + " 秒" : "");
+        if (hit.Delta < 0 && hit.Ahead > 0 && hit.Ahead >= hit.Hp)
+        {
+            rejectExtra++;
+            lastReject = "多打了一下：鱼在服务器上已经被打空";
+            log.LogInfo(head + "多打了一下。发这一下（" + what + "）时鱼还剩 " + hit.Hp + " 血，前面还在路上的 " + hit.Ahead + " 伤害已经够打空它，服务器上鱼体力已是 0，这一下作废（" + net + "）");
+        }
+        else if (hit.Serial == caughtSerial)
+        {
+            rejectExtra++;
+            lastReject = "多打了一下：这条鱼已经钓到";
+            log.LogInfo(head + "多打了一下。这条鱼已经钓到，这一下（" + what + "）作废（发出时鱼还剩 " + hit.Hp + " 血、前面在路上 " + hit.Ahead + "；" + net + "）");
+        }
+        else if (hit.Serial == escapedSerial || took - half >= hit.Limit - 1f)
+        {
+            rejectLate++;
+            lastReject = "出手晚了：到服务器时已过时限";
+            log.LogInfo(head + "出手晚了。发这一下（" + what + "）时时限只剩 " + hit.Limit.ToString("0.#") + "（按整秒扣），排队加路上约 " + (took - half).ToString("0.00")
+                + " 秒才到服务器，已过服务器的时限" + (hit.Serial == escapedSerial ? "（这条鱼时限到跑了）" : "") + "（" + net + "）");
+        }
+        else
+        {
+            rejectOther++;
+            lastReject = "原因不明：出手时时限和鱼血都还够";
+            log.LogInfo(head + "原因不明。发这一下（" + what + "）时时限还剩 " + hit.Limit.ToString("0.#") + "、鱼还剩 " + hit.Hp + " 血、前面在路上 " + hit.Ahead + "，服务器却说体力已耗尽（"
+                + net + "）。多半是网络卡住、请求重发后才到，服务器的计时已经走完");
+        }
+    }
+
+    // 超过 NetGiveUp 秒还没回应的请求不再等（游戏这时多半已弹网络错误窗）
+    void PruneNet()
+    {
+        if (netQueue.Count == 0) return;
+        float now = Time.realtimeSinceStartup;
+        int drop = 0;
+        while (netQueue.Count > 0 && now - netQueue[0].At > NetGiveUp) { netQueue.RemoveAt(0); drop++; }
+        if (drop == 0) return;
+        netLost += drop;
+        lastNetTrouble = now;
+        log.LogInfo("自动钓鱼：" + drop + " 个伤害请求 " + NetGiveUp + " 秒没有回应（网络断了，或游戏已放弃重发），不再等");
+    }
+
+    // 这条鱼还在路上（已发出、服务器还没回应）的伤害合计
+    int PendingDamage(out int count)
+    {
+        int sum = 0;
+        count = 0;
+        for (int i = 0; i < netQueue.Count; i++)
+        {
+            var hit = netQueue[i];
+            if (hit.Serial != fightSerial || hit.Delta >= 0) continue;
+            sum -= hit.Delta;
+            count++;
+        }
+        return sum;
+    }
+
+    // 这一下预计多久到服务器：前面排着的请求一个一个回应完才轮到它，再加它自己的往返
+    float ArrivalDelay(int queued)
+    {
+        return (queued + 1) * (replyAvg > 0f ? replyAvg : 0.3f);
+    }
+
+    // 出手前：还在路上的伤害已经够打空这条鱼，就别再打（多打的那几下到服务器时鱼已是 0 血，会被拒成「已耗尽体力」）
+    bool WaitReplies()
+    {
+        if (!tracking) return false;
+        PruneNet();
+        int count;
+        int pending = PendingDamage(out count);
+        float strength, crit, hp, limit;
+        if (count == 0 || !ReadFight(out strength, out crit, out hp, out limit) || pending < hp)
+        {
+            replyHolding = false;
+            return false;
+        }
+        if (!replyHolding) { replyHolding = true; fightHeld++; totalHeld++; }
+        status = "前面 " + count + " 下伤害（共 " + pending + "）还在路上，已够打空这条鱼（剩 " + hp + " 血），等服务器回应";
+        return true;
     }
 
     void OnRoomTimeUp()
@@ -398,7 +634,11 @@ public sealed class FishingAssistant : MonoBehaviour
         {
             // 弹窗、切场景时钓鱼界面可能短暂不可见，连续 5 秒找不到才算离开
             if (missingSince < 0f) missingSince = Time.unscaledTime;
-            if (active && Time.unscaledTime - missingSince > 5f) Stop("已离开钓鱼场景");
+            if (active && Time.unscaledTime - missingSince > 5f)
+            {
+                float ago = Time.realtimeSinceStartup - lastNetTrouble;
+                Stop("已离开钓鱼场景" + (ago < 60f ? "（" + Mathf.RoundToInt(ago) + " 秒前服务器拒绝过伤害请求或请求超时，多半是网络断线被游戏送回了码头）" : ""));
+            }
             return;
         }
         missingSince = -1f;
@@ -458,9 +698,13 @@ public sealed class FishingAssistant : MonoBehaviour
             if (wasFight) BeginWave(Time.time);   // 出手后的停顿结束，新一波
             else { BeginFight(Time.time); lastPress = Time.time; pressGap = 0.15f; }
         }
-        if (wasFight && !isFight && active) EndFight(Time.time, to == ὣὯὡὥὦὯὣὦὣὩὩ.ὦὯὪὮὨὭὨὪὧὪὯ.Caught);
+        if (wasFight && !isFight)
+        {
+            if (to == ὣὯὡὥὦὯὣὦὣὩὩ.ὦὯὪὮὨὭὨὪὧὪὯ.Caught) caughtSerial = fightSerial; else escapedSerial = fightSerial;
+            if (active) EndFight(Time.time, to == ὣὯὡὥὦὯὣὦὣὩὩ.ὦὯὪὮὨὭὨὪὧὪὯ.Caught);
+        }
         if (to == ὣὯὡὥὦὯὣὦὣὩὩ.ὦὯὪὮὨὭὨὪὧὪὯ.None && (from == ὣὯὡὥὦὯὣὦὣὩὩ.ὦὯὪὮὨὭὨὪὧὪὯ.Fighting || from == ὣὯὡὥὦὯὣὦὣὩὩ.ὦὯὪὮὨὭὨὪὧὪὯ.BiteDetected || from == ὣὯὡὥὦὯὣὦὣὩὩ.ὦὯὪὮὨὭὨὪὧὪὯ.WaitingForBite)) misses++;
-        if (to == ὣὯὡὥὦὯὣὦὣὩὩ.ὦὯὪὮὨὭὨὪὧὪὯ.None && wasFight) settleUntil = Time.time + 5f;   // 搏斗中鱼跑了：游戏的伤害回应不认鱼，迟到的回应会把下一竿当成「鱼死了」去结算
+        if (to == ὣὯὡὥὦὯὣὦὣὩὩ.ὦὯὪὮὨὭὨὪὧὪὯ.None && wasFight) settleUntil = Time.time + 5f;   // 搏斗中鱼跑了：游戏的伤害回应不认鱼，迟到的回应会把下一竿当成「鱼死了」去结算（跟踪不可用时的兜底）
         if (active && !(wasFight && isFight)) log.LogInfo("自动钓鱼：" + from + " → " + to);   // 每波的 Fighting ↔ Pause 不记
     }
 
@@ -487,7 +731,13 @@ public sealed class FishingAssistant : MonoBehaviour
             return;
         }
         if (castTries >= 3) { Stop("连续 3 次按下抛竿都没反应（鱼箱满了、没朝向水面或被弹窗挡住）"); return; }
-        if (now < settleUntil) { status = "鱼跑了，等上一条的服务器回应落地再抛竿"; return; }
+        // 上一条鱼的伤害请求还没全部回应就抛竿，迟到的回应会把这一竿当成「鱼死了」去结算（12-01 蓄力条卡死），被拒的还会弹窗打断抛竿
+        if (tracking)
+        {
+            PruneNet();
+            if (netQueue.Count > 0) { status = "等上一条鱼的 " + netQueue.Count + " 个伤害请求回应完再抛竿"; return; }
+        }
+        else if (now < settleUntil) { status = "鱼跑了，等上一条的服务器回应落地再抛竿"; return; }
         if (now < resumeAt) { status = "回到钓点，稍后接着钓"; return; }
         if (fishDirty) CountNewFish(true);
         if (sessionCasts > 0 && !LoopCasting) { Stop("已钓完一竿（设置为不连续抛竿）"); return; }
@@ -647,17 +897,28 @@ public sealed class FishingAssistant : MonoBehaviour
         if (weak) { crits++; fightWeak++; } else { hits++; fightNormal++; }
     }
 
-    // 时限（界面上的「体力」）按整秒往下扣，到 0 鱼就跑。最后 1 秒里出手，伤害请求可能晚于服务器的时限，
-    // 服务器回「已耗尽体力」（error:150302）并弹窗挡住后续操作。所以最后 1 秒只在这一下能打死鱼时才出手。
+    // 时限（界面上的「体力」）由 START_WAVE 计时器按真实时间每满 1 秒扣 1（出手后的停顿里也照扣），到 0 鱼就跑，所以剩余真实时间至少 limit − 1 秒。
+    // 伤害请求要排队、走一个往返才到服务器；到的时候服务器的时限已过，就回「已耗尽体力」（error:150302）并弹窗挡住后续操作。
+    // 所以预计到达时已过时限、而且这一下（连同路上的伤害）打不死时不出手；能打死就赌一把（反正不打鱼也要跑）。
+    // 跟踪不可用时往返按 0.3 秒、不算排队，时限是整数时就是旧规则「最后 1 秒打不死不出手」。
     bool TooLate(bool weak, out string why)
     {
         why = null;
         float strength, crit, hp, limit;
-        if (!ReadFight(out strength, out crit, out hp, out limit) || limit > 1f) return false;
+        if (!ReadFight(out strength, out crit, out hp, out limit)) return false;
+        int count = 0;
+        int pending = tracking ? PendingDamage(out count) : 0;
+        float arrive = ArrivalDelay(tracking ? netQueue.Count : 0);
+        if (limit - 1f > arrive + 0.25f) return false;
         int damage = weak ? (int)(strength * crit) : (int)strength;
-        if (damage >= hp) return false;
-        why = "时限只剩最后 1 秒、这一下打不死，不出手（免得服务器报「已耗尽体力」）";
-        if (!lateLogged) { lateLogged = true; log.LogInfo("自动钓鱼：时限只剩 " + limit.ToString("0.0") + "，鱼还剩 " + hp + " 血，" + (weak ? "弱点 " : "普通 ") + damage + " 打不死，最后 1 秒不出手"); }
+        if (damage >= hp - pending) return false;
+        why = "时限快到、这一下到服务器时已过时限又打不死，不出手（免得服务器报「已耗尽体力」）";
+        if (!lateLogged)
+        {
+            lateLogged = true;
+            log.LogInfo("自动钓鱼：时限只剩 " + limit.ToString("0.0") + "，这一下预计 " + arrive.ToString("0.00") + " 秒后才到服务器；鱼还剩 " + hp + " 血"
+                + (count > 0 ? "（路上还有 " + count + " 下共 " + pending + "）" : "") + "，" + (weak ? "弱点 " : "普通 ") + damage + " 打不死，不出手");
+        }
         return true;
     }
     bool lateLogged;
@@ -682,8 +943,15 @@ public sealed class FishingAssistant : MonoBehaviour
             errorSeen = now;
             errorCloses.RemoveAll(t => now - t > 600f);
             errorCloses.Add(now);
-            log.LogInfo("自动钓鱼：服务器报「" + text + "」（出手晚于服务器时限），关掉弹窗继续；10 分钟内第 " + errorCloses.Count + " 次");
-            if (errorCloses.Count > 5) { Stop("10 分钟内服务器报了 " + errorCloses.Count + " 次「已耗尽体力」，先停手（弹窗没关，请看一眼网络或鱼的情况）"); return true; }
+            // 「服务器报「…error:150302」」这个开头别改：终端「问题反馈」页的诊断包按它计数（tools/app/Feedback.cs FeedbackLogSuspects）
+            string cause = tracking ? (lastReject != "" ? lastReject : "原因见上面「伤害请求被服务器拒绝」几行") : "出手晚于服务器时限，或鱼在服务器上已被打空";
+            log.LogInfo("自动钓鱼：服务器报「" + text + "」（" + cause + "），关掉弹窗继续；10 分钟内第 " + errorCloses.Count + " 次");
+            lastReject = "";
+            if (errorCloses.Count > 5)
+            {
+                Stop("10 分钟内服务器报了 " + errorCloses.Count + " 次「已耗尽体力」（" + RejectSummary() + "），先停手（弹窗没关，多半是网络不稳）");
+                return true;
+            }
         }
         status = "关闭「已耗尽体力」报错弹窗";
         if (now - errorSeen > 1f)
@@ -703,6 +971,10 @@ public sealed class FishingAssistant : MonoBehaviour
 
     void BeginFight(float now)
     {
+        fightSerial++;
+        fightReplySum = fightReplyMax = 0f;
+        fightReplyCount = fightHeld = 0;
+        replyHolding = false;
         fightDmg = fightTime = 0f;
         fightWeak = fightNormal = fightWait = fightFail = 0;
         fightStart = now;
@@ -723,7 +995,9 @@ public sealed class FishingAssistant : MonoBehaviour
     {
         if (fightStart <= 0f) return;
         log.LogInfo("自动钓鱼：本条" + (caught ? "钓到" : "跑了") + "，搏斗 " + (now - fightStart).ToString("0.0") + " 秒，弱点 " + fightWeak + "、普通 " + fightNormal
-            + "、为等弱点放过普通区 " + fightWait + " 波、普通区缩没（FAIL）" + fightFail + " 波");
+            + "、为等弱点放过普通区 " + fightWait + " 波、普通区缩没（FAIL）" + fightFail + " 波"
+            + (fightReplyCount > 0 ? "；伤害回应平均 " + (fightReplySum / fightReplyCount).ToString("0.00") + " 秒、最长 " + fightReplyMax.ToString("0.00") + " 秒" : "")
+            + (fightHeld > 0 ? "，路上的伤害已够打死、等回应 " + fightHeld + " 次" : ""));
         fightStart = 0f;
     }
 
@@ -793,6 +1067,7 @@ public sealed class FishingAssistant : MonoBehaviour
             if (now >= nextMash) { ui.OnClickUI(fightButton); nextMash = now + UnityEngine.Random.Range(0.08f, 0.12f); }
             return;
         }
+        if (!holdDown && WaitReplies()) return;   // 路上的伤害已够打死：再打就是多打（按住型已按下的让它走完，中途松开算失手）
         if (skills.IsActiveHold() && Hold()) return;
         if (now - lastPress < pressGap || !moving) { status = "搏斗中"; return; }
 

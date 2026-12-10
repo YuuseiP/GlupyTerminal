@@ -14,7 +14,7 @@
 
   // 1. 每个页面都能渲染
   const ROUTES = ['home', 'daily', 'axes/fiend', 'axes/guild', 'axes/challenge', 'axes/pvp', 'axes/tactic', 'axes/other', 'axes/tower', 'axes/castle',
-    'grow', 'grow/lock', 'grow/wash', 'grow/dismantle', 'doom', 'doom/craft', 'doom/lineup', 'gear/excl', 'gear/carry', 'gear/monster', 'gear/all', 'outfits', 'collection', 'gacha', 'mods', 'settings'];
+    'grow', 'grow/lock', 'grow/wash', 'grow/dismantle', 'doom', 'doom/craft', 'doom/lineup', 'gear/excl', 'gear/carry', 'gear/monster', 'gear/all', 'outfits', 'collection', 'gacha', 'mods', 'settings', 'feedback'];
   for (const r of ROUTES) {
     const n = errs.length; location.hash = r; await sleep(1000); stat.routes++;
     const txt = document.querySelector(`#view-${r.split('/')[0]}`)?.innerText ?? '';
