@@ -64,7 +64,7 @@ The name comes from Glupy (格鲁菲), as in the in-game Glupy Diner.
 | BD2 PC (installed through the official launcher) | The plugin supports specific client builds only, see the [Changelog](CHANGELOG.md) |
 | [BepInEx 5.4.22 (x64)](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.22) | Mod loader, tutorial below. Only tested with 5.4.22; BepInEx 6 is not supported |
 | [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) | Renders the terminal window; usually preinstalled on Windows 11 |
-| [Node.js](https://nodejs.org/) LTS (recommended) | Used at startup to sync guides, panels and the art cache; the terminal still opens without it, but that data won't update |
+| [Node.js](https://nodejs.org/) LTS (recommended, 18 or newer) | Used at startup to sync guides, panels and the art cache; the terminal still opens without it, but that data won't update. The official installer's default location is fine; it does not go into the terminal folder |
 
 ## Option 1: let an AI agent install it
 
@@ -74,7 +74,7 @@ If you use an AI agent that can operate your computer (Claude Code, Codex, Curso
 Install GlupyTerminal for me by following https://raw.githubusercontent.com/YuuseiP/GlupyTerminal/main/AGENT_INSTALL.md, and ask me before anything that needs my confirmation or my hands.
 ```
 
-The agent downloads the release, checks your setup, installs BepInEx and the plugin, points snapshots at the terminal, and tells you what it did. The full agent runbook is [AGENT_INSTALL.md](AGENT_INSTALL.md).
+The agent checks your machine, shows you the whole plan once for approval, then sets everything up from scratch: Node.js and WebView2 if missing, the terminal (SHA-256 verified), BepInEx and the plugin, the snapshot folder, and desktop and Start menu shortcuts (optionally starting in the tray at sign-in). Finally it opens the terminal and checks that guide sync works. Installing Node.js shows one Windows administrator prompt that you click yourself, and pressing F10 in the game is also yours. The full agent runbook is [AGENT_INSTALL.md](AGENT_INSTALL.md).
 
 ## Option 2: manual install (full tutorial)
 
@@ -201,7 +201,7 @@ The plugin has a version guard: when the game client changes, it disables F7 / F
 | Popup "游戏客户端已经更新…还没有适配" (client updated, not supported yet) | See [After a game update](#after-a-game-update) |
 | Assistant connection never turns green / no snapshots | `Directory` in `local.browndust.snapshot.cfg` must point to `<terminal folder>\captures\account`; run `install-plugin.cmd -Check` |
 | Blank terminal window | Install the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) |
-| Guides / panels never update, "没找到 node" | Install [Node.js](https://nodejs.org/) LTS and restart the terminal |
+| Guides / panels never update, "没找到 node" | Install [Node.js](https://nodejs.org/) LTS (the official installer's default location is fine). If the terminal was already open when Node.js was installed (tray included), right-click the tray icon → 退出 (Quit) and open it again: 0.0.5 and older only see the environment from when they started, and opening the exe again just brings back the running one. Later versions look for node again before every sync, so pressing 「立即同步」 (Sync now) on the 配队 · 选轴 page is enough |
 | Port 4173 in use | The terminal switches ports automatically; the actual port is in `%LOCALAPPDATA%\BD2Gear\port.txt` |
 
 ## Reporting a problem

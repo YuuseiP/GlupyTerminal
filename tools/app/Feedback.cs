@@ -491,7 +491,9 @@ public sealed partial class LocalServer
         add("本地服务端口", Port.ToString());
         string node = NodeVersion();
         add("Node.js", node == "" ? "没找到" : node);
-        if (node == "") suspects.Add("没找到 Node.js：攻略库、毕业面板和立绘都不会同步（装 Node.js LTS：https://nodejs.org/ ，装完重开终端）");
+        if (node == "") suspects.Add("没找到 Node.js：攻略库、毕业面板和立绘都不会同步（装 Node.js LTS：https://nodejs.org/ ，装好后在「配队 · 选轴」页点「立即同步」）");
+        Match nodeMajor = Regex.Match(node, @"^v(\d+)\.");
+        if (nodeMajor.Success && int.Parse(nodeMajor.Groups[1].Value) < 18) suspects.Add("Node.js 版本太旧（" + node + "）：攻略库同步要 Node.js 18 以上，请装 LTS 版");
 
         bool running = GameRunning();
         double gameAge = 0;
@@ -679,21 +681,22 @@ public sealed partial class LocalServer
         catch { return "CLR " + Environment.Version; }
     }
 
-    // node -v：终端自己启动 node（攻略库同步）时用的就是这个 PATH。没找到返回 ""
+    // node -v：用的是终端自己同步攻略库时找到的那个 node.exe（LocalServer.NodeExe）。没找到返回 ""；找到了返回「v24.12.0（路径）」
     static string NodeVersion()
     {
+        string node = NodeExe();
+        if (node == "") return "";
         try
         {
-            var info = new ProcessStartInfo("node", "-v") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WindowStyle = ProcessWindowStyle.Hidden };
+            var info = new ProcessStartInfo(node, "-v") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WindowStyle = ProcessWindowStyle.Hidden };
             using (var process = Process.Start(info))
             {
                 var output = process.StandardOutput.ReadToEndAsync();
-                if (!process.WaitForExit(5000)) { try { process.Kill(); } catch { } return "node 5 秒没响应"; }
-                return output.Result.Trim();
+                if (!process.WaitForExit(5000)) { try { process.Kill(); } catch { } return "node 5 秒没响应（" + node + "）"; }
+                return output.Result.Trim() + "（" + node + "）";
             }
         }
-        catch (System.ComponentModel.Win32Exception) { return ""; }
-        catch (Exception error) { return "检测出错：" + error.Message; }
+        catch (Exception error) { return "检测出错：" + error.Message + "（" + node + "）"; }
     }
 
     // 快照摘要：只读文件开头几百字节（整份快照几 MB，里面是整个账号）

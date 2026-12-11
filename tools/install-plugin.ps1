@@ -87,8 +87,34 @@ Say ('格鲁菲终端 · 助手插件安装' + $(if ($Check) { '（只检查，�
 Say ('终端文件夹：' + $root)
 
 # ---------- 环境（只报告，不影响安装） ----------
-$node = Get-Command node -ErrorAction SilentlyContinue
-if ($node) { Ok ('Node.js ' + (& node --version)) } else { Warn 'Node.js 没装或不在 PATH：终端启动时的攻略 / 面板同步和立绘缓存要它（https://nodejs.org ，装 LTS 版）' }
+# 找 node.exe，和终端自己找的顺序一样（tools\app\LocalServer.cs 的 NodeExe）：当前 PATH → 注册表里最新的系统 / 用户 PATH → 常见安装位置
+function Find-NodeExe {
+    $dirs = New-Object System.Collections.Generic.List[string]
+    foreach ($t in 'Process', 'Machine', 'User') {
+        $p = [Environment]::GetEnvironmentVariable('PATH', $t); if ($p) { $dirs.AddRange([string[]]$p.Split(';')) }
+        $s = [Environment]::GetEnvironmentVariable('NVM_SYMLINK', $t); if ($s) { $dirs.Add($s) }
+    }
+    foreach ($n in 'ProgramW6432', 'ProgramFiles', 'ProgramFiles(x86)') { $v = [Environment]::GetEnvironmentVariable($n); if ($v) { $dirs.Add((Join-Path $v 'nodejs')) } }
+    $dirs.Add((Join-Path $env:LOCALAPPDATA 'Programs\nodejs'))
+    $dirs.Add((Join-Path $env:USERPROFILE 'scoop\apps\nodejs-lts\current'))
+    $dirs.Add((Join-Path $env:USERPROFILE 'scoop\apps\nodejs\current'))
+    foreach ($d in $dirs) {
+        try {
+            $d = [Environment]::ExpandEnvironmentVariables($d.Trim().Trim('"'))
+            if (-not $d) { continue }
+            $exe = Join-Path $d 'node.exe'
+            if (Test-Path -LiteralPath $exe -PathType Leaf) { return $exe }
+        } catch { }
+    }
+    return $null
+}
+$nodeExe = Find-NodeExe
+if (-not $nodeExe) { Warn 'Node.js 没装：终端的攻略库 / 毕业面板同步和立绘缓存要它（装 LTS 版：winget install --id OpenJS.NodeJS.LTS -e，或 https://nodejs.org ）' }
+else {
+    $nodeVer = [string](& $nodeExe --version 2>$null)
+    if ($nodeVer -match '^v(\d+)\.' -and [int]$Matches[1] -lt 18) { Warn ('Node.js ' + $nodeVer + ' 太旧：攻略库同步要 18 以上，请装 LTS 版（' + $nodeExe + '）') }
+    else { Ok ('Node.js ' + $nodeVer + '（' + $nodeExe + '）') }
+}
 $wv = $null
 foreach ($k in 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}') {
     if (-not $wv) { $wv = (Get-ItemProperty -LiteralPath $k -ErrorAction SilentlyContinue).pv }

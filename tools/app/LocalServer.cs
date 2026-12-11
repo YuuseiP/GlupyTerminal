@@ -845,6 +845,62 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
         }
     }
 
+    // ---------------- 找 node.exe ----------------
+    // 终端进程的 PATH 是它启动那一刻的快照：终端开着（或缩在托盘里）时才装的 Node.js 按这个 PATH 找不到，
+    // 再次双击程序也只会唤起这个旧进程。所以依次看：本进程 PATH → 注册表里最新的系统 / 用户 PATH（含 nvm-windows 的 NVM_SYMLINK）
+    // → 常见安装位置（官方安装包、解压版放在 %LOCALAPPDATA%\Programs\nodejs、scoop）。都没有返回 ""。
+    public const string NodeMissing = "没找到 Node.js（node.exe）：请安装 Node.js LTS（https://nodejs.org/ ），装好后在「配队 · 选轴」页点「立即同步」，或重开终端";
+
+    public static string NodeExe()
+    {
+        var dirs = new List<string>();
+        foreach (EnvironmentVariableTarget target in new[] { EnvironmentVariableTarget.Process, EnvironmentVariableTarget.Machine, EnvironmentVariableTarget.User })
+        {
+            try
+            {
+                string path = Environment.GetEnvironmentVariable("PATH", target);
+                if (!string.IsNullOrEmpty(path)) dirs.AddRange(path.Split(';'));
+                string symlink = Environment.GetEnvironmentVariable("NVM_SYMLINK", target);
+                if (!string.IsNullOrEmpty(symlink)) dirs.Add(symlink);
+            }
+            catch { }
+        }
+        foreach (string name in new[] { "ProgramW6432", "ProgramFiles", "ProgramFiles(x86)" })
+        {
+            string programs = Environment.GetEnvironmentVariable(name);
+            if (!string.IsNullOrEmpty(programs)) dirs.Add(Path.Combine(programs, "nodejs"));
+        }
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        dirs.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "nodejs"));
+        dirs.Add(Path.Combine(home, "scoop", "apps", "nodejs-lts", "current"));
+        dirs.Add(Path.Combine(home, "scoop", "apps", "nodejs", "current"));
+        foreach (string raw in dirs)
+        {
+            try
+            {
+                string dir = Environment.ExpandEnvironmentVariables(raw.Trim().Trim('"'));
+                if (dir == "") continue;
+                string exe = Path.Combine(dir, "node.exe");
+                if (File.Exists(exe)) return exe;
+            }
+            catch { }
+        }
+        return "";
+    }
+
+    // 隐藏运行 node 脚本：node 所在目录放到子进程 PATH 最前面（脚本里再起子进程时用的也是这一个 node）
+    static ProcessStartInfo NodeStartInfo(string node, string arguments)
+    {
+        var info = new ProcessStartInfo(node, arguments)
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden, RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+        };
+        info.EnvironmentVariables["PATH"] = Path.GetDirectoryName(node) + ";" + (info.EnvironmentVariables["PATH"] ?? "");
+        return info;
+    }
+
     // ---------------- 攻略库同步（v5 第 2 批）：隐藏运行 node tools/guide-sync.mjs ----------------
     Process syncProcess;
     readonly object syncLock = new object();
@@ -860,12 +916,15 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
                 if (syncProcess != null && !syncProcess.HasExited) return "已经在同步了";
                 string script = Path.Combine(Root, "tools", "guide-sync.mjs");
                 if (!File.Exists(script)) return "找不到 tools/guide-sync.mjs";
-                var info = new ProcessStartInfo("node", "\"" + script + "\"" + (full ? " --full" : ""))
+                string node = NodeExe();
+                if (node == "")
                 {
-                    WorkingDirectory = Root, UseShellExecute = false, CreateNoWindow = true,
-                    WindowStyle = ProcessWindowStyle.Hidden, RedirectStandardOutput = true, RedirectStandardError = true,
-                    StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-                };
+                    SaveScriptLog("guide-sync.log", "攻略库同步没能启动", NodeMissing);
+                    Log("⚠ 攻略库同步没能启动：" + NodeMissing);
+                    return NodeMissing;
+                }
+                var info = NodeStartInfo(node, "\"" + script + "\"" + (full ? " --full" : ""));
+                info.WorkingDirectory = Root;
                 var process = new Process { StartInfo = info, EnableRaisingEvents = true };
                 var output = new StringBuilder();
                 process.OutputDataReceived += (sender, e) => { if (e.Data != null) lock (output) output.AppendLine(e.Data); };
@@ -890,7 +949,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             }
             catch (Exception error)
             {
-                string text = error is System.ComponentModel.Win32Exception ? "没找到 node，请先安装 Node.js 并加入 PATH" : error.Message;
+                string text = error is System.ComponentModel.Win32Exception ? "node 启动失败：" + error.Message : error.Message;
                 SaveScriptLog("guide-sync.log", "攻略库同步没能启动", text);
                 Log("⚠ 攻略库同步没能启动：" + text);
                 return text;
@@ -964,13 +1023,11 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
                 if (artProcess != null && !artProcess.HasExited) return "已经在刷新立绘了";
                 string script = Path.Combine(Root, "tools", "cache-gear-art.mjs");
                 if (!File.Exists(script)) return "找不到 tools/cache-gear-art.mjs";
+                string node = NodeExe();
+                if (node == "") { Log("⚠ 立绘刷新没能启动：" + NodeMissing); return NodeMissing; }
                 string key = GameArtKey();
-                var info = new ProcessStartInfo("node", "\"" + script + "\"")
-                {
-                    WorkingDirectory = Root, UseShellExecute = false, CreateNoWindow = true,
-                    WindowStyle = ProcessWindowStyle.Hidden, RedirectStandardOutput = true, RedirectStandardError = true,
-                    StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-                };
+                var info = NodeStartInfo(node, "\"" + script + "\"");
+                info.WorkingDirectory = Root;
                 var process = new Process { StartInfo = info, EnableRaisingEvents = true };
                 var output = new StringBuilder();
                 process.OutputDataReceived += (sender, e) => { if (e.Data != null) lock (output) output.AppendLine(e.Data); };
@@ -1003,7 +1060,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             }
             catch (Exception error)
             {
-                string text = error is System.ComponentModel.Win32Exception ? "没找到 node，请先安装 Node.js 并加入 PATH" : error.Message;
+                string text = error is System.ComponentModel.Win32Exception ? "node 启动失败：" + error.Message : error.Message;
                 Log("⚠ 立绘刷新没能启动：" + text);
                 return text;
             }

@@ -64,7 +64,7 @@
 | BD2 PC 版（官方启动器安装） | 插件只适配特定客户端版本，见 [CHANGELOG](CHANGELOG.md) |
 | [BepInEx 5.4.22（x64）](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.22) | 游戏 MOD 加载器，下面有安装教程；只在 5.4.22 上验证过，不支持 BepInEx 6 |
 | [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) | 终端窗口用它显示界面；Windows 11 一般自带 |
-| [Node.js](https://nodejs.org/) LTS（推荐） | 终端启动时同步攻略库、毕业面板和立绘缓存要用；不装也能打开终端，只是这些数据不会更新 |
+| [Node.js](https://nodejs.org/) LTS（推荐，18 以上） | 终端启动时同步攻略库、毕业面板和立绘缓存要用；不装也能打开终端，只是这些数据不会更新。用官方安装包装在默认位置就行，不用放进终端文件夹 |
 
 ## 安装方式一：交给 AI agent，一句话装好
 
@@ -74,7 +74,7 @@
 请按 https://raw.githubusercontent.com/YuuseiP/GlupyTerminal/main/AGENT_INSTALL.md 的步骤帮我安装格鲁菲终端（GlupyTerminal），需要我确认或手动操作的地方先问我。
 ```
 
-agent 会下载发布包、检查环境、安装 BepInEx 和插件、配置快照目录，每一步做了什么都会告诉你。给 agent 看的完整步骤在 [AGENT_INSTALL.md](AGENT_INSTALL.md)。
+agent 会先检查电脑环境，把整个安装计划一次列给你确认，然后从零装好：缺的 Node.js 和 WebView2、终端本体（下载后核对 SHA-256）、BepInEx 和插件、快照目录，以及桌面和开始菜单的快捷方式（可选开机自动启动到托盘）；最后打开终端，确认攻略同步能跑通。装 Node.js 时 Windows 会弹一次管理员授权，需要你自己点「是」；进游戏按 F10 这一步也要你来做。给 agent 看的完整步骤在 [AGENT_INSTALL.md](AGENT_INSTALL.md)。
 
 ## 安装方式二：手动安装（完整教程）
 
@@ -205,7 +205,7 @@ D:\Neowiz\Browndust2\BrownDust2_10000002
 | 弹窗说「游戏客户端已经更新…还没有适配」 | 见 [游戏更新后](#游戏更新后) |
 | 终端「助手连接」一直没变绿 / 没有快照 | 检查 `local.browndust.snapshot.cfg` 的 `Directory` 是否指向 `<终端文件夹>\captures\account`；可运行 `install-plugin.cmd -Check` 自检 |
 | 终端窗口空白 | 安装 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) |
-| 攻略、面板不更新，提示没找到 node | 安装 [Node.js](https://nodejs.org/) LTS，重开终端 |
+| 攻略、面板不更新，提示没找到 node | 安装 [Node.js](https://nodejs.org/) LTS（官方安装包，装在默认位置即可，不用放进终端文件夹）。如果装 Node.js 之前终端就开着（包括缩在托盘里），要在托盘图标上右键选「退出」，再重新打开：0.0.5 及更早的终端只认它启动那一刻的环境，而再次双击只会唤出原来那个终端。之后的版本每次同步前会自己重新找 node，装好后到「配队 · 选轴」页点「立即同步」就行 |
 | 4173 端口被占用 | 终端会自动换端口，实际端口记在 `%LOCALAPPDATA%\BD2Gear\port.txt` |
 
 ## 反馈问题
