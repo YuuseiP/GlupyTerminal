@@ -1,5 +1,13 @@
 # 更新记录 / Changelog
 
+## 0.0.5 · 2026-12-11
+
+新功能：终端自动检查更新、自动更新（默认开启），更新后自动把新的游戏内助手插件换进游戏。New: the terminal checks for and installs updates automatically (on by default) and swaps the new in-game plugin in after updating.
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.0.5 · 游戏内助手插件 `AccountSnapshot.dll` 0.0.4（没变，和 0.0.4 发布包里的是同一个文件 / unchanged, same file as in the 0.0.4 package）· 适配的游戏客户端与 0.0.1 相同 / same supported game client as 0.0.1。从 0.0.4 及更早版本升级要手动做最后一次：关掉终端和游戏，用新包覆盖文件夹（插件没变，不用重新运行 `install-plugin.cmd`）；之后的版本终端会自己更新 / Upgrading from 0.0.4 or older is manual one last time: close the terminal and the game and overwrite the folder with the new package (the plugin is unchanged, no need to re-run `install-plugin.cmd`); later versions are installed by the terminal itself.
+
+- 自动更新（默认开启）：终端定期到 GitHub Releases 检查新版本（启动约 20 秒后查一次，之后每 6 小时；游戏更新导致助手停用时每 30 分钟），下载后核对 SHA-256，在终端缩到托盘且游戏没开时自动重启安装，托盘「退出」或下次打开终端时也会先装好；状态栏有「重启更新」按钮。新版本带来的游戏内助手插件 `AccountSnapshot.dll` 自动换进游戏（游戏开着就等关掉再换，旧插件备份到 `captures\backup\`；没装过插件的不自动装）。被替换的旧文件备份在 `captures\update\backup\`，出错整批还原；`captures\` 里的快照、设置和计划不会动。「设置 → 自动更新」可改成只提示或关闭，也能立即检查、看更新内容。从源码（git 仓库）运行时只检查、不覆盖文件。Auto update (on by default): the terminal checks GitHub Releases periodically (about 20 s after start, then every 6 hours; every 30 minutes while a game update has disabled the plugin), verifies the SHA-256 of the download, and installs it automatically when the terminal sits in the tray and the game is closed, when you quit from the tray, or the next time you open the terminal; the status bar offers a "restart to update" button. The in-game plugin `AccountSnapshot.dll` shipped with the new version is swapped into the game automatically (after the game closes if it is running; the old plugin is backed up to `captures\backup\`; nothing is installed if the plugin was never installed). Replaced files are backed up to `captures\update\backup\` and everything is rolled back on errors; snapshots, settings and plans in `captures\` are never touched. Settings → 自动更新 switches to notify-only or off, checks now and shows the release notes. Running from a git checkout only checks and never overwrites files.
+
 ## 0.0.4 · 2026-12-10
 
 新功能：「问题反馈」页（录一遍问题、打包日志、一键发给作者），攻略库同步有了进度条；修复：网络慢时自动钓鱼频繁弹「已耗尽体力」。New: a Feedback page (record a problem, pack the logs, send them to the author in one click) and a progress bar for guide sync. Fix: auto fishing no longer keeps triggering "stamina exhausted" on slow connections.

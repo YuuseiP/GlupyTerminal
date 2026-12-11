@@ -174,6 +174,10 @@ Manually:
 
 ## Upgrading
 
+**From 0.0.5 on the terminal updates itself** (on by default; switch to notify-only or off under Settings → 自动更新 / Auto update). It checks this repository's Releases periodically and verifies the SHA-256 of every download. The update is installed automatically when the terminal sits in the tray and the game is closed, when you quit from the tray, or the next time you open the terminal; the status bar also offers a "重启更新" (restart to update) button. The in-game plugin `AccountSnapshot.dll` shipped with the new version is swapped into the game automatically (after the game closes if it is running; the old plugin is backed up to `captures\backup\`; nothing is installed if the plugin was never installed). Replaced files are backed up to `captures\update\backup\`; snapshots, settings and plans in `captures\` are never touched.
+
+0.0.4 and older have no auto update yet; upgrade those once by hand:
+
 1. Close the game and quit the terminal from the tray.
 2. Download the new `GlupyTerminal-win-x64.zip` from [Releases](https://github.com/YuuseiP/GlupyTerminal/releases/latest) and extract it over your existing terminal folder (snapshots, settings and plans in `captures\` aren't in the package, so they are kept).
 3. Double-click `install-plugin.cmd` to update the in-game plugin (the old one is backed up first).
@@ -181,7 +185,7 @@ Manually:
 
 ## After a game update
 
-The plugin has a version guard: when the game client changes, it disables F7 / F10 / F11 and snapshots and shows a popup (you can keep playing normally). Wait for a GlupyTerminal release that supports the new client, then replace `AccountSnapshot.dll` as in [step 4](#step-4-add-the-plugin-dll) (or re-run `install-plugin.cmd`).
+The plugin has a version guard: when the game client changes, it disables F7 / F10 / F11 and snapshots and shows a popup (you can keep playing normally). Wait for a GlupyTerminal release that supports the new client. With auto update on (default from 0.0.5), the terminal checks every 30 minutes while the plugin is disabled, downloads the release as soon as it is out and swaps the new plugin in once the game is closed — nothing to do by hand. Without auto update, replace `AccountSnapshot.dll` as in [step 4](#step-4-add-the-plugin-dll) (or re-run `install-plugin.cmd`).
 
 ## Uninstall
 

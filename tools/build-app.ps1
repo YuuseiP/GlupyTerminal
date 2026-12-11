@@ -30,6 +30,6 @@ if (Test-Path (Join-Path $facades 'netstandard.dll')) { $extra += "/r:$facades\n
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$Out" "/win32icon:$icon" "/resource:$icon,BD2App.ico" `
     /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll `
     "/r:$runtime\Microsoft.Web.WebView2.Core.dll" "/r:$runtime\Microsoft.Web.WebView2.WinForms.dll" @extra `
-    (Join-Path $PSScriptRoot 'app\BD2App.cs') (Join-Path $PSScriptRoot 'app\LocalServer.cs') (Join-Path $PSScriptRoot 'app\Feedback.cs')
+    (Join-Path $PSScriptRoot 'app\BD2App.cs') (Join-Path $PSScriptRoot 'app\LocalServer.cs') (Join-Path $PSScriptRoot 'app\Feedback.cs') (Join-Path $PSScriptRoot 'app\Updater.cs')
 if ($LASTEXITCODE -ne 0) { throw "编译失败（$LASTEXITCODE）" }
 Write-Host "已生成 $Out（图标 $(Split-Path -Leaf $icon)）"

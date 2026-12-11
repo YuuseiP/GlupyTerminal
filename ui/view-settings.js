@@ -91,12 +91,72 @@
     loadLaunch();
   }
 
+  // ---- 自动更新卡片：接口 /api/update 由 tools/app/Updater.cs 提供，设置存 captures/app-prefs.json 的 updateMode（默认 auto） ----
+  let updEl = null, updTimer = null;
+  const UPD_STATE = { idle: '还没检查过（终端启动约 20 秒后自动检查）', checking: '正在检查…', available: '有新版本', downloading: '正在下载…', ready: '已下载好，等待安装', uptodate: '已是最新版本', error: '出错' };
+  const mb = n => (n / 1048576).toFixed(1);
+  async function loadUpdate() {
+    if (!updEl) return null;
+    let s = null, err = '';
+    try {
+      const r = await fetch('/api/update', { cache: 'no-store' });
+      if (r.ok) s = await r.json(); else err = '这个功能要终端 0.0.5 以上：关掉终端（托盘右键「退出」）重开一次';
+    } catch { err = '本地服务没有响应'; }
+    paintUpdate(s, err);
+    clearTimeout(updTimer);   // 检查 / 下载中每 2 秒刷新一次
+    if (s && (s.busy || s.state === 'checking' || s.state === 'downloading') && updEl.isConnected) updTimer = setTimeout(loadUpdate, 2000);
+    return s;
+  }
+  function paintUpdate(s, err) {
+    if (!updEl) return;
+    if (!s) { updEl.innerHTML = `<header><h2>自动更新</h2></header><small class="muted">${esc(err)}</small>`; return; }
+    const auto = s.mode === 'auto' && !s.dev;
+    const busy = s.busy || s.state === 'checking' || s.state === 'downloading';
+    const state = s.state === 'downloading' ? `正在下载 ${esc(s.latest)}…${s.total > 0 ? ` ${Math.round(s.done / s.total * 100)}%（${mb(s.done)} / ${mb(s.total)} MB）` : ''}`
+      : s.staged ? `新版本 ${esc(s.staged)} 已下载好、哈希核对一致。${auto ? '终端缩到托盘且游戏没开时会自动重启安装，托盘「退出」或下次打开终端时也会先装好' : '点上面的「立即重启并更新」安装'}`
+      : s.state === 'available' ? `有新版本 ${esc(s.latest)}${s.dev ? '（开发目录：用 git 更新）' : '，点「下载新版本」'}`
+      : s.state === 'error' ? `<b>出错</b>：${esc(s.error)}`
+      : esc(UPD_STATE[s.state] || s.state);
+    const plugin = s.pluginPending ? `<b>等待替换</b>：${esc(s.pluginPending)}`
+      : s.plugin ? `${when(s.plugin.at)} · ${esc(s.plugin.message)}` : '还没有自动替换过';
+    const last = s.lastApply ? `${when(s.lastApply.at)} · ${esc(s.lastApply.from)} → ${esc(s.lastApply.to)} · ${s.lastApply.ok ? '成功' : '<b>失败</b>'}：${esc(s.lastApply.message)}` : '还没有自动更新过';
+    updEl.innerHTML = `<header><h2>自动更新</h2></header>
+      <p class="muted">终端定期到 GitHub 发布页检查新版本（启动约 20 秒后查一次，之后每 6 小时；游戏更新导致助手停用时每 30 分钟）。新版本下载后先核对 SHA-256，终端退出时再覆盖文件：快照、设置和计划都在 captures 文件夹里，不会动；被换掉的旧文件留有备份，中途出错整批还原。<b>新版本带来的游戏内助手插件（AccountSnapshot.dll）会自动换进游戏</b>：游戏开着就等关掉再换，旧插件先备份；游戏里没装过插件的不会自动装。</p>
+      ${s.dev ? '<p class="muted"><b>这是开发目录（有 .git）</b>：只检查、提示，不自动下载和覆盖文件，插件也不自动替换。</p>' : ''}
+      <div class="toolbar" style="margin:8px 0 8px">
+        <button class="btn sm ${s.mode === 'auto' ? 'primary' : 'ghost'}" data-act="upd-mode" data-mode="auto">自动下载并安装（默认）</button>
+        <button class="btn sm ${s.mode === 'notify' ? 'primary' : 'ghost'}" data-act="upd-mode" data-mode="notify">只提示，不自动安装</button>
+        <button class="btn sm ${s.mode === 'off' ? 'primary' : 'ghost'}" data-act="upd-mode" data-mode="off">关闭（不检查）</button>
+      </div>
+      <div class="toolbar" style="margin:0 0 12px">
+        <button class="btn sm" data-act="upd-check" ${busy ? 'disabled' : ''}>立即检查</button>
+        ${!s.dev && !s.staged && s.state === 'available' ? `<button class="btn sm primary" data-act="upd-download" ${busy ? 'disabled' : ''}>下载新版本 ${esc(s.latest)}</button>` : ''}
+        ${!s.dev && s.staged ? `<button class="btn sm primary" data-act="upd-apply">立即重启并更新到 ${esc(s.staged)}</button>` : ''}
+        ${s.releaseUrl ? `<a class="btn sm ghost" href="${esc(s.releaseUrl)}" target="_blank" rel="noopener">打开发布页</a>` : ''}
+      </div>
+      <ul class="list">
+        <li><div class="grow"><div><b>当前版本</b></div><small>${esc(s.current)}</small></div></li>
+        <li><div class="grow"><div><b>最新版本</b></div><small>${s.latest ? esc(s.latest) : '还没查到'}${s.checkedAt ? ` · ${when(s.checkedAt)}检查` : ''}</small></div></li>
+        <li><div class="grow"><div><b>状态</b></div><small>${state}</small></div></li>
+        <li><div class="grow"><div><b>游戏内助手插件替换</b></div><small>${plugin}</small></div></li>
+        <li><div class="grow"><div><b>上次自动更新</b></div><small>${last}</small></div></li>
+      </ul>
+      ${s.notes && s.latest && s.latest !== s.current ? `<details style="margin-top:8px"><summary>${esc(s.latest)} 更新内容</summary><pre style="white-space:pre-wrap;max-height:260px;overflow:auto;font-size:12px;margin:8px 0 0">${esc(s.notes)}</pre></details>` : ''}`;
+  }
+  async function updPost(body, okText) {
+    const r = await artPost('/api/update', body);
+    App.toast(r?.ok ? okText : (r?.error || '本地服务没有响应'));
+    setTimeout(loadUpdate, 400);
+    return r?.ok;
+  }
+
   App.register('settings', {
     render(el) {
       const s = App.analysis.settings;
       el.innerHTML = `<div class="page-head"><div class="titles"><div class="eyebrow">系统 · 设置</div><h1>设置</h1><p class="lede">这些参数只影响本地分析，保存后立即重算。资源档位的三条线是经验值，攻略没有给出具体数字。</p></div></div>
         <section class="card" id="appearance" style="max-width:920px;margin-bottom:16px"></section>
         <section class="card" id="launch" style="max-width:920px;margin-bottom:16px"></section>
+        <section class="card" id="update" style="max-width:920px;margin-bottom:16px"></section>
         <section class="card" style="max-width:920px">
           <header><h2>装备分析参数</h2><button class="btn sm ghost more" data-act="reset">恢复默认</button></header>
           ${FIELDS.map(([key, label, help, step]) => `<div class="field"><label for="f-${key}"><b>${label}</b></label>
@@ -108,7 +168,7 @@
         <section class="card" style="max-width:920px;margin-top:16px">
           <header><h2>数据</h2></header>
           <ul class="list">
-            <li><div class="grow"><div><b>格鲁菲终端版本</b></div><small>${App.status?.version ? esc(App.status.version) : '未知（不是从 格鲁菲终端.exe 打开的）'} · 游戏内助手插件随 tools/snapshot.ps1 安装</small></div></li>
+            <li><div class="grow"><div><b>格鲁菲终端版本</b></div><small>${App.status?.version ? esc(App.status.version) : '未知（不是从 格鲁菲终端.exe 打开的）'} · 游戏内助手插件用 install-plugin.cmd 安装，之后随自动更新替换</small></div></li>
             <li><div class="grow"><div><b>账号快照</b></div><small>captures/account/latest-snapshot.js · 采集器 ${esc(App.snapshot.generator)} · ${when(App.snapshot.capturedAt)}</small></div><button class="btn sm" data-act="open" data-target="account">打开目录</button></li>
             <li><div class="grow"><div><b>攻略装备偏好</b></div><small>captures/guides/gear-prefs.js · ${globalThis.BD2GearPrefs ? `${when(globalThis.BD2GearPrefs.builtAt)} 生成 · ${globalThis.BD2GearPrefs.articles} 篇 / ${globalThis.BD2GearPrefs.battles} 个轴` : '未生成：运行 node tools/gear-prefs.mjs'}</small></div><button class="btn sm" data-act="open" data-target="guides">打开目录</button></li>
             <li><div class="grow"><div><b>本地装备锁</b></div><small>captures/account/gear-locks.json · ${Object.keys(App.locks).length} 件</small></div></li>
@@ -120,12 +180,21 @@
       loadArt();
       launchEl = el.querySelector('#launch');
       loadLaunch();
+      updEl = el.querySelector('#update');
+      loadUpdate();
     },
     action(name, act) {
       if (globalThis.BD2Themes?.action(name, act)) return;
       if (name === 'art-mode') return setArtMode(act.dataset.mode);
       if (name === 'art-refresh') return refreshArt();
       if (name === 'launch-pref') return setLaunch(act.dataset.on === '1');
+      if (name === 'upd-mode') {
+        const mode = act.dataset.mode;
+        return updPost({ mode }, mode === 'auto' ? '已改为自动下载并安装新版本' : mode === 'notify' ? '已改为只提示：有新版本时在这里点下载、安装' : '已关闭自动更新：不再检查');
+      }
+      if (name === 'upd-check') return updPost({ action: 'check' }, '正在检查更新…');
+      if (name === 'upd-download') return updPost({ action: 'download' }, '开始下载新版本…');
+      if (name === 'upd-apply') return App.applyUpdate();
       if (name === 'save') {
         const settings = {};
         for (const input of document.querySelectorAll('#view-settings input[data-key]')) {

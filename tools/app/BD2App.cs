@@ -2,6 +2,7 @@
 // 1. 内置本地服务 127.0.0.1:4173，不可用时自动换端口（LocalServer.cs）；F10 游戏助手读 captures/account 下的计划文件，不依赖端口。
 // 2. 窗口内嵌 WebView2（官方 DLL 在 tools/app/runtime，系统自带 WebView2 运行时），界面是 ui/index.html。
 // 3. 关窗缩到托盘继续服务；托盘右键「退出」才真正退出。再次双击程序会唤起已有窗口。
+// 4. 自动更新（Updater.cs）：参数 --apply-update <任务文件> = 当「更新助手」覆盖文件；--tray = 打开后直接缩在托盘（自动更新重开时用）。
 // 注意：只能用 C# 5 语法（不能用 ?.、$""、out var、表达式体成员）。
 using System;
 using System.Diagnostics;
@@ -20,14 +21,14 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("格鲁菲终端")]
 [assembly: AssemblyProduct("格鲁菲终端")]
 [assembly: AssemblyCopyright("Copyright © 2026 YuuseiP")]
-[assembly: AssemblyVersion("0.0.4.0")]
-[assembly: AssemblyFileVersion("0.0.4.0")]
-[assembly: AssemblyInformationalVersion("0.0.4")]
+[assembly: AssemblyVersion("0.0.5.0")]
+[assembly: AssemblyFileVersion("0.0.5.0")]
+[assembly: AssemblyInformationalVersion("0.0.5")]
 
 public static class Program
 {
     // 0.0.1 = 首个公开版（内部开发版号到 0.6.2 为止，之后按公开版号继续）
-    public const string AppVersion = "0.0.4"; // 版本号只改这里（同时改上面的 AssemblyVersion）
+    public const string AppVersion = "0.0.5"; // 版本号只改这里（同时改上面的 AssemblyVersion）
     public static string Root, Runtime;
 
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
@@ -41,11 +42,18 @@ public static class Program
     }
 
     public static bool LaunchGameOnStart; // 参数 --launch-game：打开终端的同时打开 BD2 启动器（桌面快捷方式用）
+    public static bool StartInTray;       // 参数 --tray：打开后不显示窗口、直接缩在托盘（托盘里自动更新后重开时用）
 
     [STAThread]
     public static void Main(string[] argv)
     {
-        foreach (var arg in argv) if (arg == "--launch-game" || arg == "/game") LaunchGameOnStart = true;
+        // 更新助手：旧终端退出后覆盖文件、换插件、按需重开终端，不开窗口、不占单实例锁（Updater.cs）
+        if (argv.Length >= 2 && argv[0] == "--apply-update") { Environment.ExitCode = ApplyUpdate(argv[1]); return; }
+        foreach (var arg in argv)
+        {
+            if (arg == "--launch-game" || arg == "/game") LaunchGameOnStart = true;
+            if (arg == "--tray") StartInTray = true;
+        }
         EnableHighDpi();
         Root = FindRoot();
         Runtime = Path.Combine(Root, "tools", "app", "runtime");
@@ -79,6 +87,8 @@ public static class Program
                 catch { MessageBox.Show("格鲁菲终端已经在运行（在托盘里）。", "格鲁菲终端"); }
                 return;
             }
+            // 上次已经下载好新版本（自动更新）：先交给更新助手装好再打开，本次到此为止（助手装完会重新打开终端）
+            if (UpdateCore.StartupApply(Root, StartInTray, LaunchGameOnStart)) return;
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Run();
@@ -87,6 +97,9 @@ public static class Program
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void Run() { Application.Run(new AppForm()); }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int ApplyUpdate(string job) { return UpdateApply.Run(job); }
 
     // 程序放在项目根目录；若放在 tools/app 下也能找到根目录
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -127,7 +140,7 @@ public sealed class AppForm : Form
     readonly NotifyIcon tray;
     readonly Label message;
     readonly string dataDir, windowFile;
-    bool quitting, trayHintShown, serverOk;
+    bool quitting, trayHintShown, serverOk, startHidden = Program.StartInTray;
 
     public AppForm()
     {
@@ -160,6 +173,10 @@ public sealed class AppForm : Form
         tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowWindow(); };
 
         server.ShowRequested += () => { try { BeginInvoke((Action)ShowWindow); } catch { } };
+        // 自动更新：缩在托盘时由本地服务发起（重开后仍在托盘），或页面上点「立即重启并更新」（重开后显示窗口）
+        server.UpdateRestartRequested += toTray => { try { BeginInvoke((Action)(() => RestartForUpdate(toTray))); } catch { } };
+        VisibleChanged += (s, e) => { server.WindowHidden = !Visible; };
+        if (startHidden) { Opacity = 0; trayHintShown = true; }   // --tray：先透明显示一下（WebView2 要窗口句柄），Shown 里马上缩回托盘
         server.FocusGameRequested += () => { try { BeginInvoke((Action)FocusGame); } catch { } };
         // 切到终端就请游戏里的采集器刷新快照（游戏不在前台时才采，卡的那一下落在看终端的时候；LocalServer.RequestRefresh）
         Activated += (s, e) => { if (serverOk) server.RequestRefresh(); };
@@ -168,10 +185,13 @@ public sealed class AppForm : Form
         Shown += (s, e) =>
         {
             ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)12288 | SecurityProtocolType.Tls;
+            if (startHidden) { Hide(); Opacity = 1; }
             serverOk = server.Start();
-            if (!serverOk) { message.Text = "本地服务启动失败\n\n" + server.StartError; return; }
+            if (!serverOk) { message.Text = "本地服务启动失败\n\n" + server.StartError; if (startHidden) ShowWindow(); return; }
             if (Program.LaunchGameOnStart || server.AutoLaunchGame()) server.LaunchGame(); // 设置页开关，默认关
             InitView();
+            string updated = server.AnnounceUpdate();   // 刚自动更新过：托盘气泡说一声
+            if (updated != "") tray.ShowBalloonTip(6000, "格鲁菲终端", updated, ToolTipIcon.Info);
         };
         FormClosing += (s, e) =>
         {
@@ -191,6 +211,8 @@ public sealed class AppForm : Form
         };
         FormClosed += (s, e) =>
         {
+            // 托盘「退出」时有下载好的新版本（自动更新）：交给更新助手，终端退出后覆盖文件、换插件，不重新打开
+            if (quitting && e.CloseReason != CloseReason.WindowsShutDown && server.ApplyOnExitWanted()) server.StartUpdateHelper(false, false, false);
             Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
             tray.Visible = false;
             tray.Dispose();
@@ -287,6 +309,16 @@ public sealed class AppForm : Form
 
     void Quit()
     {
+        quitting = true;
+        Close();
+    }
+
+    // 装更新：启动更新助手（它等本进程退出后覆盖文件、换插件，再重新打开终端），然后退出
+    void RestartForUpdate(bool toTray)
+    {
+        string error = server.StartUpdateHelper(true, toTray, false);
+        if (error != "") { tray.ShowBalloonTip(5000, "格鲁菲终端", error, ToolTipIcon.Warning); return; }
+        SaveBounds();
         quitting = true;
         Close();
     }

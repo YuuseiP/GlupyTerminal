@@ -297,6 +297,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
                 break;
             case "/api/modcfg": if (request.Method == "POST") { SaveModCfg(stream, request); return; } ModCfg(stream); return;
             case "/api/feedback": Feedback(stream, request); return;
+            case "/api/update": UpdateApi(stream, request); return;   // 自动更新（Updater.cs）
             case "/app-state.js": Send(stream, 200, "application/javascript; charset=utf-8", Encoding.UTF8.GetBytes(StoreScript()), null); return;
         }
         if (request.Path.StartsWith("/api/")) { SendJson(stream, 404, Obj("ok", false, "error", "没有这个接口")); return; }
@@ -1130,6 +1131,8 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             Change("plugin", plugin ? "on" : "off", plugin ? "游戏插件已连接（" + Str(beat, "plugin") + "）" : "游戏插件已断开");
             if (pluginState == "missing") Change("pluginMissing", "1", "⚠ 游戏已运行 90 秒仍没有插件心跳：插件没加载或版本不符，看 BepInEx 日志");
             else lastState.Remove("pluginMissing");
+            // 自动更新（Updater.cs）：插件报「未适配当前客户端」时勤快点查新版本，作者发了适配好的插件就自动装上
+            UpdateTick(plugin && Str(beat, "plugin").Contains("未适配"));
 
             string stamp = Path.Combine(account, "latest-snapshot.js");
             if (File.Exists(stamp))
@@ -1215,11 +1218,13 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
         int after;
         int.TryParse(afterText, out after);
         object feedback = FeedbackStatus();   // 在 statusLock 外取：打包时持有 feedbackLock 再写日志，反过来拿锁会死锁
+        object update = UpdateStatus(true);   // 同理：更新状态在 updateLock 里取
         lock (statusLock)
         {
             var result = new Dictionary<string, object>(lastStatus);
             result["ok"] = true;
             result["feedback"] = feedback;
+            result["update"] = update;
             result["version"] = Program.AppVersion;
             result["now"] = DateTime.Now.ToString("o");
             result["seq"] = logSeq;

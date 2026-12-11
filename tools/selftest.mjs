@@ -1050,6 +1050,40 @@ guard('问题反馈', () => {
   problems.length ? fail(`问题反馈：${sample(problems)}`) : ok(`问题反馈：${csKinds.length} 种问题类型终端和页面一致，接口、编译、页面入口都接上了`);
 });
 
+// ---------- 自动更新：Updater.cs 认的发布包名 / exe 名 / 插件路径和打包脚本一致，编译、接口、入口、页面都接上了（12-11） ----------
+head('自动更新');
+guard('自动更新', () => {
+  const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
+  const cs = read('tools', 'app', 'Updater.cs');
+  const app = read('tools', 'app', 'BD2App.cs');
+  const server = read('tools', 'app', 'LocalServer.cs');
+  const feedback = read('tools', 'app', 'Feedback.cs');
+  const build = read('tools', 'build-app.ps1');
+  const pack = read('tools', 'package-release.ps1');
+  const settings = read('ui', 'view-settings.js');
+  const appJs = read('ui', 'app.js');
+  const problems = [];
+  const constOf = name => cs.match(new RegExp(`const string ${name} = @?"([^"]+)"`))?.[1];
+  const asset = constOf('AssetName'), exe = constOf('ExeName'), plugin = constOf('PluginRel'), repo = constOf('Repo');
+  if (!asset || !pack.includes(`'${asset}'`)) problems.push(`发布包名 ${asset} 和 package-release.ps1 对不上`);
+  if (!exe || !pack.includes(`'${exe}'`)) problems.push(`exe 名 ${exe} 和 package-release.ps1 对不上`);
+  if (!plugin || !pack.includes(`'${plugin}'`)) problems.push(`插件路径 ${plugin} 和 package-release.ps1 对不上`);
+  if (!repo || !feedback.includes(`"https://github.com/${repo}"`)) problems.push(`仓库 ${repo} 和 Feedback.cs 的 RepoUrl 对不上`);
+  if (!/app\\Updater\.cs/.test(build)) problems.push('build-app.ps1 没编进 Updater.cs');
+  if (!/case "\/api\/update": UpdateApi\(stream, request\)/.test(server)) problems.push('LocalServer.cs 没接上 /api/update');
+  if (!/UpdateTick\(/.test(server)) problems.push('Watch() 没调 UpdateTick（不会定时检查）');
+  if (!/result\["update"\]/.test(server)) problems.push('app-status 没带 update（状态栏看不到新版本）');
+  const applyAt = app.indexOf('"--apply-update"'), mutexAt = app.indexOf('new Mutex(');
+  if (applyAt < 0 || mutexAt < 0 || applyAt > mutexAt) problems.push('BD2App.cs 要在单实例锁之前处理 --apply-update（更新助手不能占锁）');
+  if (!/UpdateCore\.StartupApply\(/.test(app)) problems.push('BD2App.cs 启动时没先装已下载好的更新');
+  if (!/ApplyOnExitWanted\(\)/.test(app) || !/UpdateRestartRequested/.test(app)) problems.push('BD2App.cs 没接上退出时更新 / 重启更新');
+  if (/\?\.|\$"|out var /.test(cs.replace(/\/\/.*$/gm, '').replace(/"(?:[^"\\]|\\.)*"/g, '""'))) problems.push('Updater.cs 用了 C# 5 不支持的语法（?. / $"" / out var）');
+  if (!/id="update"/.test(settings) || !/upd-apply/.test(settings)) problems.push('设置页没有「自动更新」卡片');
+  if (!/'update-apply'/.test(appJs) || !/App\.applyUpdate = /.test(appJs)) problems.push('状态栏没接上「重启更新」按钮');
+  if (!/Mode\(string root\)[\s\S]{0,200}: "auto"/.test(cs)) problems.push('updateMode 默认值不是 auto（要求默认开启）');
+  problems.length ? fail(`自动更新：${sample(problems)}`) : ok(`自动更新：发布包 ${asset}、${exe}、${plugin} 和打包脚本一致，默认开启，接口 / 入口 / 页面都接上了`);
+});
+
 // ---------- 汇总 ----------
 const count = level => results.filter(r => r.level === level).length;
 console.log(`\n体检完成：${count('FAIL')} 项失败，${count('WARN')} 项提醒，${count('OK')} 项通过`);

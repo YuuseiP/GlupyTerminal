@@ -120,7 +120,7 @@ Success = the plugin appears in `LogOutput.log`, a recent `account-*.json` snaps
 |---|---|
 | F10 does nothing, no `AccountSnapshot` in the log | Check `HideManagerGameObject = true`; check `doorstop_config.ini` has `enabled=true`; make sure there is only one `AccountSnapshot.dll` under `BepInEx\plugins` |
 | Plugin loaded but silent | Read the Unity log `%USERPROFILE%\AppData\LocalLow\Gamfs\BrownDust II\Player.log` |
-| Popup: "游戏客户端已经更新…还没有适配" | The game updated and the plugin disabled itself (the game itself is fine). The user needs a newer GlupyTerminal release; repeat steps 2 and 4 when one is out |
+| Popup: "游戏客户端已经更新…还没有适配" | The game updated and the plugin disabled itself (the game itself is fine). The user needs a newer GlupyTerminal release. From 0.0.5 the terminal's auto update (on by default, Settings → 自动更新) downloads it and swaps the new plugin into the game once the game is closed; status is in `captures\update\update-state.json` and `captures\update\update.log`. On 0.0.4 or older, or with auto update off, repeat steps 2 and 4 when the release is out |
 | No snapshots in `captures\account` | Re-run `install-plugin.ps1 -Check` and check `[Export] Directory` |
 | Terminal window is blank | Install the WebView2 Runtime |
 | Guides / panels never update, "没找到 node" | Install Node.js LTS and restart the terminal |

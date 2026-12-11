@@ -514,6 +514,15 @@
     return true;
   };
 
+  // ---------- 自动更新：立即重启并更新（状态栏按钮、设置页共用；接口在 tools/app/Updater.cs） ----------
+  App.applyUpdate = async () => {
+    const version = App.status?.update?.staged;
+    if (!confirm(`重启并更新到 ${version || '新版本'}？\n\n终端会关闭，几秒后装好自动重新打开；快照、设置和计划不受影响。新版带来的游戏内助手插件也会换进游戏（游戏开着就等关掉再换）。`)) return;
+    let r = null;
+    try { r = await fetch('/api/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'apply' }) }).then(x => x.json()); } catch { }
+    App.toast(r?.ok ? '正在更新：终端马上关闭，装好后自动重新打开' : (r?.error || '本地服务没有响应'));
+  };
+
   // ---------- 状态栏 ----------
   let seq = 0, lastSnapAt = null, warnUnseen = 0;
   const events = [];
@@ -586,6 +595,14 @@
       if (s.plan?.createdAt) parts.push(st(s.plan.loaded ? 'ok' : '', `计划 ${hhmm(s.plan.createdAt)}${s.plan.loaded ? ' · 助手已载入' : ''}`, s.plan.summary || ''));
       if (s.assistant?.error) parts.push(st('bad', `助手：${esc(s.assistant.error)}`));
     }
+    // 自动更新（tools/app/Updater.cs）：下载好了给「重启更新」按钮；下载中显示进度；只提示模式下有新版本点了去设置页
+    const up = s?.update;
+    if (up && !up.dev) {
+      if (up.staged) parts.push(`<button class="btn sm primary" data-act="update-apply" title="新版本已下载好、哈希核对一致。点了终端会关闭，几秒后装好自动重新打开；新版带来的游戏内助手插件也会换进游戏（游戏开着就等关掉再换）">新版本 ${esc(up.staged)} · 重启更新</button>`);
+      else if (up.state === 'downloading') parts.push(st('warn', `正在下载新版本 ${esc(up.latest)}${up.total > 0 ? ` ${Math.round(up.done / up.total * 100)}%` : '…'}`));
+      else if (up.state === 'available') parts.push(`<span class="st warn" data-act="goto" data-target="settings" title="到「设置 → 自动更新」下载、安装"><i></i>有新版本 ${esc(up.latest)}</span>`);
+    }
+    if (up?.pluginPending) parts.push(st('warn', '新版助手插件等游戏关掉后替换', up.pluginPending));
     if (App.codeStale) parts.push(`<button class="btn sm primary" data-act="reload" title="页面脚本在这个窗口打开后改过；旧代码算出的结果不准，也不能同步给 F10">代码已更新 · 点此刷新</button>`);
     // 问题反馈正在记录：放最前面，点了回到问题反馈页（ui/view-feedback.js）
     const rec = s?.feedback?.recording ? s.feedback : null;
@@ -768,6 +785,7 @@
       if (name === 'goto') { location.hash = `#${target}`; return; }
       if (name === 'open-in-game') return App.openInGame(instance);
       if (name === 'snap-now') return App.requestSnapshot();
+      if (name === 'update-apply') return App.applyUpdate();
       if (name === 'unlock') { App.unlock(instance); return App.openItem(instance); }
       if (name === 'lock-pick') { App.lock(instance, Number($('#lockWho').value)); return App.openItem(instance); }
       if (name === 'lock') { event.stopPropagation(); App.keepScroll = true; return App.lock(instance, Number(act.dataset.uid), act.dataset.reason || '完美适配'); }
