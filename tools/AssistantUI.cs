@@ -523,7 +523,7 @@ public sealed partial class GearAssistant
         switch (t)
         {
             case TabDaily:
-                if (dailyRunning) return Dot(HexGood);
+                if (dailyRunning || BgAny()) return Dot(HexGood);
                 if (dailyLevel >= 2) return Dot(HexBad);
                 return "";
             case TabGrow:
@@ -740,8 +740,9 @@ public sealed partial class GearAssistant
             Heading("各模块");
 
             string daily = dailyRunning ? "一键日常进行中：" + (dailyCurrent == null ? "" : dailyCurrent.Name)
+                : BgAny() ? "后台战斗进行中：" + BgBriefAll()
                 : dailyStatus != "" ? dailyStatus : "一键日常：按 " + DailyHotkey + " 开始";
-            GoRow("日常", daily, dailyRunning ? CGood : dailyLevel >= 2 ? CBad : dailyLevel == 1 ? CWarn : Color.white, TabDaily);
+            GoRow("日常", daily, dailyRunning || BgAny() ? CGood : dailyLevel >= 2 ? CBad : dailyLevel == 1 ? CWarn : Color.white, TabDaily);
 
             string grow; Color growColor = Color.white;
             if (LockAlertActive()) { grow = "⚠ 正在洗一件已锁定的装备"; growColor = CBad; }

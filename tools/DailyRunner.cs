@@ -292,14 +292,17 @@ public sealed partial class GearAssistant
         try { File.AppendAllText(dailyLogPath, DateTime.Now.ToString("MM-dd HH:mm:ss") + " " + text + Environment.NewLine, new System.Text.UTF8Encoding(false)); } catch { }
     }
 
+    const string BlockBattle = "正在战斗";
+
     // 不能开始 / 必须停下的原因；空串 = 可以
     string DailyBlock()
     {
         if (dailyHook != "") return dailyHook;
         if (!gameReady) return "游戏数据没载入（断线或在标题画面）";
-        // 等后台自动战斗结果时（镜中之战 / 竞技场，DailyBattle.cs）不管「正在战斗」：后台战斗在服务器上打，和玩家在看哪个界面无关。
-        // 12-06 实机：36/37 时玩家进镜中之战界面看了一眼（BattlePlayManager 激活），一键日常被当成「正在战斗」停下，最后一场没收尾
-        if (inBattle && !dailyBattleBusy) return "正在战斗";
+        // 「正在战斗」= BattlePlayManager 在（进镜中之战 / 竞技场界面也会激活它，12-06 实机误判过）。
+        // 0.0.5 之后后台战斗交给单独的协程（DailyBattle.cs BgJobDriver），它不看这一条；
+        // 一键日常自己遇到这一条时：有后台战斗在打就先暂停、离开后接着做（DailyDriver），没有就照旧整轮停下
+        if (inBattle) return BlockBattle;
         // 一键日常自己发起的装备精炼 / 分解（DailyGear.cs）在跑时不算阻塞
         if (opsMode != 0 && !dailyGearBusy) return "一键升级 / 精炼 / 分解正在执行";
         if (sendQueue != null || doomQueue != null) return "一键穿戴正在执行";
@@ -307,11 +310,23 @@ public sealed partial class GearAssistant
         return "";
     }
 
+    // F7 / 面板「停止」：停下这一轮，连同后台战斗一起取消（和 0.6.8 起的「中断」一样）；没在跑就开始一轮
     public void ToggleDaily()
     {
-        if (dailyRunning) { dailyStopAsked = true; DailyLog("玩家要求停止，做完当前这一步就停"); return; }
+        if (dailyRunning)
+        {
+            dailyStopAsked = true;
+            DailyLog("玩家要求停止，做完当前这一步就停" + (BgAny() ? "；后台战斗一并取消" : ""));
+            BgStopAll("玩家要求停止");
+            return;
+        }
         StartDaily(null, "F7 / 面板按钮");
     }
+
+    // 这一轮是不是整轮（不是单项「执行」）：只有整轮才在领任务奖励前等后台战斗打完（单项是玩家点名要马上做的）
+    bool dailyRunFull;
+    // 要等后台战斗（镜中之战 / 黄金竞技场）打完才做的项：它们领 / 读的是战斗给的任务、成就、通行证进度，补打要打完才知道剩几张票
+    static readonly string[] BattleAfterIds = { "mission", "achieve", "pass", "eventwrap", "battlewrap", "remain" };
 
     void StartDaily(HashSet<string> only, string from)
     {
@@ -322,9 +337,15 @@ public sealed partial class GearAssistant
         FollowHiddenTasks();
         var list = dailyTasks.Where(task => only == null ? task.Enabled : only.Contains(task.Id)).ToList();
         if (list.Count == 0) { dailyStatus = only == null ? "没开始：所有项目都关着" : "没开始：助手清单里没有这一项"; dailyLevel = 1; return; }
-        foreach (var task in only == null ? dailyTasks : list) { task.State = ""; task.Result = ""; task.Alert = ""; task.Live = ""; task.Done = 0; task.Rejects = 0; }
-        if (only == null) foreach (var task in dailyTasks) if (!list.Contains(task)) { task.State = "skip"; task.Result = task.Enabled ? "这轮没选" : "已关闭"; }
+        // 上一轮开的后台战斗还在打的那几项（State = bg）原样留着，这一轮不重开、不清结果
+        foreach (var task in only == null ? dailyTasks : list)
+        {
+            if (BgJobShown(task) != null) continue;
+            task.State = ""; task.Result = ""; task.Alert = ""; task.Live = ""; task.Done = 0; task.Rejects = 0;
+        }
+        if (only == null) foreach (var task in dailyTasks) if (!list.Contains(task) && BgJobShown(task) == null) { task.State = "skip"; task.Result = task.Enabled ? "这轮没选" : "已关闭"; }
         dailyRunning = true;
+        dailyRunFull = only == null;
         dailyStopAsked = false;
         dailyRejects = 0;
         dailyLevel = 0;
@@ -339,12 +360,53 @@ public sealed partial class GearAssistant
     {
         foreach (var task in list)
         {
+            if (BgJobShown(task) != null)
+            {
+                // 上一轮开的后台战斗还在打：不重开，接着让它在后台打（结果打完自己写回这一行）
+                DailyLog(task.Name + "：上一轮开的后台战斗还在打，这轮不重开");
+                continue;
+            }
             if (dailyStopAsked) { task.State = "skip"; task.Result = "已停止"; continue; }
             string block = DailyBlock();
+            if (block == BlockBattle && BgAny())
+            {
+                // 后台战斗在打时进了战斗 / PVP 界面：下一项先不开始，离开后接着做
+                DailyLog("正在战斗（或在镜中之战 / 竞技场界面里），后台战斗还在打：一键日常先暂停，离开后接着做「" + task.Name + "」");
+                while (block == BlockBattle && !dailyStopAsked)
+                {
+                    dailyStatus = "暂停：正在战斗或在 PVP 界面里，离开后接着做「" + task.Name + "」";
+                    yield return new WaitForSecondsRealtime(1f);
+                    block = DailyBlock();
+                }
+                if (dailyStopAsked) { task.State = "skip"; task.Result = "已停止"; continue; }
+                if (block == "") DailyLog("离开了战斗 / PVP 界面，接着做");
+            }
             if (block != "") { DailyEnd("已停止：" + block, 1); yield break; }
             dailyCurrent = task;
             task.State = "run";
             dailyStatus = "正在做：" + task.Name;
+            // 领任务奖励等要等后台战斗打完（只在整轮里等；这期间一键日常不发请求，玩家进战斗 / PVP 界面也照等）
+            if (dailyRunFull && BgAny() && Array.IndexOf(BattleAfterIds, task.Id) >= 0)
+            {
+                DailyLog(task.Name + "：要等后台战斗打完再做（" + BgBriefAll() + "）");
+                while (BgAny() && !dailyStopAsked)
+                {
+                    task.Live = "等后台战斗打完再做：" + BgBriefAll();
+                    dailyStatus = "等后台战斗打完再做「" + task.Name + "」：" + BgBriefAll();
+                    yield return new WaitForSecondsRealtime(1f);
+                    block = DailyBlock();
+                    if (block != "" && block != BlockBattle)
+                    {
+                        task.State = "skip"; task.Result = "没等到后台战斗打完：" + block; task.Live = "";
+                        DailyEnd("已停止：" + block, 1);
+                        yield break;
+                    }
+                }
+                task.Live = "";
+                if (dailyStopAsked) { task.State = "skip"; task.Result = "已停止"; continue; }
+                DailyLog(task.Name + "：后台战斗打完了，接着做");
+                dailyStatus = "正在做：" + task.Name;
+            }
             IEnumerator body = null;
             try { body = task.Run(task); }
             catch (Exception error) { DailyFail(task, error); }
@@ -362,21 +424,36 @@ public sealed partial class GearAssistant
                 if (inner != null) { stack.Push(inner); continue; }
                 yield return top.Current;
                 block = DailyBlock();
+                if (block == BlockBattle && BgAny())
+                {
+                    // 后台战斗在打时进了战斗 / PVP 界面（玩家多半是去看战报）：先暂停，离开后从这一步接着做，不整轮停下
+                    DailyLog("正在战斗（或在镜中之战 / 竞技场界面里），后台战斗还在打：一键日常先暂停在「" + task.Name + "」，离开后自动接着做");
+                    while (block == BlockBattle && !dailyStopAsked)
+                    {
+                        dailyStatus = "暂停：正在战斗或在 PVP 界面里，离开后接着做「" + task.Name + "」";
+                        yield return new WaitForSecondsRealtime(1f);
+                        block = DailyBlock();
+                    }
+                    if (block == "") { DailyLog("离开了战斗 / PVP 界面，接着做「" + task.Name + "」"); dailyStatus = "正在做：" + task.Name; }
+                }
                 if (block != "")
                 {
                     task.State = "fail";
                     task.Result = "中途停下：" + block;
-                    if (dailyBattleBusy)
-                    {
-                        // 后台战斗不会因为助手停下而停：写明它还在服务器上继续、停下时打到哪
-                        task.Result += "；后台战斗不受影响，还在服务器上继续" + (task.Live != "" ? "（停下时：" + task.Live + "）" : "") + "，去大厅横幅看结果";
-                        dailyBattleBusy = false;
-                    }
                     task.Live = "";
+                    // 这一项刚开打、还没转到后台的那一轮：转到后台接着盯（打完由协程写结果），不当失败
+                    foreach (var job in bgJobs) if (job.Shown == task && !job.TopUp) { job.Detached = true; task.State = "bg"; task.Result = ""; }
                     DailyEnd("已停止：" + block, 1);
                     yield break;
                 }
                 if (dailyRejects >= 3) break;
+            }
+            NetUnlock(netDriverToken);
+            if (task.State == "bg")
+            {
+                // 后台战斗已开打、转到后台盯着（DailyBattle.cs BgJobDriver）：这一行打完由它写结果和日志
+                yield return new WaitForSecondsRealtime(0.4f);
+                continue;
             }
             task.Live = "";
             if (task.State == "run") { task.State = task.Done > 0 ? "done" : "none"; if (task.Result == "") task.Result = task.Done > 0 ? "完成" : "没有可做的"; }
@@ -386,7 +463,9 @@ public sealed partial class GearAssistant
             yield return new WaitForSecondsRealtime(0.4f);
         }
         int done = list.Count(task => task.State == "done"), already = list.Count(task => task.State == "already"), failed = list.Count(task => task.State == "fail");
-        DailyEnd((dailyStopAsked ? "已停止" : "这一轮做完了") + "：完成 " + done + " 项" + (already > 0 ? "，已做过跳过 " + already + " 项" : "") + (failed > 0 ? "，失败 " + failed + " 项" : ""), failed > 0 ? 1 : 0);
+        int background = list.Count(task => task.State == "bg");
+        DailyEnd((dailyStopAsked ? "已停止" : "这一轮做完了") + "：完成 " + done + " 项" + (already > 0 ? "，已做过跳过 " + already + " 项" : "") + (failed > 0 ? "，失败 " + failed + " 项" : "")
+            + (background > 0 ? "；还在后台打：" + BgBriefAll() + "，打完自动记结果" : ""), failed > 0 ? 1 : 0);
     }
 
     void DailyFail(DailyTask task, Exception error)
@@ -403,10 +482,15 @@ public sealed partial class GearAssistant
         if (dailyGearBusy && opsMode != 0) OpsFinish("一键日常已结束，日常里的装备处理一并停下");
         dailyGearBusy = false;
         dailyCurrent = null;
-        netWrap = netRecord;
-        netWaitKind = null;
-        netArmed = false;
-        netCollect = false;
+        // 网络记录：后台战斗协程还在用时不关、不清它正在等的请求
+        NetUnlock(netDriverToken);
+        NetWrapUpdate();
+        if (netLockOwner == null)
+        {
+            netWaitKind = null;
+            netArmed = false;
+            netCollect = false;
+        }
         dailyStatus = message;
         dailyLevel = level;
         dailyEndedAt = DateTime.Now;
@@ -416,16 +500,77 @@ public sealed partial class GearAssistant
         gachaDirty = true;        // 每日免费招募不经过招募界面：跑完同步一次招募记录
     }
 
+    // ---------- 网络通道锁（0.0.5 之后，后台战斗和一键日常并行） ----------
+    // 一键日常和后台战斗协程共用一套请求记录（netArmed / netWaitKind / netReply / netCollect…），同一时间只能有一方在发、在等回应。
+    // 持锁的一方：一键日常（netDriverToken，整轮共用一个）或某个后台战斗（BgJob）。持有者已经不在了（一键日常结束、后台战斗结束）的锁直接收回。
+    static readonly object netDriverToken = new object();
+    object netLockOwner;
+
+    object NetOwner(DailyTask task)
+    {
+        foreach (var job in bgJobs) if (job.Work == task) return job;
+        return netDriverToken;
+    }
+
+    bool NetOwnerAlive(object owner)
+    {
+        if (owner == null) return false;
+        if (owner == netDriverToken) return dailyRunning;
+        var job = owner as BgJob;
+        return job != null && bgJobs.Contains(job);
+    }
+
+    // 别人正拿着锁（且还在）
+    bool NetBusyFor(object owner)
+    {
+        return netLockOwner != null && netLockOwner != owner && NetOwnerAlive(netLockOwner);
+    }
+
+    IEnumerator NetLock(object owner)
+    {
+        while (NetBusyFor(owner)) yield return null;
+        netLockOwner = owner;
+    }
+
+    void NetUnlock(object owner)
+    {
+        if (netLockOwner == owner) netLockOwner = null;
+    }
+
+    // 一键日常在跑、有后台战斗、或在录制请求名时都要包一层回调
+    void NetWrapUpdate()
+    {
+        netWrap = netRecord || dailyRunning || BgAny();
+    }
+
+    // 一次请求的结果：后台战斗协程和一键日常可能同时在等，各存各的（DailySend 只在结束时同步写 dailySent / dailyReply）
+    sealed class SendResult
+    {
+        public bool Sent;
+        public NetReply Reply;
+        public bool Ok { get { return Reply != null && Reply.Ok; } }
+    }
+
     // 调用一个游戏函数（call），记下它实际发出的第一个请求并等回应（20 秒超时，两次请求至少隔 0.6 秒）。
     // 游戏函数自己判断条件不满足没发请求时 dailySent = false；结果放在 dailyReply（超时为 null）。
     // soft = 「可能本来就没东西可领」的请求：服务器拒绝只记日志，不算失败、不计入整轮 3 次拒绝。
+    // dailySent / dailyReply 只在请求结束时同步写（调用方紧接着读，中间不会插进别的协程）；后台战斗协程用 DailySendCore 自己的结果，不碰它们。
     bool dailySent;
     IEnumerator DailySend(DailyTask task, string what, Action call, bool soft = false)
     {
+        var result = new SendResult();
+        yield return DailySendCore(task, what, call, soft, result);
+        dailySent = result.Sent;
+        dailyReply = result.Reply;
+    }
+
+    IEnumerator DailySendCore(DailyTask task, string what, Action call, bool soft, SendResult result)
+    {
+        object owner = NetOwner(task);
+        yield return NetLock(owner);
         float gap = 0.6f - (Time.realtimeSinceStartup - dailyLastSend);
         if (gap > 0f) yield return new WaitForSecondsRealtime(gap);
-        dailyReply = null;
-        dailySent = false;
+        netLockOwner = owner;   // 等间隔时持有者若被判为不在了（不会发生，保险）也重新拿回
         netReply = null;
         netWaitKind = null;
         netSentKind = null;
@@ -435,32 +580,35 @@ public sealed partial class GearAssistant
         finally { netArmed = false; }
         string kind = netSentKind;
         // R6：游戏没发请求时不算一次发送，下一个请求不必再等 0.6 秒
-        if (kind == null) { DailyLog(task.Name + "：" + what + "——游戏没发请求（条件不满足）"); yield break; }
+        if (kind == null) { NetUnlock(owner); DailyLog(task.Name + "：" + what + "——游戏没发请求（条件不满足）"); yield break; }
         dailyLastSend = Time.realtimeSinceStartup;
-        dailySent = true;
+        result.Sent = true;
         if (netSentBare)
         {
             yield return new WaitForSecondsRealtime(1.5f);
-            dailyReply = new NetReply { Kind = kind, Ok = true };
+            result.Reply = new NetReply { Kind = kind, Ok = true };
+            NetUnlock(owner);
             yield break;
         }
         float start = Time.realtimeSinceStartup;
         while (netReply == null && Time.realtimeSinceStartup - start < 20f) yield return null;
-        dailyReply = netReply;
+        result.Reply = netReply;
         netWaitKind = null;
         netReply = null;
-        if (dailyReply == null)
+        NetUnlock(owner);
+        var reply = result.Reply;
+        if (reply == null)
         {
             DailyLog(task.Name + "：" + what + "——服务器 20 秒没回应（" + kind + "）");
             if (soft) yield break;
             task.State = "fail"; task.Result = "服务器 20 秒没回应（" + what + "）"; dailyRejects++;
         }
-        else if (!dailyReply.Ok)
+        else if (!reply.Ok)
         {
             task.Rejects++;
-            DailyLog(task.Name + "：" + what + "——服务器拒绝（" + kind + " 错误 " + dailyReply.Error + "）" + (soft ? "，多半是没有可领的，跳过" : ""));
-            if (soft) { if (task.Done == 0) task.Result = "服务器说没有可领的（错误 " + dailyReply.Error + "）"; yield break; }
-            dailyRejects++; task.State = "fail"; task.Result = "服务器拒绝（" + what + "，错误 " + dailyReply.Error + "）";
+            DailyLog(task.Name + "：" + what + "——服务器拒绝（" + kind + " 错误 " + reply.Error + "）" + (soft ? "，多半是没有可领的，跳过" : ""));
+            if (soft) { if (task.Done == 0) task.Result = "服务器说没有可领的（错误 " + reply.Error + "）"; yield break; }
+            dailyRejects++; task.State = "fail"; task.Result = "服务器拒绝（" + what + "，错误 " + reply.Error + "）";
         }
     }
 
@@ -474,8 +622,11 @@ public sealed partial class GearAssistant
     Dictionary<string, NetReply> dailyAllReplies = new Dictionary<string, NetReply>();
     IEnumerator DailySendAll(DailyTask task, string what, Action call)
     {
+        object owner = NetOwner(task);
+        yield return NetLock(owner);
         float gap = 0.6f - (Time.realtimeSinceStartup - dailyLastSend);
         if (gap > 0f) yield return new WaitForSecondsRealtime(gap);
+        netLockOwner = owner;
         netAllSent.Clear(); netAllExtra.Clear(); netAllReplies.Clear();
         netAllLastExtra = 0f;
         netReply = null; netWaitKind = null; netSentKind = null; netSentBare = false;
@@ -496,6 +647,7 @@ public sealed partial class GearAssistant
             yield return null;
         }
         netCollect = false;
+        NetUnlock(owner);
         dailyAllReplies = new Dictionary<string, NetReply>(netAllReplies);
         dailyAllExtra = new List<string>(netAllExtra);
         foreach (string kind in dailyAllSent)
@@ -595,7 +747,7 @@ public sealed partial class GearAssistant
                     if ((string)data["kind"] == "daily-run" && nonce != "" && nonce != dailyNonce)
                     {
                         dailyNonce = nonce;
-                        if ((string)data["action"] == "stop") { if (dailyRunning) { dailyStopAsked = true; DailyLog("终端要求停止"); } }
+                        if ((string)data["action"] == "stop") DailyStopFromTerminal(data["only"] as JArray);
                         else
                         {
                             var only = data["only"] as JArray;
@@ -606,6 +758,25 @@ public sealed partial class GearAssistant
             }
         }
         catch (Exception error) { dailyStatus = "一键日常开始指令读取失败：" + error.Message; dailyLevel = 1; }
+    }
+
+    // 终端「中断」：顶部按钮（没带 only）= 停下这一轮并取消全部后台战斗；某一行的「中断」带 only = [编号]：
+    // 那一项在后台打就只取消它，是一键日常正在做的那一项就停下这一轮（后台战斗接着打，各自的行里另有「中断」）
+    void DailyStopFromTerminal(JArray only)
+    {
+        var ids = only == null ? null : new HashSet<string>(only.Select(token => (string)token));
+        if (ids == null)
+        {
+            if (dailyRunning) { dailyStopAsked = true; DailyLog("终端要求停止" + (BgAny() ? "，后台战斗一并取消" : "")); }
+            BgStopAll("终端要求停止");
+            return;
+        }
+        foreach (string id in ids)
+        {
+            var job = bgJobs.FirstOrDefault(j => j.Shown.Id == id && j.Detached);
+            if (job != null) BgStop(job, "终端在「" + job.Shown.Name + "」上点了中断");
+            else if (dailyRunning && dailyCurrent != null && dailyCurrent.Id == id) { dailyStopAsked = true; DailyLog("终端在「" + dailyCurrent.Name + "」上点了中断，这一轮停下" + (BgAny() ? "（后台战斗接着打，要停在它那一行点中断）" : "")); }
+        }
     }
 
     int DailyOption(string key, int fallback)
@@ -625,7 +796,7 @@ public sealed partial class GearAssistant
             var tasks = new JArray();
             foreach (var task in dailyTasks)
                 tasks.Add(J("id", task.Id, "group", task.Group, "name", task.Name, "desc", task.Desc,
-                    "spends", task.Spends, "ready", task.Ready, "untested", task.Untested, "hidden", task.Hidden, "defaultOn", task.DefaultOn, "enabled", task.Enabled, "state", task.State, "result", task.Result, "alert", task.Alert == "" ? null : task.Alert, "live", task.State == "run" && task.Live != "" ? task.Live : null, "done", task.Done,
+                    "spends", task.Spends, "ready", task.Ready, "untested", task.Untested, "hidden", task.Hidden, "defaultOn", task.DefaultOn, "enabled", task.Enabled, "state", task.State, "result", task.Result, "alert", task.Alert == "" ? null : task.Alert, "live", (task.State == "run" || task.State == "bg") && task.Live != "" ? task.Live : null, "done", task.Done,
                     "lastAt", task.LastAt == "" ? null : task.LastAt, "lastResult", task.LastResult));
             var data = J("kind", "daily-status", "at", DateTime.UtcNow.ToString("o"), "running", dailyRunning,
                 "current", dailyCurrent == null ? null : dailyCurrent.Id, "status", dailyStatus, "level", dailyLevel, "block", DailyBlock(),
@@ -638,7 +809,9 @@ public sealed partial class GearAssistant
                 "remainAt", dailyRemainAt == DateTime.MinValue ? null : dailyRemainAt.ToUniversalTime().ToString("o"),
                 // 活动一览（助手 0.6.4，DailyEvents.cs）：活动一览 / 活动收尾两项跑过才有
                 "events", dailyEvents == null ? null : new JArray(dailyEvents.ToArray()),
-                "eventsAt", dailyEventsAt == DateTime.MinValue ? null : dailyEventsAt.ToUniversalTime().ToString("o"));
+                "eventsAt", dailyEventsAt == DateTime.MinValue ? null : dailyEventsAt.ToUniversalTime().ToString("o"),
+                // 后台战斗（0.0.5 之后）：开打后转到后台、一键日常接着做别的；一轮结束后还在打的也在这里
+                "background", BgStatusJson());
             WriteAtomic(dailyStatusPath, data.ToString());
         }
         catch (Exception error) { if (!dailyStatusFailed) { dailyStatusFailed = true; log.LogWarning("写一键日常状态失败：" + error.Message); } }
@@ -658,7 +831,7 @@ public sealed partial class GearAssistant
     {
         if (Time.realtimeSinceStartup >= nextDailyStatus)
         {
-            nextDailyStatus = Time.realtimeSinceStartup + (dailyRunning ? 1f : 5f);
+            nextDailyStatus = Time.realtimeSinceStartup + (dailyRunning || BgAny() ? 1f : 5f);
             WriteDailyStatus();
         }
     }
@@ -673,7 +846,7 @@ public sealed partial class GearAssistant
     //       拆不开的（精炼分数、分解件数、失败原因）照原文，失败红字；出彩 / UR 提醒粉紫色。
     void DrawDailyItem(DailyTask task)
     {
-        GUIStyle box = task.State == "run" ? sItemRun : task.State == "fail" ? sItemBad : task.Alert != "" ? sItemAlert : sItem;
+        GUIStyle box = task.State == "run" || task.State == "bg" ? sItemRun : task.State == "fail" ? sItemBad : task.Alert != "" ? sItemAlert : sItem;
         float inner = Mathf.Max(260f, window.width - 90f);          // 卡片里能用的宽（减掉页边距、卡片内边距、滚动条）
         const float switchW = 46f, buttonW = 60f + 8f, chipW = 104f;
         float nameW = Mathf.Max(80f, inner - switchW - buttonW - chipW);
@@ -691,9 +864,16 @@ public sealed partial class GearAssistant
         GUILayout.FlexibleSpace();
         Color chipColor;
         GUILayout.Label(StateChip(task, out chipColor), Chip(chipColor), GUILayout.Width(chipW));
-        if (dailyRunning && task.State == "run")
+        var bgJob = task.State == "bg" ? BgJobShown(task) : null;
+        if (bgJob != null)
         {
-            // 正在做的这一项：按钮换成「中断」（和顶部「停止」/ F7 同一个停法；后台战斗会调游戏自己的取消）
+            // 在后台打的这一项：「中断」只取消它（调游戏自己的取消），一键日常接着做别的
+            GUI.enabled = !bgJob.StopAsked;
+            if (GUILayout.Button(bgJob.StopAsked ? "中断中" : "■ 中断", sMini ?? GUI.skin.button, GUILayout.Width(60f))) BgStop(bgJob, "玩家在「" + task.Name + "」上点了中断");
+        }
+        else if (dailyRunning && task.State == "run")
+        {
+            // 正在做的这一项：按钮换成「中断」= 停下这一轮（后台在打的战斗不停，各自那一行另有「中断」；F7 / 顶部「停止」连它们一起取消）
             GUI.enabled = !dailyStopAsked;
             if (GUILayout.Button(dailyStopAsked ? "中断中" : "■ 中断", sMini ?? GUI.skin.button, GUILayout.Width(60f))) { dailyStopAsked = true; DailyLog("玩家在「" + task.Name + "」上点了中断"); }
         }
@@ -708,7 +888,7 @@ public sealed partial class GearAssistant
         // 结果：本轮做了的看本轮结果；没做 / 跳过的看上次真正做了的结果
         string detail;
         Color detailColor = CText;
-        if (task.State == "run") { detail = task.Live != "" ? task.Live : task.Result != "" ? task.Result : "正在做…"; detailColor = CAmber; }
+        if (task.State == "run" || task.State == "bg") { detail = task.Live != "" ? task.Live : task.Result != "" ? task.Result : task.State == "bg" ? "在后台打…" : "正在做…"; detailColor = CAmber; }
         else if (task.State == "fail") { detail = task.Result; detailColor = CBad; }
         else if (task.State == "done") detail = task.Result;
         else if (task.State == "already" || task.State == "none") { detail = task.Result; detailColor = CMuted; }
@@ -738,6 +918,7 @@ public sealed partial class GearAssistant
         switch (task.State)
         {
             case "run": color = CAmber; return "● 进行中";
+            case "bg": color = CAmber; return "● 后台进行中";
             case "done": color = CGood; return "● 完成";
             case "fail": color = CBad; return "● 失败";
             case "already": return "● 今天已做过";
@@ -852,7 +1033,8 @@ public sealed partial class GearAssistant
             GUI.enabled = true;
             if (!dailyRunning && block != "") GUILayout.Label("现在不能开始：" + block, Colored(CWarn, false));
             if (dailyStatus != "") GUILayout.Label(dailyStatus, Colored(dailyRunning ? CGood : dailyLevel >= 2 ? CBad : dailyLevel == 1 ? CWarn : Color.white, true));
-            GUILayout.Label("按顺序调用游戏自己的「全部领取」「扫荡」等函数，不花钻石、不抽卡、不伪造战斗；断线、进战斗时自动停。各项开关在格鲁菲终端「日常」页改（这里勾选只管本次游戏）。", Colored(CMuted, false));
+            foreach (var job in bgJobs.Where(j => j.Detached)) GUILayout.Label("后台：" + job.Brief(), Colored(CAmber, false));
+            GUILayout.Label("按顺序调用游戏自己的「全部领取」「扫荡」等函数，不花钻石、不抽卡、不伪造战斗；断线时自动停。镜中之战 / 竞技场开打后转到后台，一键日常接着做别的，领任务奖励前等它打完；后台在打时进战斗 / PVP 界面只暂停，离开后接着做。各项开关在格鲁菲终端「日常」页改（这里勾选只管本次游戏）。", Colored(CMuted, false));
         });
         Card(sCard, "项目", () =>
         {
@@ -891,7 +1073,7 @@ public sealed partial class GearAssistant
             if (record != netRecord)
             {
                 netRecord = record;
-                netWrap = record || dailyRunning;
+                NetWrapUpdate();
                 DailyLog(record ? "开始记录游戏请求" : "停止记录游戏请求");
                 if (!record) lock (netTrace) netTrace.Clear();   // 每条请求在 NetTrace 里已即时写进 daily.log
             }

@@ -15,7 +15,7 @@
   const h = App.h;
   const { esc, when } = h;
   const STATE = {
-    run: ['进行中', 'warn'], done: ['完成', 'good'], already: ['已做过，跳过', ''], none: ['没有可做的', ''], skip: ['跳过', ''], fail: ['失败', 'bad'],
+    run: ['进行中', 'warn'], bg: ['后台进行中', 'warn'], done: ['完成', 'good'], already: ['已做过，跳过', ''], none: ['没有可做的', ''], skip: ['跳过', ''], fail: ['失败', 'bad'],
   };
   let lastKey = '';
   let pending = null; // 刚点了开始 / 停止，等助手接手
@@ -258,8 +258,8 @@
   const gripHtml = (t, move) => (move ? `<span class="grip" data-grip="${esc(t.id)}" draggable="${move.can ? 'true' : 'false'}" title="${move.can ? '按住拖动，只能拖到同一组里放下（一键日常按这个顺序做）' : '一键日常在跑，先停下再拖'}">⠿</span>` : '');
   function taskRow(t, running, showGroup, canRun, move) {
     const [label, cls] = STATE[t.state] ?? ['', ''];
-    // 正在做：显示助手报的实时进度（0.6.6 起，如后台战斗第几场、预计几点结束），没有就写「正在做…」
-    const result = t.state === 'run' ? `<span class="warn-text">${esc(t.live || t.result || '正在做…')}</span>`
+    // 正在做 / 在后台打：显示助手报的实时进度（0.6.6 起，如后台战斗第几场、预计几点结束），没有就写「正在做…」
+    const result = t.state === 'run' || t.state === 'bg' ? `<span class="warn-text">${esc(t.live || t.result || (t.state === 'bg' ? '在后台打…' : '正在做…'))}</span>`
       : t.state ? esc(t.result ?? '') : `<span class="faint">${esc(lastText(t))}</span>`;
     const on = isOn(t);
     // 游戏开着、助手报来的和计划不一样：刚改的助手还没读到（3 秒读、5 秒报），或在 F10 里临时改过（只管本次游戏）
@@ -267,8 +267,10 @@
       ? ` <span class="tag warn" title="刚改的设置助手 3 秒内读到、5 秒内报上来；一直不变多半是在游戏 F10 里临时改过（只管本次游戏）">游戏里现在：${t.enabled ? '开' : '关'}</span>` : '';
     return `<tr class="${on ? '' : 'faint'}" data-row="${esc(t.id)}" data-group="${groupOf(t)}">
       <td><label class="switch"><input type="checkbox" data-act="daily-toggle" data-id="${esc(t.id)}" ${on ? 'checked' : ''} ${running ? 'disabled' : ''}><i></i><span>${on ? '开' : '关'}</span></label></td>
-      <td>${running && t.state === 'run'
-        ? '<button class="btn sm danger" data-act="daily-stop" title="中断正在做的这一项并停下这一轮（后台战斗会调游戏自己的取消）">中断</button>'
+      <td>${t.state === 'bg'
+        ? `<button class="btn sm danger" data-act="daily-stop-one" data-id="${esc(t.id)}" title="只取消这一项的后台战斗（调游戏自己的取消），一键日常接着做别的">中断</button>`
+        : running && t.state === 'run'
+        ? `<button class="btn sm danger" data-act="daily-stop-one" data-id="${esc(t.id)}" title="中断正在做的这一项并停下这一轮（在后台打的战斗不停，要停点它那一行的「中断」或顶部「中断」）">中断</button>`
         : `<button class="btn sm" data-act="daily-one" data-id="${esc(t.id)}" ${canRun ? '' : 'disabled'} title="只做这一项（关着的也做），用来单独测试">执行</button>`}</td>
       <td class="nowrap">${gripHtml(t, move)}</td>
       <td><b>${esc(t.name)}</b>${showGroup && t.group ? ` <span class="tag">${esc(t.group)}</span>` : ''}${t.spends ? ' <span class="tag warn">花行动力 / 门票</span>' : ''}${'defaultOn' in t && !t.defaultOn ? ' <span class="tag">默认关</span>' : ''}${live}<br><small class="faint">${esc(t.desc ?? '')}</small></td>
@@ -359,27 +361,32 @@
     const done = tasks.filter(t => t.state === 'done').length, already = tasks.filter(t => t.state === 'already').length, failed = tasks.filter(t => t.state === 'fail').length;
     const enabled = tasks.filter(isOn).length;
     const block = d?.block ?? '';
+    // 后台战斗（镜中之战 / 竞技场开打后转到后台，助手 0.0.5 之后）：一轮结束了也可能还在打
+    const background = Array.isArray(d?.background) ? d.background.filter(b => b && b.detached !== false) : [];
     const canStart = on && !running && !block && enabled > 0;
     const startHint = !on && pluginBlocked() ? '游戏客户端已更新，助手还没适配这个版本，已自动停用：适配新版后重新安装插件才能用'
       : !on ? '游戏没开或助手没连上：先启动游戏（总览页可一键启动），进到大厅后再点'
       : !d ? '还没有收到游戏里助手的日常清单：关游戏后安装新版助手（见下方说明）'
-      : block ? `现在不能开始：${block}` : running ? '助手正在游戏里逐项做，可以随时停止' : `会按顺序做 ${enabled} 项；游戏里按 F7 也能开始 / 停止`;
+      : block ? `现在不能开始：${block}` : running ? '助手正在游戏里逐项做，可以随时停止（顶部「中断」连后台战斗一起取消）'
+      : background.length ? `后台战斗还在打，可以先单项执行别的；会按顺序做 ${enabled} 项，后台在打的那项不重开`
+      : `会按顺序做 ${enabled} 项；游戏里按 F7 也能开始 / 停止`;
     // 项目表：日常项目（待测试和已实现合在一起，12-09）和未实现（默认收起）两张卡片，表头相同
     const taskTable = list => `<div class="table-wrap"><table class="t"><thead><tr><th style="width:84px">开关</th><th style="width:64px">单项</th><th style="width:76px">顺序</th><th>项目</th><th>状态</th><th>结果</th></tr></thead>
       <tbody>${list.map(t => taskRow(t, running, true, on && !running && !block && !pending, { can: !running })).join('')}</tbody></table></div>`;
     const taskCard = (key, list) => !list.length ? '' : foldCard(key, `<h2>${esc(SECTION_DEFS[key].title)} <span class="tag">${list.length} 项</span></h2><span class="muted">${list.filter(isOn).length} / ${list.length} 项开着 · ${esc(SECTION_DEFS[key].sub)}</span>`, taskTable(list));
     const todoList = tasks.filter(t => groupOf(t) === 'todo');
     el.innerHTML = `<div class="page-head"><div class="titles"><div class="eyebrow">自动化 · 日常</div><h1>一键日常</h1>
-        <p class="lede">像自动钓鱼一样：助手在游戏里按顺序调用游戏自己的「全部领取」「扫荡」等函数，把每日 / 每周 / 活动能点的都点完。不花钻石、抽卡只用每日免费次数、不伪造战斗结果；断线、进战斗时自动停。</p></div></div>
+        <p class="lede">像自动钓鱼一样：助手在游戏里按顺序调用游戏自己的「全部领取」「扫荡」等函数，把每日 / 每周 / 活动能点的都点完。不花钻石、抽卡只用每日免费次数、不伪造战斗结果；断线时自动停。镜中之战 / 黄金竞技场开打后转到后台，一键日常接着做别的，领任务奖励前等它打完。</p></div></div>
       <div class="toolbar">
         ${running
-          ? '<button class="btn lg danger" data-act="daily-stop">中断</button>'
-          : `<button class="btn primary lg" data-act="daily-start" ${canStart ? '' : 'disabled'}>一键清日常</button>`}
+          ? '<button class="btn lg danger" data-act="daily-stop" title="停下这一轮，连同后台战斗一起取消">中断</button>'
+          : `<button class="btn primary lg" data-act="daily-start" ${canStart ? '' : 'disabled'}>一键清日常</button>${background.length ? ' <button class="btn danger" data-act="daily-stop" title="取消全部后台战斗（调游戏自己的取消）">中断后台战斗</button>' : ''}`}
         <small>${esc(pending && !running ? pending : startHint)}</small>
         <button class="btn" data-act="daily-order-reset" ${running || !planOrder ? 'disabled' : ''} title="去掉手动排的顺序，恢复助手默认的先后">恢复默认顺序</button>
       </div>
       ${d ? `<div class="kpis">
         <div class="kpi ${running ? 'accent' : d.level >= 2 ? 'bad' : d.level === 1 ? 'warn' : ''}"><b>${running ? '进行中' : esc(d.status || '待命')}</b><span>${d.endedAt && !running ? `上一轮结束于 ${esc(when(d.endedAt))}` : d.startedAt ? `开始于 ${esc(when(d.startedAt))}` : '还没跑过'}</span></div>
+        ${background.length ? `<div class="kpi accent"><b>后台战斗</b><span>${background.map(b => esc(b.brief || b.name || b.id)).join('<br>')}</span></div>` : ''}
         <div class="kpi good"><b>${done}</b><span>项完成</span></div>
         ${already ? `<div class="kpi"><b>${already}</b><span>项已做过，自动跳过</span></div>` : ''}
         ${failed ? `<div class="kpi bad"><b>${failed}</b><span>项失败（看下方日志）</span></div>` : ''}
@@ -397,7 +404,7 @@
       ${tasks.some(t => t.id === 'dailyrefine' || t.id === 'dailymelt') ? `<div class="note" style="margin-top:16px">「每日精炼 / 每日分解」（通行证要的）用「养成」页同步给助手的清单${App.store.gearOpsPushed ? `，上次同步 ${esc(when(App.store.gearOpsPushed))}` : '（还没同步过）'}${App.gearOpsOutdated?.() ? '；账号快照比它新，几秒内会自动重新同步' : '；账号快照一更新就自动重新同步'}。分解只分规划器判定没用的装备。每日免费招募刚抽到的装备（助手 0.6.9 起）：抽完助手让采集器马上出快照，本页按新快照重算并自动重新同步，「每日分解」等清单更新（最多 90 秒）后连新抽的一起分——<b>所以跑一键日常时这个终端要开着</b>；没开就只分清单里已有的，新抽的留到下次。</div>` : ''}
       ${d?.log?.length ? foldCard('log', '<h2>最近日志</h2><span class="muted">完整记录 captures/account/daily.log</span>',
         `<div class="list">${d.log.slice(-20).reverse().map(line => `<div><small>${esc(line)}</small></div>`).join('')}</div>`) : ''}
-      <div class="note tip" style="margin-top:16px">扫荡只做游戏界面上本来就有「扫荡 / 快速通关」按钮的（活动关卡、救赎之塔），而且只花免费行动力 / 免费门票。镜中之战、黄金竞技场用游戏自带的「后台自动战斗」打（只用免费票，助手 0.6.0 起；场数和每场消耗几倍门票在「选项」里设，助手 0.6.3 起）；冒险航线（天空之路：哥布林遗迹 / 史莱姆王国 / 圣石洞穴）就是「狩猎」项的后三行，按每日结算扫荡。末日之书、恶魔城、魔兽讨伐 / 公会会战打新分没有可用的扫荡，放在「今天还剩」卡片里列出今天还能打多少，进战斗后 F10「战斗」页照旧按攻略帮你摆位。</div>`;
+      <div class="note tip" style="margin-top:16px">扫荡只做游戏界面上本来就有「扫荡 / 快速通关」按钮的（活动关卡、救赎之塔），而且只花免费行动力 / 免费门票。镜中之战、黄金竞技场用游戏自带的「后台自动战斗」打（只用免费票，助手 0.6.0 起；场数和每场消耗几倍门票在「选项」里设，助手 0.6.3 起）；服务器接受后转到后台打，一键日常接着做别的项，两种可以同时打，领任务 / 成就 / 通行证奖励前等它们打完；一轮做完还在打的，打完自动记结果，这期间可以单项执行别的；后台在打时进战斗或 PVP 界面，一键日常只暂停、离开后接着做；冒险航线（天空之路：哥布林遗迹 / 史莱姆王国 / 圣石洞穴）就是「狩猎」项的后三行，按每日结算扫荡。末日之书、恶魔城、魔兽讨伐 / 公会会战打新分没有可用的扫荡，放在「今天还剩」卡片里列出今天还能打多少，进战斗后 F10「战斗」页照旧按攻略帮你摆位。</div>`;
   }
 
   App.register('daily', {
@@ -434,6 +441,15 @@
       if (name === 'daily-stop') {
         pending = '已通知助手中断：后台战斗会马上调游戏自己的取消，其他项做完当前这一步就停';
         await post('/api/daily-run', { kind: 'daily-run', action: 'stop', nonce: nonce(), at: new Date().toISOString() });
+        App.keepScroll = true; App.render();
+      }
+      if (name === 'daily-stop-one') {
+        // 某一行的「中断」带 only：在后台打的那项只取消它；一键日常正在做的那项就停下这一轮（后台战斗接着打）。
+        // 旧版助手不认 only，会整轮停下并取消后台战斗
+        const id = act.dataset.id;
+        const task = (d?.tasks ?? []).find(t => t.id === id);
+        pending = task?.state === 'bg' ? `已通知助手取消「${task?.name ?? id}」的后台战斗，一键日常接着做别的` : `已通知助手中断「${task?.name ?? id}」并停下这一轮（后台在打的战斗不停）`;
+        await post('/api/daily-run', { kind: 'daily-run', action: 'stop', only: [id], nonce: nonce(), at: new Date().toISOString() });
         App.keepScroll = true; App.render();
       }
       if (name === 'daily-toggle' && d) {
@@ -538,7 +554,7 @@
   // 状态变了（助手每秒写一次）才重画，避免打断勾选
   function keyOf() {
     const d = daily();
-    return JSON.stringify([pluginOn(), d?.running, d?.status, d?.block, d?.remainAt, d?.remain?.length, d?.eventsAt, JSON.stringify(d?.events ?? null), d?.build, JSON.stringify(installed), Math.floor(Date.now() / 600000), JSON.stringify(d?.battle ?? null), d?.log?.length, d?.log?.at?.(-1), (d?.tasks ?? []).map(t => [t.id, t.ready, t.untested, t.defaultOn, t.enabled, t.state, t.result, t.live, t.lastAt]), friend?.at, JSON.stringify(planOptions), [...(planOff ?? [])].join(), [...(planOn ?? [])].join(), JSON.stringify(planOrder), [...(planTested ?? [])].join()]);
+    return JSON.stringify([pluginOn(), d?.running, d?.status, d?.block, d?.remainAt, d?.remain?.length, d?.eventsAt, JSON.stringify(d?.events ?? null), d?.build, JSON.stringify(installed), Math.floor(Date.now() / 600000), JSON.stringify(d?.battle ?? null), JSON.stringify(d?.background ?? null), d?.log?.length, d?.log?.at?.(-1), (d?.tasks ?? []).map(t => [t.id, t.ready, t.untested, t.defaultOn, t.enabled, t.state, t.result, t.live, t.lastAt]), friend?.at, JSON.stringify(planOptions), [...(planOff ?? [])].join(), [...(planOn ?? [])].join(), JSON.stringify(planOrder), [...(planTested ?? [])].join()]);
   }
   setInterval(() => {
     if (App.view !== 'daily') return;
