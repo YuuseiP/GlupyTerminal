@@ -5,7 +5,7 @@
 #   pwsh -File tools/sandbox/sandbox-test.ps1 -Zip dist\GlupyTerminal-win-x64.zip   # 测本地刚打的包（发版前）
 #   pwsh -File tools/sandbox/sandbox-test.ps1 -WithGame -Keep         # 把游戏复制一份映射进去，测完不关，留给人进游戏按 F10
 #   pwsh -File tools/sandbox/sandbox-test.ps1 -WithSave -Keep         # 再带上本机的登录状态和资源缓存，进沙盒直接开游戏（游戏要先关掉）
-#   ... -NoMotw    不打「来自互联网」标记   ... -Proxy http://<主机 IP>:7890   沙盒里走代理（Clash 要开「允许局域网」）
+#   ... -Motw      打上「来自互联网」标记（模拟浏览器下载，会弹安全警告；和 -KeepDefender 一起用就是玩家的真实情况）   ... -Proxy http://<主机 IP>:7890   沙盒里走代理（Clash 要开「允许局域网」）
 # 结果：captures\sandbox\<时间>\out\（result.json、inside.log、截图 *.png、终端日志）
 param(
     [string]$Zip = '',
@@ -13,7 +13,7 @@ param(
     [switch]$WithSave,
     [string]$GameSource = '',   # 空 = 从官方启动器的注册表读游戏目录
     [switch]$Keep,
-    [switch]$NoMotw,
+    [switch]$Motw,
     [switch]$KeepDefender,
     [string]$Proxy = '',
     [int]$TimeoutMinutes = 20
@@ -112,7 +112,7 @@ if ($WithSave) {
     $inner += '-SaveDir', 'C:\Test\in\save', '-GamfsDir', 'C:\Games\LocalLowGamfs'
 }
 if ($Keep) { $inner += '-Keep' }
-if ($NoMotw) { $inner += '-NoMotw' }
+if ($Motw) { $inner += '-Motw' }
 if ($KeepDefender) { $inner += '-KeepDefender' }
 if ($Proxy) { $inner += '-Proxy', $Proxy }
 

@@ -5,7 +5,7 @@
 param(
     [string]$GameDir = '',     # 映射进来的游戏目录副本；空 = 造一个假游戏目录（只有空的 BrownDust II.exe）
     [switch]$Keep,             # 测完不关沙盒（要进游戏手动测时用）
-    [switch]$NoMotw,           # 不打「来自互联网」标记（默认打上，模拟用资源管理器解压浏览器下载的包）
+    [switch]$Motw,             # 打上「来自互联网」标记，模拟用资源管理器解压浏览器下载的包（默认不打：会弹「打开文件 - 安全警告」）
     [switch]$KeepDefender,
     [string]$SaveDir = '',     # 主机带来的存档：注册表 *.reg、启动器、开始菜单、LocalLow\Neowiz
     [string]$GamfsDir = '',    # 主机资源缓存副本（映射进来），联接到 LocalLow\Gamfs     # 保留 SmartScreen 和 Defender（默认在沙盒里关掉）
@@ -68,17 +68,17 @@ try {
     if (Test-Path -LiteralPath $shaFile) { $want = ((Get-Content -LiteralPath $shaFile -TotalCount 1) -split '\s+')[0] }
     $got = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
     $motw = "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://github.com/`r`n"
-    if (-not $NoMotw) { Set-Content -LiteralPath $zip -Stream 'Zone.Identifier' -Value $motw }
+    if ($Motw) { Set-Content -LiteralPath $zip -Stream 'Zone.Identifier' -Value $motw }
     $dir = Join-Path $env:USERPROFILE 'GlupyTerminal'
     $tmp = Join-Path $work 'unpacked'
     Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     Copy-Item -Path (Join-Path $tmp 'GlupyTerminal\*') -Destination $dir -Recurse -Force
-    if (-not $NoMotw) { Get-ChildItem -LiteralPath $dir -Recurse -File | ForEach-Object { Set-Content -LiteralPath $_.FullName -Stream 'Zone.Identifier' -Value $motw } }
+    if ($Motw) { Get-ChildItem -LiteralPath $dir -Recurse -File | ForEach-Object { Set-Content -LiteralPath $_.FullName -Stream 'Zone.Identifier' -Value $motw } }
     $exe = Join-Path $dir '格鲁菲终端.exe'
     Step 'package' ([ordered]@{
         zip = $zipIn.Name; sha256 = $got; sha256Expected = $want; sha256Ok = ($want -eq '' -or $want -eq $got)
-        motw = (-not $NoMotw); installDir = $dir
+        motw = [bool]$Motw; installDir = $dir
         exe = (Test-Path -LiteralPath $exe); bundledNode = (Test-Path -LiteralPath (Join-Path $dir 'runtime\node\node.exe'))
         files = @(Get-ChildItem -LiteralPath $dir -Recurse -File).Count
     })
