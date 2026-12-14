@@ -234,6 +234,7 @@ pwsh -File tools/snapshot.ps1 -Action Build                 # 编译插件到 ca
 pwsh -File tools/install-plugin.ps1                         # 把编译好的插件装进游戏（游戏要关着）
 node tools/selftest.mjs --quiet                             # 自检
 pwsh -File tools/package-release.ps1                        # 打发布包到 dist/
+pwsh -File tools/sandbox/sandbox-test.ps1 -Zip dist/GlupyTerminal-win-x64.zip -WithSave -Keep   # 在 Windows 沙盒（全新系统）里装机实测，带上游戏和登录状态
 ```
 
 终端和插件都只能用 C# 5 语法（.NET Framework 4 自带的编译器）。插件调用的游戏函数是混淆名，游戏大版本更新后需要重新核对（`tools/check-obf-names.ps1`）。

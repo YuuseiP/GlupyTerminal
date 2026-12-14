@@ -1,5 +1,14 @@
 # 更新记录 / Changelog
 
+## 0.1.0 · 2026-12-14
+
+第一个 0.1 版本：0.0.6 起不再需要自己装 Node.js，并在全新的 Windows 沙盒里从零装机实测通过（含游戏内插件）。功能与 0.0.6 相同。First 0.1 release: no Node.js install needed since 0.0.6, and the whole install was verified from scratch in a fresh Windows Sandbox, in-game plugin included. Features are the same as 0.0.6.
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.1.0 · 游戏内助手插件 `AccountSnapshot.dll` 0.1.0（功能同 0.0.6，只改了版本号 / same features as 0.0.6, version bump only）· 便携 Node.js（`runtime\node\node.exe`）· 适配的游戏客户端与 0.0.1 相同 / same supported game client as 0.0.1。0.0.5 及以上会自动更新 / 0.0.5 and newer update themselves.
+
+- 装机实测：在 Windows 沙盒（每次全新的 Windows，没有 Node.js、没有 PowerShell 7）里，按玩家的方式下载、校验、解压，装 BepInEx 和插件，双击启动终端：攻略同步只用包里的 node 就跑通；带上游戏后能正常登录，F10 助手、快照和招募记录同步都正常。Install verified in Windows Sandbox (a fresh Windows each time, with no Node.js and no PowerShell 7): download, verify, extract, install BepInEx and the plugin, start the terminal — guide sync works with the bundled node alone; with the game added it logs in normally and the F10 assistant, snapshots and gacha sync all work.
+- 开发者：新增 `tools/sandbox/sandbox-test.ps1`，一条命令在 Windows 沙盒里做上面的装机测试，`-WithSave` 把本机的游戏、登录状态和资源缓存一起带进去直接实机测（本机的游戏和存档不会被改动）。For developers: `tools/sandbox/sandbox-test.ps1` runs that install test in Windows Sandbox with one command; `-WithSave` brings your game, login state and asset cache along for real in-game testing (your own game and saves are not modified).
+
 ## 0.0.6 · 2026-12-14
 
 不用再装 Node.js：发布包自带攻略同步要用的运行环境；一键日常里镜中之战 / 黄金竞技场转到后台打，不再卡住别的日常。No more Node.js install: the package now ships the runtime that guide sync needs; Mirror War / Golden Arena battles run in the background during the daily run instead of blocking it.

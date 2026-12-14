@@ -230,6 +230,7 @@ pwsh -File tools/snapshot.ps1 -Action Build                 # build the plugin t
 pwsh -File tools/install-plugin.ps1                         # install the built plugin into the game (game closed)
 node tools/selftest.mjs --quiet                             # self-test
 pwsh -File tools/package-release.ps1                        # build the release zip into dist/
+pwsh -File tools/sandbox/sandbox-test.ps1 -Zip dist/GlupyTerminal-win-x64.zip -WithSave -Keep   # install test in Windows Sandbox (a fresh Windows), with the game and its login state
 ```
 
 Both the terminal and the plugin are limited to C# 5 (the compiler bundled with .NET Framework 4). The plugin calls obfuscated game functions; after a major game update they must be re-checked (`tools/check-obf-names.ps1`).
