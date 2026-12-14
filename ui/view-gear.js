@@ -38,7 +38,7 @@
 
   // ---------- 主 C 适配 ----------
   function carry(a) {
-    return `<p class="lede">拥有算 C 的服装的角色，每个部位挑最合适的一件（服装练度高的先挑，专武只给本人）。哪些服装算 C 在 <a href="#outfits">服装预设</a> 页逐套设定（默认跟 wiki 定位）。✓ = 副词条全在毕业面板要的词条里，角色名下写的是 wiki 毕业配比。</p>
+    return `<p class="lede">拥有算 C 的服装的角色，每个部位挑最合适的一件（服装练度高的先挑，专武只给本人）。哪些服装算 C 在 <a href="#outfits/c">服装 → C 设定</a> 里逐套设定（默认跟 wiki 定位）。✓ = 副词条全在毕业面板要的词条里，角色名下写的是 wiki 毕业配比。</p>
       <div class="table-wrap"><table class="t"><thead><tr><th>角色</th><th>C 服装</th><th>武器 · 盔甲 · 头盔 · 饰品 · 手部</th><th>完美</th></tr></thead><tbody>
       ${a.carry.map(c => {
         const outputs = c.profile.outputs.slice().sort((x, y) => y.level - x.level);

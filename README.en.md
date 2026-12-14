@@ -40,7 +40,7 @@ The name comes from Glupy (格鲁菲), as in the in-game Glupy Diner.
 | Growth (养成) | One-click upgrade / refine / dismantle lists (dismantling is confirmed again in game), lock suggestions, sub-stat rerolls |
 | Book of Doom (末日之书) | Gear sets with one-click equip, crafting list, lineup suggestions |
 | Gear analysis (装备分析) | Scores gear against the community wiki's "graduation" panels |
-| Costume presets (服装预设) | Mark which costumes count as damage dealers; team and gear logic follow it |
+| Costumes (服装) | Upgrade levels: each costume's SP / CD per level, cost-cut levels and potential, with your current +N from the game snapshot next to the wiki's recommended minimum / graduation level; pull plan: how many copies are still missing, ordered by the wiki's pull tags and tiers; C settings: mark which costumes count as damage dealers, team and gear logic follow it |
 | Collection / Pull history | Collection progress; rainbow-pull timeline and current banner analysis |
 | Mod settings (MOD 设置) | Edits BepInEx plugin configs with Chinese labels (applied on next game start) |
 | Settings (设置) | Three UI themes, image / video backgrounds, whether to start the game when the terminal opens (off by default), art cache |

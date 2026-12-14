@@ -1,5 +1,9 @@
 # 更新记录 / Changelog
 
+## 未发布 / Unreleased
+
+- 终端「服装」页（原「服装预设」）分成三个子标签。**练度与减费**：每套服装 +0…+5 和满破满潜的 SP / CD，标出减费 / 减 CD 的等级、游戏里现在的等级、wiki 投入建议的保底 / 毕业等级，列出下一个减费档还要几件、潜能点了几个节点、潜能里的减费 / 减 CD 节点点没点，可按「没毕业 / 还有减费档 / 潜能减费没点」筛选。**抽取规划**：按 wiki 抽取标签和梯度列出必抽 / 建议抽 / 可抽 / 免费送的还差几件，可切保底线 / 毕业线。**C 设定**：原来的服装预设。SP / CD、梯度和投入建议都来自 wiki，等级和潜能来自游戏快照。总览「资源与抽取」卡片加了去抽取规划的入口。The terminal's Costumes page (formerly Costume presets) now has three tabs. **Upgrade levels**: each costume's SP / CD at +0…+5 and at full limit break with full potential, marking the cost-cut and cooldown-cut levels, your current level in game and the wiki's recommended minimum / graduation level, plus how many copies the next cost cut needs, how many potential nodes are unlocked and whether the potential's SP / cooldown nodes are taken; filter by not graduated / cost cuts left / potential cuts not taken. **Pull plan**: how many copies of must-pull / recommended / optional / free costumes are still missing, ordered by the wiki's pull tags and tiers, against the minimum or the graduation line. **C settings**: the former costume presets. SP / CD, tiers and investment advice come from the wiki; levels and potential come from the game snapshot. The overview's resources card links to the pull plan.
+
 ## 0.1.1 · 2026-12-14
 
 终端启动时自动核对游戏里的插件，旧了就换新。The terminal now checks the in-game plugin at startup and replaces it when it is outdated.

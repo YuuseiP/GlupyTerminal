@@ -193,7 +193,7 @@
     const gaps = monsterGaps().slice(0, 6);
     const pulls = pullList();
     return `<section class="card">
-      <header><h2>资源与抽取</h2><small>分解档位：${esc(t.why)}</small></header>
+      <header><h2>资源与抽取</h2><small>分解档位：${esc(t.why)}</small><a class="more" href="#outfits/pull">服装抽取规划 →</a></header>
       <div class="kpis">
         <div class="kpi"><b>${big(App.snapshot.resources?.balances?.['金币'])}</b><span>金币</span></div>
         <div class="kpi"><b>${big(t.rice)}</b><span>米饭（免费 + 额外）</span></div>
