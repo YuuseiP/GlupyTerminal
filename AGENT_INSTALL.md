@@ -7,20 +7,20 @@ What ends up on the machine:
 | Part | Where | Needed for |
 |---|---|---|
 | The terminal (`格鲁菲终端.exe`, portable folder) | install folder, default `%USERPROFILE%\GlupyTerminal` | everything; it only listens on `127.0.0.1` |
-| Node.js LTS (18 or newer) | system-wide (official installer) | syncing guides, graduation panels and the art cache; without it those never update ("没找到 node") |
+| Portable Node.js (`runtime\node\node.exe`) | inside the install folder, shipped in the release zip since 0.0.6 | syncing guides, graduation panels and the art cache. **Nothing to install**: the terminal uses this copy first and only falls back to a system Node.js if it is missing |
 | WebView2 Runtime | system-wide | the terminal window (Windows 11 has it) |
 | BepInEx 5.4.22 x64 | game folder | loading the plugin |
 | In-game plugin `AccountSnapshot.dll` | `<game>\BepInEx\plugins\AccountSnapshot\` | F10 assistant, snapshots, F7 daily run, F11 fishing |
 | Shortcuts | Desktop and Start menu; optionally Startup | starting the terminal (with or without the game) |
 
-The flow: **1** preflight (read only) → **2** one consent for the whole plan → **3** Node.js and WebView2 → **4** close an old terminal → **5** download and verify the terminal → **6** BepInEx and plugin → **7** shortcuts → **8** first start and data-sync check → **9** the user's in-game part → **10** report.
+The flow: **1** preflight (read only) → **2** one consent for the whole plan → **3** WebView2 → **4** close an old terminal → **5** download and verify the terminal → **6** BepInEx and plugin → **7** shortcuts → **8** first start and data-sync check → **9** the user's in-game part → **10** report.
 
 ## Ground rules
 
 1. **Informed consent first, once.** Step 2 shows the user the whole plan (disclaimer, every download with its source and size, every change) and asks once. That one yes covers everything in the plan. Ask again only for things outside it: a different folder, enabling a disabled BepInEx, deleting anything, uninstalling.
 2. **Never install the plugin while the game is running, and never kill the game.** If `Get-Process 'BrownDust II'` finds it, ask the user to close the game; do the steps that do not need it closed (3, 5, 7) meanwhile.
-3. **Touch only**: the install folder; the shortcuts listed in step 7; Node.js and WebView2 through their official installers (and, only in the no-admin fallback, `%LOCALAPPDATA%\Programs\nodejs` plus the user `Path`); inside the game folder only BepInEx's own files (when installing it), `BepInEx\plugins\AccountSnapshot\`, the key `[Chainloader] HideManagerGameObject` in `BepInEx\config\BepInEx.cfg` and the key `[Export] Directory` in `BepInEx\config\local.browndust.snapshot.cfg`. Never delete or edit the user's other mods or configs. `tools\install-plugin.ps1` already keeps to these limits; use it instead of editing by hand.
-4. **Never click security prompts for the user.** UAC ("Do you want to allow this app to make changes?") appears when Node.js / WebView2 install system-wide, and SmartScreen may appear on first start. Say beforehand what will pop up and that the user clicks it. No administrator shell is needed.
+3. **Touch only**: the install folder; the shortcuts listed in step 7; WebView2 through its official installer (Node.js only in the fallback of step 3); inside the game folder only BepInEx's own files (when installing it), `BepInEx\plugins\AccountSnapshot\`, the key `[Chainloader] HideManagerGameObject` in `BepInEx\config\BepInEx.cfg` and the key `[Export] Directory` in `BepInEx\config\local.browndust.snapshot.cfg`. Never delete or edit the user's other mods or configs. `tools\install-plugin.ps1` already keeps to these limits; use it instead of editing by hand.
+4. **Never click security prompts for the user.** UAC ("Do you want to allow this app to make changes?") appears when WebView2 installs system-wide, and SmartScreen may appear on first start. Say beforehand what will pop up and that the user clicks it. No administrator shell is needed.
 5. **Shell state does not carry over.** Many agent shells forget variables between calls, so every block below is self-contained and starts by setting `$dir` (the install folder). If the user chose another folder, change that first line in every block.
 6. Commands work in Windows PowerShell 5.1 (`powershell`) and PowerShell 7 (`pwsh`). Run them inline. If you save them to a `.ps1` for Windows PowerShell 5.1, save it as UTF-8 **with BOM**, or the Chinese file names break.
 
@@ -74,8 +74,7 @@ Decide from the output:
 | `.NET Framework 4.6.2+: False` | Very old Windows 10. Ask the user to run Windows Update first; stop |
 | `Existing install: <folder>` | This is an update. Use that folder as `$dir` in every block. `<folder>\captures\` holds the user's snapshots, plans and settings: never delete it. Terminal 0.0.5 and newer update themselves (Settings → 自动更新); re-running this guide is still safe. Several folders: ask the user which one they use |
 | `… (source checkout)` | A developer's git checkout, not a release install. Do not copy a release over it; ask the user, and normally pick a separate folder |
-| `Node.js: missing`, or a version below `v18` | Step 3 installs Node.js LTS |
-| `Node.js: v18+ at …` | Node.js is fine. `node on this shell PATH: False` only means this shell started before Node.js was installed; it does not matter |
+| `Node.js: …` (any value, including `missing`) | Informational only. Releases 0.0.6+ bring their own `runtime\node\node.exe`; do **not** install Node.js. The step-3 fallback is only for the rare case that file is missing after step 5 |
 | `WebView2: missing` | Step 3 installs it |
 | `Terminal running: <path>` | Step 4 |
 | `Game running: True` | The plugin step (6) has to wait until the user closes the game |
@@ -88,20 +87,19 @@ Install folder: default `%USERPROFILE%\GlupyTerminal`; take the user's choice if
 Write the plan with only the items that apply, in the user's language, and wait for a yes. A Chinese template:
 
 > 格鲁菲终端是非官方工具，游戏内助手会自动操作游戏，可能违反游戏服务条款，有被处罚的风险（详见 https://github.com/YuuseiP/GlupyTerminal/blob/main/DISCLAIMER.md ）。我准备这样装：
-> 1. 安装 Node.js LTS（约 35 MB，来自 nodejs.org，用来同步攻略和毕业面板）。Windows 会弹一次「是否允许此应用更改设备」，请点「是」。我会替你接受它的许可协议（MIT）。
-> 2. 安装 WebView2 运行时（微软官方，终端窗口要用；安装器约 2 MB，安装时再从微软下载运行时本体）。可能也会弹一次授权。
-> 3. 下载格鲁菲终端 vX.Y.Z（约 2 MB，GitHub），核对 SHA-256 后放到 `C:\Users\…\GlupyTerminal`。
-> 4. 往游戏目录装 BepInEx 5.4.22（约 600 KB，BepInEx 官方 GitHub）和助手插件；游戏需要先关掉。
-> 5. 在桌面和开始菜单建快捷方式：「格鲁菲终端」和「格鲁菲终端 + 启动游戏」。
-> 6. 可选：开机时自动把终端启动到托盘（F10 助手和自动更新一直可用）。要不要？
+> 1. 安装 WebView2 运行时（微软官方，终端窗口要用；安装器约 2 MB，安装时再从微软下载运行时本体）。可能也会弹一次授权。
+> 2. 下载格鲁菲终端 vX.Y.Z（约 40 MB，GitHub，里面自带同步攻略用的 Node.js，不用另装），核对 SHA-256 后放到 `C:\Users\…\GlupyTerminal`。
+> 3. 往游戏目录装 BepInEx 5.4.22（约 600 KB，BepInEx 官方 GitHub）和助手插件；游戏需要先关掉。
+> 4. 在桌面和开始菜单建快捷方式：「格鲁菲终端」和「格鲁菲终端 + 启动游戏」。
+> 5. 可选：开机时自动把终端启动到托盘（F10 助手和自动更新一直可用）。要不要？
 >
 > 可以开始吗？想换安装位置或者不要某一项，直接告诉我。
 
-## Step 3 — Environment: Node.js and WebView2
+## Step 3 — Environment: WebView2 (Node.js only as a fallback)
 
-Skip what step 1 reported as fine.
+Skip what step 1 reported as fine. WebView2 is below.
 
-**Node.js LTS, normal way (winget).** The user clicks **Yes** on the UAC prompt.
+**Node.js — normally skip.** The release brings `runtime\node\node.exe`. Install a system Node.js only if, after step 5, `Test-Path (Join-Path $dir 'runtime\node\node.exe')` is `False` (antivirus removed it, or an old release older than 0.0.6 was used) and re-extracting the zip does not bring it back. Then, with the user's consent (one UAC prompt):
 
 ```powershell
 winget install --id OpenJS.NodeJS.LTS -e --source winget --accept-package-agreements --accept-source-agreements
@@ -157,7 +155,7 @@ if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike '*O=Micr
 Start-Process $setup -ArgumentList '/silent /install' -Wait
 ```
 
-**Verify** (a fresh `Path` from the registry; this shell may be older than the install):
+**Verify the fallback** (only if you installed Node.js; a fresh `Path` from the registry, this shell may be older than the install):
 
 ```powershell
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -165,11 +163,11 @@ $v = [string](node --version)
 if ($v -match '^v(\d+)\.' -and [int]$Matches[1] -ge 18) { "Node.js $v OK" } else { "Node.js missing or older than 18: '$v'" }
 ```
 
-Node.js can stay wherever its installer put it (the official installer uses `C:\Program Files\nodejs`); there is nothing to copy into the terminal folder.
+A fallback Node.js can stay wherever its installer put it; nothing is copied into the terminal folder.
 
 ## Step 4 — Close a running terminal
 
-Only if step 1 reported `Terminal running`. Files cannot be replaced while it runs, and a terminal started before Node.js was installed keeps the old `PATH` (terminal 0.0.5 and older then report "没找到 node"). Opening the exe again only brings back the running instance; it does not restart it.
+Only if step 1 reported `Terminal running`. Files cannot be replaced while it runs, and an old terminal (0.0.5 and older) still needs a system Node.js. Opening the exe again only brings back the running instance; it does not restart it.
 
 Ask the user: *in the notification area (bottom-right of the taskbar), right-click the 格鲁菲终端 icon → 「退出（停止 F10 助手服务）」*. Then wait until no process from the install folder is left (on quit the terminal may finish a downloaded update first):
 
@@ -276,7 +274,7 @@ foreach ($l in $links) {
 
 ## Step 8 — First start and data-sync check
 
-Start the terminal **through Explorer**: it then gets Explorer's current environment (with the new Node.js in `PATH`) and is not tied to your shell, so it keeps running after you finish.
+Start the terminal **through Explorer**: it then gets Explorer's current environment and is not tied to your shell, so it keeps running after you finish.
 
 ```powershell
 $dir = Join-Path $env:USERPROFILE 'GlupyTerminal'
@@ -308,9 +306,9 @@ if (-not $start.ok -and $start.error -match 'node') { "NODE PROBLEM: $($start.er
 
 | Result | Meaning |
 |---|---|
-| `sync state: done` | Node.js works; guides and panels are synced |
+| `sync state: done` | The bundled Node.js works; guides and panels are synced |
 | `sync state: running` (after 5 min) | First sync of a new install can take long; it continues in the background. Fine |
-| `NODE PROBLEM: …` | The terminal cannot find Node.js. Check step 3's verify block; then close the terminal (step 4) and start it again with the block above |
+| `NODE PROBLEM: …` | `runtime\node\node.exe` is missing (often removed by antivirus). Re-extract it from the release zip; if it keeps disappearing, use the Node.js fallback in step 3, then close (step 4) and start the terminal again |
 | `sync state: error` + network words (`fetch failed`, `ENOTFOUND`, `ETIMEDOUT`) | gamekee (the wiki) is unreachable from this network. Not an install problem; the terminal retries at every start and the user can press 「立即同步」 on the 配队 · 选轴 page |
 
 Full sync output: `$dir\captures\logs\guide-sync.log`.
@@ -339,7 +337,7 @@ Success = the plugin appears in `LogOutput.log`, a recent `account-*.json` snaps
 A short summary in the user's language:
 
 - install folder, and whether it was a new install or an update;
-- what was installed: Node.js (version, where), WebView2, BepInEx (new or already there), the plugin (where the old one was backed up, if any);
+- what was installed: WebView2, BepInEx (new or already there), the plugin (where the old one was backed up, if any);
 - the shortcuts created (and autostart if chosen);
 - the data-sync result from step 8;
 - what is left for them, if anything (start the game, F10, a pending UAC or SmartScreen prompt);
@@ -349,7 +347,7 @@ A short summary in the user's language:
 
 | Symptom | Fix |
 |---|---|
-| Guides / panels never update, "没找到 node" | Node.js is missing, older than 18, or the terminal was started before Node.js was installed and still runs (often hidden in the tray; opening the exe again only shows that old instance). Install Node.js LTS (step 3), quit the terminal from the tray (step 4), open it again (step 8). Terminal versions after 0.0.5 also look up the fresh `PATH` from the registry and the usual install folders, so pressing 「立即同步」 on the 配队 · 选轴 page is enough there. Node.js can live anywhere; the official installer's default `C:\Program Files\nodejs` is fine |
+| Guides / panels never update, "没找到 node" | From 0.0.6 the terminal uses `runtime\node\node.exe` in its own folder; it was probably removed by antivirus. Re-extract the release zip (keep `captures\`), or add the folder to the antivirus exclusions. Terminal 0.0.5 and older need a system Node.js LTS (step 3 fallback), and a terminal started before that install must be quit from the tray (step 4) and opened again |
 | F10 does nothing, no `AccountSnapshot` in the log | Check `HideManagerGameObject = true`; check `doorstop_config.ini` has `enabled=true`; make sure there is only one `AccountSnapshot.dll` under `BepInEx\plugins` |
 | Plugin loaded but silent | Read the Unity log `%USERPROFILE%\AppData\LocalLow\Gamfs\BrownDust II\Player.log` |
 | Popup: "游戏客户端已经更新…还没有适配" | The game updated and the plugin switched itself off (the game itself is fine). A newer GlupyTerminal release is needed. From 0.0.5 the terminal's auto update (on by default, Settings → 自动更新) downloads it and swaps the new plugin into the game once the game is closed; status in `captures\update\update-state.json` and `captures\update\update.log`. On 0.0.4 or older, or with auto update off, repeat steps 4–6 when the release is out |

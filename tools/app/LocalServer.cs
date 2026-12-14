@@ -849,10 +849,17 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
     // 终端进程的 PATH 是它启动那一刻的快照：终端开着（或缩在托盘里）时才装的 Node.js 按这个 PATH 找不到，
     // 再次双击程序也只会唤起这个旧进程。所以依次看：本进程 PATH → 注册表里最新的系统 / 用户 PATH（含 nvm-windows 的 NVM_SYMLINK）
     // → 常见安装位置（官方安装包、解压版放在 %LOCALAPPDATA%\Programs\nodejs、scoop）。都没有返回 ""。
-    public const string NodeMissing = "没找到 Node.js（node.exe）：请安装 Node.js LTS（https://nodejs.org/ ），装好后在「配队 · 选轴」页点「立即同步」，或重开终端";
+    public const string NodeMissing = "没找到 Node.js（node.exe）：发布包里的 runtime\\node\\node.exe 不见了（可能被杀毒软件删了），请重新下载解压发布包，或安装 Node.js LTS（https://nodejs.org/ ），然后在「配队 · 选轴」页点「立即同步」，或重开终端";
 
     public static string NodeExe()
     {
+        // 发布包自带的便携 node（tools/package-release.ps1 放进 runtime\node\），有就用它，玩家不用自己装 Node.js
+        try
+        {
+            string bundled = Path.Combine(Program.Root ?? "", "runtime", "node", "node.exe");
+            if (File.Exists(bundled)) return bundled;
+        }
+        catch { }
         var dirs = new List<string>();
         foreach (EnvironmentVariableTarget target in new[] { EnvironmentVariableTarget.Process, EnvironmentVariableTarget.Machine, EnvironmentVariableTarget.User })
         {

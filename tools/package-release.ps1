@@ -38,7 +38,35 @@ if (-not (Test-Path $plugin)) { throw "缺少 $plugin" }
 [void](New-Item -ItemType Directory -Force -Path (Join-Path $app 'plugin'))
 Copy-Item -LiteralPath $plugin -Destination (Join-Path $app 'plugin\AccountSnapshot.dll')
 
-# 4. 压缩（非 ASCII 文件名带 UTF-8 标记）
+# 4. 便携 node：runtime\node\node.exe（终端同步攻略库 / 刷新立绘用，玩家不必自己装 Node.js）
+#    取 nodejs.org 最新 LTS 的 win-x64 zip，按官方 SHASUMS256.txt 校验，缓存在 dist\cache\
+$cache = Join-Path $dist 'cache'
+[void](New-Item -ItemType Directory -Force -Path $cache)
+$nodeIndex = Invoke-RestMethod 'https://nodejs.org/dist/index.json'   # 整个数组是一个对象，先存变量再管道才会逐项展开
+$lts = ($nodeIndex | Where-Object { $_.lts } | Select-Object -First 1).version
+if (-not $lts) { throw '读不到 Node.js LTS 版本' }
+$nodeZipName = "node-$lts-win-x64.zip"
+$nodeZip = Join-Path $cache $nodeZipName
+$sums = (Invoke-WebRequest "https://nodejs.org/dist/$lts/SHASUMS256.txt").Content
+$want = ([regex]::Match($sums, '(?m)^([0-9a-f]{64})\s+' + [regex]::Escape($nodeZipName) + '$')).Groups[1].Value
+if (-not $want) { throw "SHASUMS256.txt 里没有 $nodeZipName" }
+if (-not (Test-Path $nodeZip) -or (Get-FileHash -Algorithm SHA256 $nodeZip).Hash -ne $want.ToUpper()) {
+    Invoke-WebRequest "https://nodejs.org/dist/$lts/$nodeZipName" -OutFile $nodeZip
+    if ((Get-FileHash -Algorithm SHA256 $nodeZip).Hash -ne $want.ToUpper()) { throw "$nodeZipName 校验失败" }
+}
+$nodeDir = Join-Path $app 'runtime\node'
+[void](New-Item -ItemType Directory -Force -Path $nodeDir)
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$za = [IO.Compression.ZipFile]::OpenRead($nodeZip)
+try {
+    foreach ($e in $za.Entries) {
+        if ($e.Name -in 'node.exe', 'LICENSE') { [IO.Compression.ZipFileExtensions]::ExtractToFile($e, (Join-Path $nodeDir $e.Name), $true) }
+    }
+} finally { $za.Dispose() }
+if (-not (Test-Path (Join-Path $nodeDir 'node.exe'))) { throw "$nodeZipName 里没有 node.exe" }
+Write-Host "便携 Node.js $lts"
+
+# 5. 压缩（非 ASCII 文件名带 UTF-8 标记）
 if (Test-Path $zip) { Remove-Item -Force $zip }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($app, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)

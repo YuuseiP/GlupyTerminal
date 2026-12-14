@@ -1,5 +1,16 @@
 # 更新记录 / Changelog
 
+## 0.0.6 · 2026-12-14
+
+不用再装 Node.js：发布包自带攻略同步要用的运行环境；一键日常里镜中之战 / 黄金竞技场转到后台打，不再卡住别的日常。No more Node.js install: the package now ships the runtime that guide sync needs; Mirror War / Golden Arena battles run in the background during the daily run instead of blocking it.
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.0.6 · 游戏内助手插件 `AccountSnapshot.dll` 0.0.6 · 便携 Node.js（`runtime\node\node.exe`，官方 LTS 原版）· 适配的游戏客户端与 0.0.1 相同 / same supported game client as 0.0.1。0.0.5 会自动更新到这一版并把新插件换进游戏；0.0.4 及更早要手动覆盖一次（见 README「升级到新版」）/ 0.0.5 updates itself and swaps the new plugin in; 0.0.4 and older need one manual overwrite (see README "Upgrading").
+
+- 发布包自带便携 Node.js（`runtime\node\node.exe`，从 nodejs.org 取官方 LTS 版并核对 SHA-256）：攻略库同步、毕业面板和立绘缓存直接用它，**不用再自己装 Node.js**，也不会再因为 PATH 没刷新报「没找到 node」。包里这份不见了（比如被杀毒软件删掉）才会退回去找电脑上装的 Node.js。发布包因此从约 2 MB 变成约 40 MB。The package ships a portable Node.js (`runtime\node\node.exe`, the official LTS build from nodejs.org, SHA-256 verified). Guide sync, graduation panels and the art cache use it directly, so **installing Node.js is no longer needed** and "没找到 node" caused by a stale PATH is gone. A system Node.js is used only if this copy is missing (e.g. removed by antivirus). The package grows from about 2 MB to about 40 MB.
+- 终端找电脑上的 Node.js 时不再只看它启动那一刻的 PATH：每次同步前重新读注册表里最新的 PATH 和常见安装位置，问题反馈报告写出用的是哪个 node。The terminal no longer relies on the PATH from when it started when looking for a system Node.js: it re-reads the latest PATH and the usual install folders before every sync, and the feedback report shows which node was used.
+- 一键日常 · 镜中之战 / 黄金竞技场自动打：服务器接受第一批后转到后台打，一键日常接着做别的项（那一行显示「后台进行中」和进度）；两种可以同时打；任务、成就、通行证、收尾这几项会等战斗打完再做；一轮做完而战斗还没打完时，打完会自动记结果。行内「中断」只停这一项，顶部「停止」照旧停下全部。F10 和终端日常页一起显示。Daily run · Mirror War / Golden Arena auto battle: once the server accepts the first batch the battles continue in the background while the daily run moves on (the row shows "后台进行中" with progress); both can run at the same time; missions, achievements, pass and wrap-up wait for the battles to finish; if the run ends first, results are recorded when the battles finish. The row's "中断" stops only that task; the top "停止" still stops everything. Shown in both F10 and the terminal's daily page.
+- 给 AI agent 的安装文档 `AGENT_INSTALL.md` 重写成从零一条龙（预检 → 一次确认 → 环境 → 校验下载 → 插件 → 快捷方式 → 启动并核对同步），这一版起不再安装 Node.js。The AI agent install guide `AGENT_INSTALL.md` is rewritten as a single from-scratch flow (preflight → one consent → environment → verified download → plugin → shortcuts → start and check sync); from this version it no longer installs Node.js.
+
 ## 0.0.5 · 2026-12-11
 
 新功能：终端自动检查更新、自动更新（默认开启），更新后自动把新的游戏内助手插件换进游戏。New: the terminal checks for and installs updates automatically (on by default) and swaps the new in-game plugin in after updating.

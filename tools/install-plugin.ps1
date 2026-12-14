@@ -87,8 +87,10 @@ Say ('格鲁菲终端 · 助手插件安装' + $(if ($Check) { '（只检查，�
 Say ('终端文件夹：' + $root)
 
 # ---------- 环境（只报告，不影响安装） ----------
-# 找 node.exe，和终端自己找的顺序一样（tools\app\LocalServer.cs 的 NodeExe）：当前 PATH → 注册表里最新的系统 / 用户 PATH → 常见安装位置
+# 找 node.exe，和终端自己找的顺序一样（tools\app\LocalServer.cs 的 NodeExe）：发布包自带的 runtime\node\node.exe → 当前 PATH → 注册表里最新的系统 / 用户 PATH → 常见安装位置
 function Find-NodeExe {
+    $bundled = Join-Path $root 'runtime\node\node.exe'
+    if (Test-Path -LiteralPath $bundled) { return $bundled }
     $dirs = New-Object System.Collections.Generic.List[string]
     foreach ($t in 'Process', 'Machine', 'User') {
         $p = [Environment]::GetEnvironmentVariable('PATH', $t); if ($p) { $dirs.AddRange([string[]]$p.Split(';')) }
