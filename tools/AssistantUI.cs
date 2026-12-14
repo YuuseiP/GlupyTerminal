@@ -4,6 +4,10 @@ using System.Linq;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 
+// 文件版本 = 助手版本：终端读 dll 的文件属性比新旧（tools/app/Updater.cs 的 InstallPlugin），不比的话手动覆盖终端后插件换不上
+[assembly: System.Reflection.AssemblyFileVersion(GearAssistant.AssistantVersion)]
+[assembly: System.Reflection.AssemblyInformationalVersion(GearAssistant.AssistantVersion)]
+
 // 「格鲁菲终端」游戏内 F10 面板：一个窗口分标签（总览 / 养成 / 穿戴 / 编队 / 战斗 / 钓鱼），按场景自动切页，深色主题。
 // 各功能区块（DrawOps / DrawEquip / DrawDoom / DrawBattle / DrawPvp / DrawLockAlert）在 GearAssistant.cs、GearOps.cs；
 // 这里只管窗口、主题、标签栏、自动切页，以及「洗练判断 / 按计划上阵 / 培养进度」三块。
@@ -14,7 +18,7 @@ public sealed partial class GearAssistant
     const int TabHome = 0, TabDaily = 1, TabGrow = 2, TabWear = 3, TabTeam = 4, TabBattle = 5, TabFish = 6;
     static readonly string[] TabNames = { "总览", "日常", "养成", "穿戴", "编队", "战斗", "钓鱼" };
     const int WindowId = 0x47524C46;
-    internal const string AssistantVersion = "0.1.0";   // 页脚、心跳、版本守卫弹窗都用这个（0.0.1 = 首个公开版，内部开发版号到 0.6.12 为止）
+    internal const string AssistantVersion = "0.1.1";   // 页脚、心跳、版本守卫弹窗都用这个（0.0.1 = 首个公开版，内部开发版号到 0.6.12 为止）
     const float TitleHeight = 38f, FooterHeight = 18f, MinWidth = 420f, MinHeight = 320f;
 
     int tab = TabHome;

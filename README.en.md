@@ -174,13 +174,13 @@ Manually:
 
 ## Upgrading
 
-**From 0.0.5 on the terminal updates itself** (on by default; switch to notify-only or off under Settings → 自动更新 / Auto update). It checks this repository's Releases periodically and verifies the SHA-256 of every download. The update is installed automatically when the terminal sits in the tray and the game is closed, when you quit from the tray, or the next time you open the terminal; the status bar also offers a "重启更新" (restart to update) button. The in-game plugin `AccountSnapshot.dll` shipped with the new version is swapped into the game automatically (after the game closes if it is running; the old plugin is backed up to `captures\backup\`; nothing is installed if the plugin was never installed). Replaced files are backed up to `captures\update\backup\`; snapshots, settings and plans in `captures\` are never touched.
+**From 0.0.5 on the terminal updates itself** (on by default; switch to notify-only or off under Settings → 自动更新 / Auto update). It checks this repository's Releases periodically and verifies the SHA-256 of every download. The update is installed automatically when the terminal sits in the tray and the game is closed, when you quit from the tray, or the next time you open the terminal; the status bar also offers a "重启更新" (restart to update) button. The in-game plugin `AccountSnapshot.dll` shipped with the new version is swapped into the game automatically (after the game closes if it is running; the old plugin is backed up to `captures\backup\`; nothing is installed if the plugin was never installed). From 0.1.1 the terminal also checks the in-game plugin every time it starts: if it is older than the one the terminal ships, it is replaced automatically (a newer one is left alone), so extracting a release over the folder by hand no longer needs a separate plugin install. Replaced files are backed up to `captures\update\backup\`; snapshots, settings and plans in `captures\` are never touched.
 
 0.0.4 and older have no auto update yet; upgrade those once by hand:
 
 1. Close the game and quit the terminal from the tray.
 2. Download the new `GlupyTerminal-win-x64.zip` from [Releases](https://github.com/YuuseiP/GlupyTerminal/releases/latest) and extract it over your existing terminal folder (snapshots, settings and plans in `captures\` aren't in the package, so they are kept).
-3. Double-click `install-plugin.cmd` to update the in-game plugin (the old one is backed up first).
+3. Double-click `install-plugin.cmd` to update the in-game plugin (the old one is backed up first). When upgrading to 0.1.1 or later you can skip this: the terminal swaps the plugin in by itself once it starts (after the game closes if it is running).
 4. Open the terminal and the game; the version at the bottom of the terminal sidebar and in the F10 panel footer should both show the new version. Your daily switches, options and order are kept.
 
 ## After a game update

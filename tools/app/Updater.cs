@@ -9,6 +9,8 @@
 // 4. 插件：新包里的 plugin/AccountSnapshot.dll（作者适配好、修好的游戏内助手）装完就换进游戏的 BepInEx\plugins\AccountSnapshot\；
 //    游戏开着就记成「待替换」，终端每 10 秒看一次，游戏一关就换。只替换已经装过的插件（游戏里没装就不动，装法见 install-plugin.cmd）；
 //    旧插件备份到 captures/backup/AccountSnapshot.<时间>.dll，换完写 captures/build/installed-plugin.json（和 install-plugin.ps1 同一个格式）。
+//    终端每次启动也核对一次（PluginStartupTick）：手动解压覆盖终端的玩家，包里的插件同样会换进游戏。
+//    比新旧用 dll 的文件版本（= 助手版本）：游戏里的比包里的新就不动（不降级）；没写版本的老插件算最旧。
 // 开发目录（根目录有 .git）只检查、提示，不下载也不覆盖：源码由 git 管，插件由开发者自己编译、安装。
 // 状态 captures/update/update-state.json，日志 captures/update/update.log（同时写进 captures/logs/terminal.log，问题反馈会带上）。
 // 测试用：环境变量 GLUPY_UPDATE_URL 指向一份和 GitHub API releases/latest 同格式的 JSON（可以是 file:/// 地址，里面的资产地址也可以是 file:///）；
@@ -35,8 +37,8 @@ public sealed class ReleaseInfo
 public sealed class PluginResult
 {
     // installed = 换好了；same = 游戏里已经是这一版；running = 游戏开着，等关掉；notInstalled = 游戏里没装过插件，不自动装；
-    // noGame = 找不到游戏目录；missing = 新包里没有插件；error = 复制失败（稍后重试）
-    public string Code = "", Message = "", Hash = "";
+    // noGame = 找不到游戏目录；missing = 新包里没有插件；newer = 游戏里的插件版本更高，不降级；error = 复制失败（稍后重试）
+    public string Code = "", Message = "", Hash = "", Version = "";
 }
 
 public static class UpdateCore
@@ -234,6 +236,13 @@ public static class UpdateCore
         return "";
     }
 
+    // 插件 dll 的文件版本（= 助手版本 AssistantVersion，插件 0.1.1 起才写）；没写的读出来是 0.0.0，这里当成空串
+    public static string PluginVersion(string dll)
+    {
+        string version = ExeVersion(dll);
+        return version == "" || CompareVersions(version, "0.0.0") <= 0 ? "" : version;
+    }
+
     // ---------------- 插件替换：把新包里的 AccountSnapshot.dll 换进游戏（游戏必须关着；只替换已经装过的） ----------------
     public static PluginResult InstallPlugin(string root, string dll)
     {
@@ -247,6 +256,15 @@ public static class UpdateCore
             string dest = Path.Combine(game, @"BepInEx\plugins\AccountSnapshot\AccountSnapshot.dll");
             if (!File.Exists(dest)) { result.Code = "notInstalled"; result.Message = "游戏里还没装过助手插件，不自动装（要用游戏内助手请运行 install-plugin.cmd）"; return result; }
             if (Sha256(dest) == result.Hash) { result.Code = "same"; result.Message = "游戏里的助手插件已经是新版（" + result.Hash.Substring(0, 8) + "）"; return result; }
+            // 比新旧：插件 0.1.1 起把助手版本写进了文件版本，更早的读出来是 0.0.0（算最旧）。游戏里的比终端带的还新就不动（不降级）
+            string newVersion = PluginVersion(dll), oldVersion = PluginVersion(dest);
+            result.Version = newVersion;
+            if (CompareVersions(oldVersion, newVersion) > 0)
+            {
+                result.Code = "newer";
+                result.Message = "游戏里的助手插件（" + oldVersion + "）比终端带的（" + (newVersion == "" ? "旧版" : newVersion) + "）还新，不替换";
+                return result;
+            }
             if (GameRunning()) { result.Code = "running"; result.Message = "游戏开着，关掉游戏后自动替换助手插件"; return result; }
             string backupDir = Path.Combine(root, "captures", "backup");
             Directory.CreateDirectory(backupDir);
@@ -271,7 +289,7 @@ public static class UpdateCore
             File.WriteAllText(Path.Combine(build, "installed-plugin.json"), "{ \"hash\": \"" + result.Hash + "\", \"at\": \"" + DateTime.Now.ToString("o") + "\" }", new UTF8Encoding(false));
             try { File.AppendAllText(Path.Combine(build, "install-plugin.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  自动更新换上助手插件 " + result.Hash.Substring(0, 16) + "…（原来的备份在 " + backup + "）" + Environment.NewLine, new UTF8Encoding(false)); } catch { }
             result.Code = "installed";
-            result.Message = "已把新版助手插件换进游戏（" + result.Hash.Substring(0, 8) + "，旧插件备份在 captures\\backup\\" + Path.GetFileName(backup) + "）";
+            result.Message = "已把新版助手插件换进游戏（" + (oldVersion == "" ? "旧版" : oldVersion) + " → " + (newVersion == "" ? "" : newVersion + " ") + result.Hash.Substring(0, 8) + "，旧插件备份在 captures\\backup\\" + Path.GetFileName(backup) + "）";
             return result;
         }
         catch (Exception error)
@@ -678,7 +696,8 @@ public sealed partial class LocalServer
     readonly object updateLock = new object();
     Dictionary<string, object> updateState;
     Thread updateThread;
-    DateTime updateNextCheck = DateTime.MinValue, pluginNextTry = DateTime.MinValue;
+    DateTime updateNextCheck = DateTime.MinValue, pluginNextTry = DateTime.MinValue, pluginCheckAt = DateTime.MinValue;
+    bool pluginChecked;
     long updateDone, updateTotal;
     bool updateHelperStarted, updateRestartAsked, updateCleaned;
     string updateLastError = "", updateNoticed = "";
@@ -729,6 +748,7 @@ public sealed partial class LocalServer
                 updateNextCheck = now.AddHours(6);
                 StartUpdateWork(mode == "auto" && !DevCheckout, false);
             }
+            PluginStartupTick(now, mode);
             PluginPendingTick(now);
             AutoRestartTick(mode);
         }
@@ -847,6 +867,35 @@ public sealed partial class LocalServer
             if (manual || text != updateLastError) UpdateLog("⚠ " + (version != "" ? "下载新版本 " + version : "检查更新") + "失败：" + text);
             updateLastError = text;
         }
+    }
+
+    // 启动后核对一次游戏里的插件：手动解压覆盖终端（没走自动更新）时，包里的插件也能换进游戏。
+    // 只在 auto 模式、非开发目录做；游戏里的比包里的新（newer）、没装过（notInstalled）都不动；游戏开着就记成待替换，交给 PluginPendingTick。
+    // 找不到游戏目录时 10 分钟后再看一次（插件心跳写下 gameDir 后就能找到）。
+    void PluginStartupTick(DateTime now, string mode)
+    {
+        if (pluginChecked || now < pluginCheckAt) return;
+        if (pluginCheckAt == DateTime.MinValue) { pluginCheckAt = now.AddSeconds(5); return; }
+        pluginChecked = true;
+        if (mode != "auto" || DevCheckout) return;
+        string dll = Path.Combine(Root, UpdateCore.PluginRel);
+        if (!File.Exists(dll)) return;
+        lock (updateLock) if (UpdateCore.Map(UpdState(), "pluginPending") != null) return;
+        var result = UpdateCore.InstallPlugin(Root, dll);
+        if (result.Code == "noGame") { pluginChecked = false; pluginCheckAt = now.AddMinutes(10); return; }
+        if (result.Code == "running" || result.Code == "error")
+        {
+            UpdSet(state => state["pluginPending"] = UpdateCore.Obj("version", result.Version == "" ? Program.AppVersion : result.Version, "hash", result.Hash, "at", DateTime.Now.ToString("o"), "message", result.Message));
+            UpdateLog("游戏里的助手插件和终端带的不一样：" + result.Message);
+            return;
+        }
+        if (result.Code == "installed")
+        {
+            UpdSet(state => state["plugin"] = UpdateCore.Obj("at", DateTime.Now.ToString("o"), "version", result.Version == "" ? Program.AppVersion : result.Version, "code", result.Code,
+                "ok", true, "message", result.Message, "hash", result.Hash));
+            UpdateLog(result.Message);
+        }
+        else if (result.Code == "newer") UpdateCore.Log(Root, result.Message);
     }
 
     // 更新带来的新插件：游戏一关就换进去（每 10 秒看一次；复制失败 1 分钟后再试）

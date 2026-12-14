@@ -1,5 +1,13 @@
 # 更新记录 / Changelog
 
+## 0.1.1 · 2026-12-14
+
+终端启动时自动核对游戏里的插件，旧了就换新。The terminal now checks the in-game plugin at startup and replaces it when it is outdated.
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.1.1 · 游戏内助手插件 `AccountSnapshot.dll` 0.1.1（功能同 0.1.0，dll 的文件版本里写上了助手版本 / same features as 0.1.0, the assistant version is now stored in the dll's file version）· 便携 Node.js（`runtime\node\node.exe`）· 适配的游戏客户端与 0.0.1 相同 / same supported game client as 0.0.1。0.0.5 及以上会自动更新 / 0.0.5 and newer update themselves.
+
+- 插件自动换新：以前只有终端自己走完自动更新时才会把新插件换进游戏，手动解压覆盖终端的人还得再运行 `install-plugin.cmd`。现在终端每次启动都会比较游戏里的插件和终端带的插件：游戏里的旧就换掉（游戏开着就等关掉再换，旧插件备份到 `captures\backup\`），游戏里的更新则不动，没装过插件的仍然不自动装。只在「设置 → 自动更新」为「自动」时生效。Automatic plugin refresh: the new plugin used to be swapped in only after the terminal's own auto update, so people who extracted a release by hand also had to run `install-plugin.cmd`. Now the terminal compares the in-game plugin with the one it ships every time it starts: an older one is replaced (after the game closes if it is running; the old one is backed up to `captures\backup\`), a newer one is left alone, and nothing is installed if the plugin was never installed. Only active when Settings → 自动更新 is set to automatic.
+- 数据：面板数据按 gamekee wiki 重新抓取（2026-12-14）。Data: panel data re-fetched from the gamekee wiki (2026-12-14).
 ## 0.1.0 · 2026-12-14
 
 第一个 0.1 版本：0.0.6 起不再需要自己装 Node.js，并在全新的 Windows 沙盒里从零装机实测通过（含游戏内插件）。功能与 0.0.6 相同。First 0.1 release: no Node.js install needed since 0.0.6, and the whole install was verified from scratch in a fresh Windows Sandbox, in-game plugin included. Features are the same as 0.0.6.
