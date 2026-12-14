@@ -62,7 +62,7 @@
 |---|---|
 | Windows 10 / 11（64 位） | |
 | BD2 PC 版（官方启动器安装） | 插件只适配特定客户端版本，见 [CHANGELOG](CHANGELOG.md) |
-| [BepInEx 5.4.22（x64）](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.22) | 游戏 MOD 加载器，下面有安装教程；只在 5.4.22 上验证过，不支持 BepInEx 6 |
+| [BepInEx 5.4.22（x64）](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.22)（**0.1.1 起不用自己装**） | 游戏 MOD 加载器，插件运行在它之上。0.1.1 起发布包自带官方原版，终端启动时发现游戏里没有就自动装上；只在 5.4.22 上验证过，不支持 BepInEx 6 |
 | [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) | 终端窗口用它显示界面；Windows 11 一般自带 |
 | [Node.js](https://nodejs.org/)（**0.0.6 起不用装**） | 同步攻略库、毕业面板和立绘缓存要用。0.0.6 起发布包自带便携版（`runtime\node\node.exe`），解压即用；0.0.5 及更早要自己装 LTS 版（18 以上） |
 
@@ -88,14 +88,39 @@ agent 会先检查电脑环境，把整个安装计划一次列给你确认，�
 ```text
 GlupyTerminal\
 ├─ 格鲁菲终端.exe          ← 终端本体
-├─ install-plugin.cmd      ← 一键安装插件（第 4 步可以用它代替手动操作）
 ├─ plugin\
 │  └─ AccountSnapshot.dll  ← 游戏内助手插件
+├─ runtime\
+│  ├─ node\               ← 便携 Node.js（同步攻略库用）
+│  └─ bepinex\            ← BepInEx 5.4.22 官方原版 zip（终端自动装进游戏）
+├─ install-plugin.cmd      ← 手动安装插件用（可选，见下面「手动安装 BepInEx 和插件」）
 ├─ ui\  data\  tools\ …    ← 终端的界面、数据和脚本
 └─ README.md  LICENSE …
 ```
 
-### 第 2 步：找到游戏目录
+### 第 2 步：打开终端，自动装好 BepInEx 和插件
+
+1. **先完全退出游戏**（游戏开着也行，终端会等你关掉游戏再装）。
+2. 双击 `格鲁菲终端.exe`。第一次运行时 Windows SmartScreen 可能提示「已保护你的电脑」（程序没有数字签名），点「更多信息 → 仍要运行」。
+3. 终端启动约 5 秒后会自己找到游戏目录（官方启动器记下的位置、正在运行的游戏、各盘的默认安装位置），然后：
+   - 游戏里没有 BepInEx：用终端自带的 BepInEx 5.4.22（官方原版，先核对 SHA-256，不用联网）装上；
+   - 没有助手插件：把 `plugin\AccountSnapshot.dll` 复制到 `<游戏目录>\BepInEx\plugins\AccountSnapshot\`；
+   - 打开 `BepInEx.cfg` 里必须打开的 `HideManagerGameObject`，把插件的快照目录指向本终端。
+4. 底部状态栏出现「已自动安装 BepInEx 和助手插件」就是装好了；结果和失败原因也写在「设置 → 自动更新」卡片的「游戏内助手」一行。状态栏显示「没找到游戏目录」时，启动一次游戏再关掉，终端就能从游戏进程找到目录。
+
+不想让终端动游戏目录的话，可以在「设置 → 自动更新」里选「不自动安装，只提示」，再按下面的「手动安装 BepInEx 和插件」自己装。
+
+### 第 3 步：进游戏确认
+
+1. 在终端里点「▶ 启动游戏」，或照常从官方启动器启动游戏，进到大厅（第一次加载 BepInEx 会慢一点）。
+2. 游戏里按 **F10**，出现助手面板就说明插件在工作。
+3. 回到终端「总览」，「助手连接」几步都变成完成状态，并且显示了快照时间，就全部装好了。
+
+### 手动安装 BepInEx 和插件（可选）
+
+终端会自动做这些，一般用不到。关掉了「自动安装游戏内助手」、或者想自己动手时再看。
+
+#### A. 找到游戏目录
 
 游戏目录是**含有 `BrownDust II.exe` 的文件夹**，官方启动器装的游戏一般在：
 
@@ -107,10 +132,10 @@ D:\Neowiz\Browndust2\BrownDust2_10000002
 
 下文用 `<游戏目录>` 指代它。
 
-### 第 3 步：安装 BepInEx 5
+#### B. 安装 BepInEx 5
 
 1. **完全退出游戏和官方启动器。**
-2. 下载 [`BepInEx_x64_5.4.22.0.zip`](https://github.com/BepInEx/BepInEx/releases/download/v5.4.22/BepInEx_x64_5.4.22.0.zip)（BepInEx 官方 GitHub Release，约 600 KB）。一定要选 **x64**、**5.4.x** 的 Windows 版。
+2. 用终端文件夹里自带的 `runtime\bepinex\BepInEx_x64_5.4.22.0.zip`，或从 BepInEx 官方 GitHub Release 下载 [`BepInEx_x64_5.4.22.0.zip`](https://github.com/BepInEx/BepInEx/releases/download/v5.4.22/BepInEx_x64_5.4.22.0.zip)（约 600 KB）。一定要选 **x64**、**5.4.x** 的 Windows 版。
 3. 把 zip 里的**全部内容**解压到 `<游戏目录>`，和 `BrownDust II.exe` 放在同一层：
 
    ```text
@@ -139,9 +164,9 @@ D:\Neowiz\Browndust2\BrownDust2_10000002
 
    并保存。**这一项必须改**：当前版本的游戏会在启动第一帧清掉 BepInEx 的管理对象，不改的话插件能加载，但不会有任何反应。
 
-### 第 4 步：放入插件 DLL
+#### C. 放入插件 DLL
 
-> 想省事的话：确认游戏已关闭后，双击终端文件夹里的 `install-plugin.cmd`，它会自动完成本步全部操作和第 3 步第 5 小步（自动找游戏目录、备份旧插件、只改需要的那一项设置）。如果还没装 BepInEx，可以在 PowerShell 里运行 `.\install-plugin.cmd -InstallBepInEx`，让它从官方 GitHub 下载并装好 BepInEx 5.4.22。
+> 想省事的话：确认游戏已关闭后，双击终端文件夹里的 `install-plugin.cmd`，它会自动完成 A～C 全部操作（自动找游戏目录、没装 BepInEx 就用终端自带的那份装上、备份旧插件、只改需要的那两项设置）。
 
 手动操作：
 
@@ -162,13 +187,6 @@ D:\Neowiz\Browndust2\BrownDust2_10000002
 
    文件里已有其它内容时，只改 `[Export]` 下的 `Directory` 这一行，其余保持不变。不设置的话插件会把快照写到 `<游戏目录>\AccountSnapshots`，终端就读不到。
 
-### 第 5 步：启动和确认
-
-1. 双击 `格鲁菲终端.exe`。第一次运行时 Windows SmartScreen 可能提示「已保护你的电脑」（程序没有数字签名），点「更多信息 → 仍要运行」。
-2. 在终端里点「▶ 启动游戏」，或照常从官方启动器启动游戏，进到大厅。
-3. 游戏里按 **F10**，出现助手面板就说明插件在工作。
-4. 回到终端「总览」，「助手连接」几步都变成完成状态，并且显示了快照时间，就全部装好了。
-
 ## 日常使用
 
 - 终端和游戏都开着时，终端会让插件在你切到终端窗口时刷新一次快照；也可以点状态栏的「⟳ 手动快照」。
@@ -178,18 +196,18 @@ D:\Neowiz\Browndust2\BrownDust2_10000002
 
 ## 升级到新版
 
-**0.0.5 起终端会自动更新**（默认开启，可在「设置 → 自动更新」改成只提示或关闭）：终端定期到本仓库的 Releases 检查新版本，下载后先核对 SHA-256；终端缩在托盘里且游戏没开时自动重启安装，托盘「退出」或下次打开终端时也会先装好，状态栏也有「重启更新」按钮。新版本带来的游戏内助手插件 `AccountSnapshot.dll` 会自动换进游戏（游戏开着就等关掉再换，旧插件先备份到 `captures\backup\`；游戏里没装过插件的不会自动装）。0.1.1 起终端每次启动还会核对一次游戏里的插件：比终端带的旧就自动换掉（游戏里的更新则不动），手动解压覆盖终端的也不用再自己装插件。被替换的旧文件备份在 `captures\update\backup\`，`captures\` 里的快照、设置和计划不会动。
+**0.0.5 起终端会自动更新**（默认开启，可在「设置 → 自动更新」改成只提示或关闭）：终端定期到本仓库的 Releases 检查新版本，下载后先核对 SHA-256；终端缩在托盘里且游戏没开时自动重启安装，托盘「退出」或下次打开终端时也会先装好，状态栏也有「重启更新」按钮。新版本带来的游戏内助手插件 `AccountSnapshot.dll` 会自动换进游戏（游戏开着就等关掉再换，旧插件先备份到 `captures\backup\`）。0.1.1 起终端每次启动还会检查一次游戏：缺 BepInEx 或插件就装上，插件比终端带的旧就换掉（游戏里的更新则不动），手动解压覆盖终端的也不用再自己装插件。被替换的旧文件备份在 `captures\update\backup\`，`captures\` 里的快照、设置和计划不会动。
 
 0.0.4 及更早的版本还没有自动更新，要手动升级一次：
 
 1. 关掉游戏，并在托盘里退出终端。
 2. 从 [Releases](https://github.com/YuuseiP/GlupyTerminal/releases/latest) 下载新的 `GlupyTerminal-win-x64.zip`，解压后把里面的文件覆盖到原来的终端文件夹（`captures\` 里的快照、设置和计划不在发布包里，覆盖不会动到它们）。
-3. 双击 `install-plugin.cmd` 更新游戏里的插件（旧插件会先备份）。升级到 0.1.1 及以后可以跳过这一步：打开终端后它会自己把插件换上（游戏开着就等关掉再换）。
+3. 打开终端：0.1.1 起它会自己把新插件换进游戏（游戏开着就等关掉再换，旧插件先备份），不用再运行 `install-plugin.cmd`。
 4. 打开终端和游戏，终端侧栏底部和 F10 面板页脚显示的版本号应该都是新版本。改过的日常开关、选项和顺序都会保留。
 
 ## 游戏更新后
 
-插件带版本守卫：检测到游戏客户端变了，就自动停用 F7 / F10 / F11 和快照采集，并弹窗说明（游戏本身照常玩）。这时请等本仓库发布适配新客户端的插件：开着自动更新（0.0.5 起默认开启）的话，终端在插件停用期间每 30 分钟检查一次，新版一发布就自动下载，关掉游戏后自动把新插件换进去，不用手动操作；没开自动更新时，下载新版后按 [第 4 步](#第-4-步放入插件-dll) 替换 `AccountSnapshot.dll`（或重新运行 `install-plugin.cmd`）。
+插件带版本守卫：检测到游戏客户端变了，就自动停用 F7 / F10 / F11 和快照采集，并弹窗说明（游戏本身照常玩）。这时请等本仓库发布适配新客户端的插件：开着自动更新（0.0.5 起默认开启）的话，终端在插件停用期间每 30 分钟检查一次，新版一发布就自动下载，关掉游戏后自动把新插件换进去，不用手动操作；没开自动更新时，下载新版后按 [手动放入插件](#c-放入插件-dll) 替换 `AccountSnapshot.dll`（或重新运行 `install-plugin.cmd`）。
 
 ## 卸载
 
@@ -202,6 +220,7 @@ D:\Neowiz\Browndust2\BrownDust2_10000002
 | 现象 | 排查 |
 |---|---|
 | 按 F10 没反应 | 确认 `BepInEx.cfg` 里 `HideManagerGameObject = true`；看 `<游戏目录>\BepInEx\LogOutput.log` 有没有 `AccountSnapshot`；插件毫无动静时再看 Unity 日志 `%USERPROFILE%\AppData\LocalLow\Gamfs\BrownDust II\Player.log` |
+| 状态栏显示「游戏内助手没装上」或「没找到游戏目录」 | 鼠标停在上面看原因，或到「设置 → 自动更新」看「游戏内助手」一行。找不到游戏目录：启动一次游戏再关掉；装了 BepInEx 6：换成 BepInEx 5.4.22；包里文件损坏：重新下载发布包。也可以按 [手动安装 BepInEx 和插件](#手动安装-bepinex-和插件可选) 自己装 |
 | 弹窗说「游戏客户端已经更新…还没有适配」 | 见 [游戏更新后](#游戏更新后) |
 | 终端「助手连接」一直没变绿 / 没有快照 | 检查 `local.browndust.snapshot.cfg` 的 `Directory` 是否指向 `<终端文件夹>\captures\account`；可运行 `install-plugin.cmd -Check` 自检 |
 | 终端窗口空白 | 安装 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) |

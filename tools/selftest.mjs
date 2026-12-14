@@ -1081,6 +1081,18 @@ guard('自动更新', () => {
   if (!/id="update"/.test(settings) || !/upd-apply/.test(settings)) problems.push('设置页没有「自动更新」卡片');
   if (!/'update-apply'/.test(appJs) || !/App\.applyUpdate = /.test(appJs)) problems.push('状态栏没接上「重启更新」按钮');
   if (!/Mode\(string root\)[\s\S]{0,200}: "auto"/.test(cs)) problems.push('updateMode 默认值不是 auto（要求默认开启）');
+  // 0.1.1：启动时缺 BepInEx / 插件就装（EnsureAssistant），BepInEx 用发布包自带的那份
+  const bepRel = constOf('BepInExRel'), bepSha = constOf('BepInExSha');
+  const installer = read('tools', 'install-plugin.ps1');
+  if (!bepRel || !bepSha) problems.push('Updater.cs 没有 BepInExRel / BepInExSha');
+  else {
+    if (!pack.includes(`'${bepRel.split('\\').pop()}'`) || !pack.includes(`'${bepSha}'`)) problems.push('package-release.ps1 打进包的 BepInEx 和 Updater.cs 的 BepInExRel / BepInExSha 对不上');
+    if (!installer.includes(bepRel) || !installer.includes(`'${bepSha}'`)) problems.push('install-plugin.ps1 自带 BepInEx 的路径 / 哈希和 Updater.cs 对不上');
+  }
+  if (!/EnsureAssistant\(Root, [^;]*UpdateCore\.AutoInstall\(Root\)/.test(cs)) problems.push('PluginStartupTick 没按「自动安装游戏内助手」开关调 EnsureAssistant');
+  if (!/AutoInstall\(string root\)[\s\S]{0,300}return !\(/.test(cs)) problems.push('assistantAutoInstall 默认值不是开');
+  if (!/upd-autoinstall/.test(settings)) problems.push('设置页没有「自动安装游戏内助手」开关');
+  if (!/up\?\.assistant/.test(appJs)) problems.push('状态栏没显示游戏内助手的安装结果');
   problems.length ? fail(`自动更新：${sample(problems)}`) : ok(`自动更新：发布包 ${asset}、${exe}、${plugin} 和打包脚本一致，默认开启，接口 / 入口 / 页面都接上了`);
 });
 

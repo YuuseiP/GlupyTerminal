@@ -3,7 +3,9 @@
 #
 # 做的事（游戏必须关着）：
 #   1. 找到游戏目录（-GameDir 参数 → 运行中的游戏 → 官方启动器注册表 → 默认安装位置）
-#   2. 检查 BepInEx 5（x64）；没装时可用 -InstallBepInEx 从 GitHub 官方 Release 下载 5.4.22，或用 -BepInExZip 指定已下载的 zip
+#   2. 检查 BepInEx 5（x64）；没装时用发布包自带的 runtime\bepinex\BepInEx_x64_5.4.22.0.zip（0.1.1 起），
+#      没有自带的（从源码运行）再用 -InstallBepInEx 从 GitHub 官方 Release 下载，或用 -BepInExZip 指定已下载的 zip
+#   终端 0.1.1 起启动时会自动做下面这些（Updater.cs 的 EnsureAssistant），这个脚本留给关了自动安装、或想手动装的人
 #   3. BepInEx\config\BepInEx.cfg 打开 [Chainloader] HideManagerGameObject（BD2 2.40.15 起必须开，否则插件加载了也不动）
 #   4. 复制 AccountSnapshot.dll 到 BepInEx\plugins\AccountSnapshot\（游戏里原来的那份先备份到 captures\backup\）
 #   5. 把 BepInEx\config\local.browndust.snapshot.cfg 的 [Export] Directory 指向本终端的 captures\account（只改这一项）
@@ -11,7 +13,7 @@
 # 用法（在终端文件夹里）：
 #   powershell -ExecutionPolicy Bypass -File tools\install-plugin.ps1                   # 自动找游戏目录
 #   powershell -ExecutionPolicy Bypass -File tools\install-plugin.ps1 -GameDir "D:\Neowiz\Browndust2\BrownDust2_10000002"
-#   ... -InstallBepInEx          没装 BepInEx 时顺便下载安装（官方 GitHub Release，约 600 KB）
+#   ... -InstallBepInEx          没装 BepInEx、终端又没自带时，下载安装（官方 GitHub Release，约 600 KB）
 #   ... -BepInExZip <zip 路径>   用已经下载好的 BepInEx_x64_5.4.22.0.zip
 #   ... -Check                   只检查、报告，不改任何文件（给 agent 先摸底用）
 # 退出码：0 成功 / 1 找不到游戏 / 2 缺 BepInEx / 3 游戏开着 / 4 缺插件 DLL / 5 复制或写入失败
@@ -28,6 +30,8 @@ $root = Split-Path -Parent $PSScriptRoot
 
 $BepInExUrl = 'https://github.com/BepInEx/BepInEx/releases/download/v5.4.22/BepInEx_x64_5.4.22.0.zip'
 $BepInExSize = 622553   # GitHub Release 上这份 zip 的字节数，下载完核对，防止下了一半
+$BepInExSha = '4C149960673F0A387BA7C016C837096AB3A41309D9140F88590BB507C59EDA3F'
+$bundledBep = Join-Path $root 'runtime\bepinex\BepInEx_x64_5.4.22.0.zip'   # 发布包自带（0.1.1 起）
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
 function Say([string]$t) { Write-Host $t }
@@ -141,11 +145,15 @@ if (Test-Path -LiteralPath (Join-Path $game 'BepInEx\core\BepInEx.Core.dll')) {
     Stop-With '检测到 BepInEx 6（BepInEx.Core.dll）：本插件只支持 BepInEx 5.4.x（x64），请换成 BepInEx 5' 2
 }
 if (-not $hasBep) {
-    if ($Check) { Warn 'BepInEx 没装：安装时加 -InstallBepInEx 自动下载，或按 README 手动装' }
-    elseif (-not $InstallBepInEx -and -not $BepInExZip) {
+    if ($Check) { Warn $(if (Test-Path -LiteralPath $bundledBep) { 'BepInEx 没装：安装时会用终端自带的 BepInEx 5.4.22' } else { 'BepInEx 没装：安装时加 -InstallBepInEx 自动下载，或按 README 手动装' }) }
+    elseif (-not $InstallBepInEx -and -not $BepInExZip -and -not (Test-Path -LiteralPath $bundledBep)) {
         Stop-With ('BepInEx 没装。重新运行并加 -InstallBepInEx（自动从官方 GitHub 下载 5.4.22 x64），或按 README 手动安装：' + $BepInExUrl) 2
     } else {
         $zip = $BepInExZip
+        if (-not $zip -and (Test-Path -LiteralPath $bundledBep)) {
+            $zip = $bundledBep
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $BepInExSha) { Stop-With ('终端自带的 BepInEx 包校验不通过（文件损坏）：重新下载发布包，或加 -InstallBepInEx 从 GitHub 下载') 2 }
+        }
         if (-not $zip) {
             $zip = Join-Path ([IO.Path]::GetTempPath()) 'BepInEx_x64_5.4.22.0.zip'
             Say ('  下载 ' + $BepInExUrl)

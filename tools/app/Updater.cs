@@ -7,14 +7,18 @@
 //    什么时候装：updateMode = auto（默认）时，①终端缩在托盘里、游戏没开、没在同步 / 录问题时自动重启更新（重开后仍在托盘）；
 //    ②托盘「退出」时；③下次打开终端时（先更新再打开）。页面上也可以点「立即重启并更新」。notify = 只提示，点了才下载、安装；off = 不检查。
 // 4. 插件：新包里的 plugin/AccountSnapshot.dll（作者适配好、修好的游戏内助手）装完就换进游戏的 BepInEx\plugins\AccountSnapshot\；
-//    游戏开着就记成「待替换」，终端每 10 秒看一次，游戏一关就换。只替换已经装过的插件（游戏里没装就不动，装法见 install-plugin.cmd）；
+//    游戏开着就记成「待替换」，终端每 10 秒看一次，游戏一关就换。
 //    旧插件备份到 captures/backup/AccountSnapshot.<时间>.dll，换完写 captures/build/installed-plugin.json（和 install-plugin.ps1 同一个格式）。
-//    终端每次启动也核对一次（PluginStartupTick）：手动解压覆盖终端的玩家，包里的插件同样会换进游戏。
+//    终端每次启动也核对一次（PluginStartupTick → EnsureAssistant），0.1.1 起缺什么装什么（和 install-plugin.ps1 同样的五步）：
+//    缺 BepInEx 就解压包里自带的 runtime\bepinex\BepInEx_x64_5.4.22.0.zip；缺插件就复制 plugin\AccountSnapshot.dll；
+//    补上 BepInEx.cfg 的 HideManagerGameObject = true 和 local.browndust.snapshot.cfg 的 [Export] Directory（指向本终端的 captures\account，
+//    已经指向另一个还在的终端时不抢）。补装受设置页「自动安装游戏内助手」控制（captures/app-prefs.json 的 assistantAutoInstall，默认开）；
+//    换旧插件仍只在 updateMode = auto 时做。
 //    比新旧用 dll 的文件版本（= 助手版本）：游戏里的比包里的新就不动（不降级）；没写版本的老插件算最旧。
 // 开发目录（根目录有 .git）只检查、提示，不下载也不覆盖：源码由 git 管，插件由开发者自己编译、安装。
 // 状态 captures/update/update-state.json，日志 captures/update/update.log（同时写进 captures/logs/terminal.log，问题反馈会带上）。
 // 测试用：环境变量 GLUPY_UPDATE_URL 指向一份和 GitHub API releases/latest 同格式的 JSON（可以是 file:/// 地址，里面的资产地址也可以是 file:///）；
-// GLUPY_GAME_DIR 指向一个假的游戏目录（里面要有 BrownDust II.exe 和 BepInEx\plugins\AccountSnapshot\AccountSnapshot.dll）。
+// GLUPY_GAME_DIR 指向一个假的游戏目录（里面要有 BrownDust II.exe）；设了它时，GLUPY_GAME_RUNNING=1 表示「游戏开着」（不看真实进程）。
 // 注意：只能用 C# 5 语法（不能用 ?.、$""、out var、表达式体成员）。
 using System;
 using System.Collections;
@@ -24,6 +28,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -36,9 +41,12 @@ public sealed class ReleaseInfo
 
 public sealed class PluginResult
 {
-    // installed = 换好了；same = 游戏里已经是这一版；running = 游戏开着，等关掉；notInstalled = 游戏里没装过插件，不自动装；
-    // noGame = 找不到游戏目录；missing = 新包里没有插件；newer = 游戏里的插件版本更高，不降级；error = 复制失败（稍后重试）
-    public string Code = "", Message = "", Hash = "", Version = "";
+    // EnsureAssistant 的结果：
+    // installed = 这次装了 / 换了 / 补了设置；ok = 都齐了，什么都没动；running = 要装要换，但游戏开着，等关掉；
+    // missing = 游戏里缺 BepInEx 或插件，但「自动安装游戏内助手」关着，没装；noGame = 找不到游戏目录；
+    // noPackage = 终端文件夹里没有 plugin\AccountSnapshot.dll；bep6 = 游戏里是 BepInEx 6，不支持；error = 复制 / 解压失败（稍后重试）
+    public string Code = "", Message = "", Hash = "", Version = "", GameDir = "", Title = "";
+    public bool BepInstalled, PluginInstalled, PluginReplaced;
 }
 
 public static class UpdateCore
@@ -47,6 +55,10 @@ public static class UpdateCore
     public const string AssetName = "GlupyTerminal-win-x64.zip";
     public const string ExeName = "格鲁菲终端.exe";
     public const string PluginRel = @"plugin\AccountSnapshot.dll";
+    // 发布包自带的 BepInEx（官方 GitHub Release 原版，tools/package-release.ps1 下载并核对；大小、哈希和 install-plugin.ps1 一致）
+    public const string BepInExRel = @"runtime\bepinex\BepInEx_x64_5.4.22.0.zip";
+    public const long BepInExSize = 622553;
+    public const string BepInExSha = "4C149960673F0A387BA7C016C837096AB3A41309D9140F88590BB507C59EDA3F";
     public const int MaxAutoAttempts = 2;   // 同一个版本自动安装最多试两次，免得失败了反复重启
     static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 64 };
     static readonly object stateLock = new object(), logLock = new object();
@@ -170,6 +182,14 @@ public static class UpdateCore
         return mode == "notify" || mode == "off" ? mode : "auto";
     }
 
+    // 设置页「自动安装游戏内助手」：captures/app-prefs.json 的 assistantAutoInstall，没写 = 开
+    public static bool AutoInstall(string root)
+    {
+        object value;
+        var prefs = ReadJsonFile(PrefsFile(root));
+        return !(prefs != null && prefs.TryGetValue("assistantAutoInstall", out value) && value is bool && !(bool)value);
+    }
+
     public static Version ParseVersion(string text)
     {
         Match match = Regex.Match(text ?? "", @"\d+(\.\d+){1,3}");
@@ -209,16 +229,67 @@ public static class UpdateCore
 
     public static bool GameRunning()
     {
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GLUPY_GAME_DIR"))) return Environment.GetEnvironmentVariable("GLUPY_GAME_RUNNING") == "1";
         try { return Process.GetProcessesByName("BrownDust II").Length > 0; } catch { return false; }
     }
 
-    // 游戏目录：测试用环境变量 → 插件心跳 assistant-status.json 里记下的 gameDir → 官方启动器注册表（和 LocalServer.ResolveGameDir 同一套来源）
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+
+    // 正在运行的游戏进程所在目录（PROCESS_QUERY_LIMITED_INFORMATION，不需要管理员）
+    static string RunningGameDir()
+    {
+        try
+        {
+            foreach (var process in Process.GetProcessesByName("BrownDust II"))
+                using (process)
+                {
+                    IntPtr handle = OpenProcess(0x1000, false, process.Id);
+                    if (handle == IntPtr.Zero) continue;
+                    try
+                    {
+                        var name = new StringBuilder(1024);
+                        int size = name.Capacity;
+                        if (QueryFullProcessImageName(handle, 0, name, ref size)) return Path.GetDirectoryName(name.ToString());
+                    }
+                    finally { CloseHandle(handle); }
+                }
+        }
+        catch { }
+        return "";
+    }
+
+    // 游戏目录：测试用环境变量 → 插件心跳 assistant-status.json 里记下的 gameDir → 正在运行的游戏进程 → 官方启动器注册表 → 各盘默认安装位置
+    // （和 tools/find-game.ps1 同一套来源）
     public static string FindGameDir(string root)
     {
         string test = Environment.GetEnvironmentVariable("GLUPY_GAME_DIR");
         if (!string.IsNullOrEmpty(test)) return Directory.Exists(test) ? test : "";
         string dir = Str(ReadJsonFile(Path.Combine(root, "captures", "account", "assistant-status.json")), "gameDir");
         if (dir != "" && File.Exists(Path.Combine(dir, "BrownDust II.exe"))) return dir;
+        dir = RunningGameDir();
+        if (dir != "" && File.Exists(Path.Combine(dir, "BrownDust II.exe"))) return dir;
+        dir = StarterDir();
+        if (dir != "") return dir;
+        try
+        {
+            foreach (var drive in DriveInfo.GetDrives())
+            {
+                if (drive.DriveType != DriveType.Fixed || !drive.IsReady) continue;
+                foreach (string rel in new[] { @"Neowiz\Browndust2\BrownDust2_10000002", @"Program Files\Neowiz\Browndust2\BrownDust2_10000002" })
+                {
+                    string path = Path.Combine(drive.RootDirectory.FullName, rel);
+                    if (File.Exists(Path.Combine(path, "BrownDust II.exe"))) return path;
+                }
+            }
+        }
+        catch { }
+        return "";
+    }
+
+    static string StarterDir()
+    {
         try
         {
             using (var starter = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Neowiz\BrownDust2Starter"))
@@ -243,61 +314,281 @@ public static class UpdateCore
         return version == "" || CompareVersions(version, "0.0.0") <= 0 ? "" : version;
     }
 
-    // ---------------- 插件替换：把新包里的 AccountSnapshot.dll 换进游戏（游戏必须关着；只替换已经装过的） ----------------
-    public static PluginResult InstallPlugin(string root, string dll)
+    // ---------------- 游戏内助手：缺什么装什么（BepInEx、插件、两项设置），旧插件换新（游戏必须关着） ----------------
+    // install = 「自动安装游戏内助手」开着：缺 BepInEx / 插件就装，补 HideManagerGameObject 和快照目录；
+    // replace = 自动更新是「自动」档：游戏里的插件比包里的旧就换（不降级）。两个都 false 时只检查、报告。
+    public static PluginResult EnsureAssistant(string root, string dll, bool install, bool replace)
     {
         var result = new PluginResult();
         try
         {
-            if (!File.Exists(dll)) { result.Code = "missing"; result.Message = "新版本里没有 plugin\\AccountSnapshot.dll，跳过插件替换"; return result; }
+            if (!File.Exists(dll)) { result.Code = "noPackage"; result.Message = "终端文件夹里没有 plugin\\AccountSnapshot.dll（发布包不完整），装不了游戏内助手：重新下载发布包"; return result; }
             result.Hash = Sha256(dll);
+            result.Version = PluginVersion(dll);
             string game = FindGameDir(root);
-            if (game == "") { result.Code = "noGame"; result.Message = "找不到游戏目录，没替换插件（先启动一次游戏，或运行 install-plugin.cmd 装插件）"; return result; }
+            if (game == "") { result.Code = "noGame"; result.Message = "找不到游戏目录（没用官方启动器装游戏？）：启动一次游戏，终端会从游戏进程找到目录，关掉游戏后自动装"; return result; }
+            result.GameDir = game;
+            if (File.Exists(Path.Combine(game, @"BepInEx\core\BepInEx.Core.dll")))
+            {
+                result.Code = "bep6"; result.Message = "游戏里装的是 BepInEx 6，助手插件只支持 BepInEx 5.4（x64）：换成 BepInEx 5 后重开终端"; return result;
+            }
+            string core = Path.Combine(game, @"BepInEx\core\BepInEx.dll");
+            bool hasBep = File.Exists(core) && File.Exists(Path.Combine(game, "winhttp.dll"));
             string dest = Path.Combine(game, @"BepInEx\plugins\AccountSnapshot\AccountSnapshot.dll");
-            if (!File.Exists(dest)) { result.Code = "notInstalled"; result.Message = "游戏里还没装过助手插件，不自动装（要用游戏内助手请运行 install-plugin.cmd）"; return result; }
-            if (Sha256(dest) == result.Hash) { result.Code = "same"; result.Message = "游戏里的助手插件已经是新版（" + result.Hash.Substring(0, 8) + "）"; return result; }
-            // 比新旧：插件 0.1.1 起把助手版本写进了文件版本，更早的读出来是 0.0.0（算最旧）。游戏里的比终端带的还新就不动（不降级）
-            string newVersion = PluginVersion(dll), oldVersion = PluginVersion(dest);
-            result.Version = newVersion;
-            if (CompareVersions(oldVersion, newVersion) > 0)
+            bool hasPlugin = File.Exists(dest);
+            string oldVersion = hasPlugin ? PluginVersion(dest) : "";
+            // 插件：install = 没装；replace = 比包里的旧（或一样新但内容不同）；newer = 比包里的新，不降级；"" = 就是这一份
+            string plugin = !hasPlugin ? "install" : Sha256(dest) == result.Hash ? "" : CompareVersions(oldVersion, result.Version) > 0 ? "newer" : "replace";
+            string bepCfg = Path.Combine(game, @"BepInEx\config\BepInEx.cfg");
+            string snapCfg = Path.Combine(game, @"BepInEx\config\local.browndust.snapshot.cfg");
+            bool needHide = !string.Equals(GetIni(bepCfg, "Chainloader", "HideManagerGameObject"), "true", StringComparison.OrdinalIgnoreCase);
+            string account = Path.Combine(root, "captures", "account");
+            string curDir = GetIni(snapCfg, "Export", "Directory") ?? "";
+            string other = SamePath(curDir, account) ? "" : OtherTerminal(curDir);
+            bool needDir = !SamePath(curDir, account) && other == "";
+
+            var notes = new List<string>();
+            if (plugin == "newer") notes.Add("游戏里的助手插件（" + oldVersion + "）比终端带的（" + (result.Version == "" ? "旧版" : result.Version) + "）新，不替换");
+            if (plugin == "replace" && !replace) notes.Add("游戏里的助手插件比终端带的旧，自动更新不是「自动」档，没替换（到设置页改回「自动」，或运行 install-plugin.cmd）");
+            if (other != "") notes.Add("快照目录指向另一个终端（" + other + "），没改；要改成本终端运行 install-plugin.cmd");
+            if (hasBep)
             {
-                result.Code = "newer";
-                result.Message = "游戏里的助手插件（" + oldVersion + "）比终端带的（" + (newVersion == "" ? "旧版" : newVersion) + "）还新，不替换";
+                string door = Path.Combine(game, "doorstop_config.ini");
+                string enabled = GetIni(door, "UnityDoorstop", "enabled");
+                if (enabled != null && enabled.Equals("false", StringComparison.OrdinalIgnoreCase)) notes.Add("doorstop_config.ini 里 enabled=false：BepInEx 被关掉了，改成 true 插件才会加载");
+            }
+            string note = notes.Count == 0 ? "" : "；" + string.Join("；", notes);
+
+            if (!install && (!hasBep || plugin == "install"))
+            {
+                result.Code = "missing";
+                result.Message = "游戏里没装" + (!hasBep && plugin == "install" ? " BepInEx 和助手插件" : !hasBep ? " BepInEx" : "助手插件") +
+                    "（已关闭「自动安装游戏内助手」）：到「设置 → 自动更新」打开，或运行 install-plugin.cmd" + note;
                 return result;
             }
-            if (GameRunning()) { result.Code = "running"; result.Message = "游戏开着，关掉游戏后自动替换助手插件"; return result; }
-            string backupDir = Path.Combine(root, "captures", "backup");
-            Directory.CreateDirectory(backupDir);
-            string backup = Path.Combine(backupDir, "AccountSnapshot." + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".dll");
-            File.Copy(dest, backup, true);
-            Exception last = null;
-            for (int attempt = 0; attempt < 10; attempt++)
+            var todo = new List<string>();
+            if (install && !hasBep) todo.Add("装 BepInEx 5.4.22");
+            if (install && plugin == "install") todo.Add("装助手插件");
+            if (replace && plugin == "replace") todo.Add("换新版助手插件");
+            if (install && needHide) todo.Add("打开 BepInEx.cfg 的 HideManagerGameObject");
+            if (install && needDir) todo.Add("把快照目录指向本终端");
+            if (todo.Count == 0)
             {
-                try { File.Copy(dll, dest, true); last = null; break; }
-                catch (Exception error) { last = error; Thread.Sleep(500); }
-            }
-            if (last != null) throw last;
-            if (Sha256(dest) != result.Hash)
-            {
-                try { File.Copy(backup, dest, true); } catch { }
-                result.Code = "error"; result.Message = "替换后哈希对不上，已换回原来的插件";
+                result.Code = "ok";
+                result.Message = "游戏内助手已就绪：BepInEx " + FileVersionOf(core) + "，助手插件 " + (oldVersion == "" ? "（没写版本的老插件）" : oldVersion) +
+                    (plugin == "" ? "（和终端带的同一份）" : "") + note;
                 return result;
             }
-            try { File.Delete(dest + ":Zone.Identifier"); } catch { }
-            string build = Path.Combine(root, "captures", "build");
-            Directory.CreateDirectory(build);
-            File.WriteAllText(Path.Combine(build, "installed-plugin.json"), "{ \"hash\": \"" + result.Hash + "\", \"at\": \"" + DateTime.Now.ToString("o") + "\" }", new UTF8Encoding(false));
-            try { File.AppendAllText(Path.Combine(build, "install-plugin.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  自动更新换上助手插件 " + result.Hash.Substring(0, 16) + "…（原来的备份在 " + backup + "）" + Environment.NewLine, new UTF8Encoding(false)); } catch { }
+            if (GameRunning()) { result.Code = "running"; result.Message = "游戏开着，关掉游戏后自动" + string.Join("、", todo) + note; return result; }
+
+            var done = new List<string>();
+            if (install && !hasBep)
+            {
+                InstallBepInEx(root, game);
+                result.BepInstalled = true;
+                done.Add("装好 BepInEx " + FileVersionOf(core));
+            }
+            if (install && needHide)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(bepCfg));
+                SetIni(bepCfg, "Chainloader", "HideManagerGameObject", "true");
+                done.Add("打开 HideManagerGameObject");
+            }
+            if ((install && plugin == "install") || (replace && plugin == "replace"))
+            {
+                string backup = CopyPlugin(root, dll, dest, result.Hash);
+                if (plugin == "install") { result.PluginInstalled = true; done.Add("装好助手插件 " + (result.Version == "" ? "" : result.Version + " ") + result.Hash.Substring(0, 8)); }
+                else
+                {
+                    result.PluginReplaced = true;
+                    done.Add("把新版助手插件换进游戏（" + (oldVersion == "" ? "旧版" : oldVersion) + " → " + (result.Version == "" ? "" : result.Version + " ") + result.Hash.Substring(0, 8) +
+                        "，旧插件备份在 captures\\backup\\" + Path.GetFileName(backup) + "）");
+                }
+            }
+            if (install && needDir)
+            {
+                Directory.CreateDirectory(account);
+                Directory.CreateDirectory(Path.GetDirectoryName(snapCfg));
+                SetIni(snapCfg, "Export", "Directory", account);
+                done.Add("快照目录指向本终端");
+            }
             result.Code = "installed";
-            result.Message = "已把新版助手插件换进游戏（" + (oldVersion == "" ? "旧版" : oldVersion) + " → " + (newVersion == "" ? "" : newVersion + " ") + result.Hash.Substring(0, 8) + "，旧插件备份在 captures\\backup\\" + Path.GetFileName(backup) + "）";
+            result.Title = result.BepInstalled ? (result.PluginInstalled ? "已自动安装 BepInEx 和助手插件" : "已自动安装 BepInEx")
+                : result.PluginInstalled ? "已自动安装助手插件" : result.PluginReplaced ? "已换上新版助手插件" : "已补好游戏内助手的设置";
+            result.Message = (done.Count == 1 && result.PluginReplaced ? "已" + done[0] : "已自动" + string.Join("、", done)) +
+                (result.BepInstalled ? "（首次启动游戏加载 BepInEx 会慢一些）" : "") + note;
             return result;
         }
         catch (Exception error)
         {
             result.Code = "error";
-            result.Message = "替换助手插件失败：" + error.Message;
+            result.Message = "安装游戏内助手失败：" + error.Message;
             return result;
         }
+    }
+
+    // 存进 update-state.json 的 plugin（设置页「游戏内助手」一行、状态栏用）
+    public static Dictionary<string, object> PluginRecord(PluginResult result, string version)
+    {
+        bool ok = result.Code == "installed" || result.Code == "ok";
+        return Obj("at", DateTime.Now.ToString("o"), "version", version, "code", result.Code, "ok", ok, "message", result.Message, "hash", result.Hash,
+            "title", result.Title, "bep", result.BepInstalled, "fresh", result.PluginInstalled, "replaced", result.PluginReplaced, "gameDir", result.GameDir);
+    }
+
+    // 自动更新装完后由更新助手调：开关照设置页，换旧插件总是做（这时就是在装新版本）
+    public static PluginResult InstallPlugin(string root, string dll)
+    {
+        return EnsureAssistant(root, dll, AutoInstall(root), true);
+    }
+
+    // 解压包里自带的 BepInEx 到游戏目录：先核对大小和 SHA-256；已有的 doorstop_config.ini 不覆盖（玩家可能改过）；winhttp.dll 最后写
+    static void InstallBepInEx(string root, string game)
+    {
+        string zip = Path.Combine(root, BepInExRel);
+        if (!File.Exists(zip)) throw new Exception("终端文件夹里没有 " + BepInExRel + "（发布包不完整）：重新下载发布包，或运行 install-plugin.cmd -InstallBepInEx");
+        if (new FileInfo(zip).Length != BepInExSize || Sha256(zip) != BepInExSha) throw new Exception("终端带的 BepInEx 包校验不通过（文件损坏）：重新下载发布包");
+        string full = Path.GetFullPath(game).TrimEnd('\\') + "\\";
+        using (var file = new FileStream(zip, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (var archive = new ZipArchive(file, ZipArchiveMode.Read))
+        {
+            var entries = archive.Entries.Where(e => e.Name != "" && !e.FullName.Equals("changelog.txt", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(e => e.FullName.Equals("winhttp.dll", StringComparison.OrdinalIgnoreCase) ? 1 : 0).ToList();
+            foreach (var entry in entries)
+            {
+                string target = Path.GetFullPath(Path.Combine(game, entry.FullName.Replace('/', '\\')));
+                if (!target.StartsWith(full, StringComparison.OrdinalIgnoreCase)) throw new Exception("BepInEx 包里有越界路径：" + entry.FullName);
+                if (entry.FullName.Equals("doorstop_config.ini", StringComparison.OrdinalIgnoreCase) && File.Exists(target)) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                if (File.Exists(target)) File.SetAttributes(target, FileAttributes.Normal);
+                using (var input = entry.Open())
+                using (var output = new FileStream(target, FileMode.Create, FileAccess.Write)) input.CopyTo(output);
+            }
+        }
+        if (!File.Exists(Path.Combine(game, @"BepInEx\core\BepInEx.dll")) || !File.Exists(Path.Combine(game, "winhttp.dll"))) throw new Exception("解压 BepInEx 后仍缺 BepInEx\\core\\BepInEx.dll 或 winhttp.dll");
+    }
+
+    // 复制插件：先备份游戏里原来的那份；用读写字节复制（不带「来自互联网」标记），写临时文件再换上；核对哈希，不对就换回去
+    static string CopyPlugin(string root, string dll, string dest, string hash)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(dest));
+        string backup = "";
+        if (File.Exists(dest))
+        {
+            string backupDir = Path.Combine(root, "captures", "backup");
+            Directory.CreateDirectory(backupDir);
+            backup = Path.Combine(backupDir, "AccountSnapshot." + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".dll");
+            File.Copy(dest, backup, true);
+        }
+        byte[] bytes = File.ReadAllBytes(dll);
+        string temp = dest + ".glupy-new";
+        Exception last = null;
+        for (int attempt = 0; attempt < 10; attempt++)
+        {
+            try
+            {
+                File.WriteAllBytes(temp, bytes);
+                if (File.Exists(dest)) { File.SetAttributes(dest, FileAttributes.Normal); File.Delete(dest); }
+                File.Move(temp, dest);
+                last = null;
+                break;
+            }
+            catch (Exception error) { last = error; Thread.Sleep(500); }
+        }
+        try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+        if (last != null) throw last;
+        if (Sha256(dest) != hash)
+        {
+            if (backup != "") { try { File.Copy(backup, dest, true); } catch { } }
+            throw new Exception("复制后哈希对不上" + (backup != "" ? "，已换回原来的插件" : ""));
+        }
+        string build = Path.Combine(root, "captures", "build");
+        Directory.CreateDirectory(build);
+        File.WriteAllText(Path.Combine(build, "installed-plugin.json"), "{ \"hash\": \"" + hash + "\", \"at\": \"" + DateTime.Now.ToString("o") + "\" }", new UTF8Encoding(false));
+        try { File.AppendAllText(Path.Combine(build, "install-plugin.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  终端自动" + (backup == "" ? "装上" : "换上") + "助手插件 " + hash.Substring(0, 16) + "…" + (backup != "" ? "（原来的备份在 " + backup + "）" : "") + Environment.NewLine, new UTF8Encoding(false)); } catch { }
+        return backup;
+    }
+
+    static string FileVersionOf(string file)
+    {
+        try { string version = FileVersionInfo.GetVersionInfo(file).FileVersion; return string.IsNullOrEmpty(version) ? "" : version; } catch { return ""; }
+    }
+
+    static bool SamePath(string a, string b)
+    {
+        if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b)) return false;
+        try { return Path.GetFullPath(a.Trim().Trim('"')).TrimEnd('\\').Equals(Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase); }
+        catch { return false; }
+    }
+
+    // 快照目录是不是另一个还在的终端的 captures\account：是就返回那个终端的文件夹（不抢它的快照）
+    static string OtherTerminal(string dir)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(dir)) return "";
+            var info = new DirectoryInfo(dir.Trim().Trim('"'));
+            if (!info.Name.Equals("account", StringComparison.OrdinalIgnoreCase) || info.Parent == null || !info.Parent.Name.Equals("captures", StringComparison.OrdinalIgnoreCase) || info.Parent.Parent == null) return "";
+            string other = info.Parent.Parent.FullName;
+            return File.Exists(Path.Combine(other, ExeName)) ? other : "";
+        }
+        catch { return ""; }
+    }
+
+    // ini / cfg：只读或只改一个键（和 install-plugin.ps1 的 Get-IniValue / Set-IniValue 一样）：有就改值，没有就加在该段开头，段也没有就追加到末尾
+    public static string GetIni(string path, string section, string key)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            string current = "";
+            foreach (string raw in File.ReadAllLines(path))
+            {
+                string line = raw.Trim();
+                Match header = Regex.Match(line, @"^\[(.+)\]$");
+                if (header.Success) { current = header.Groups[1].Value; continue; }
+                if (current != section) continue;
+                Match value = Regex.Match(line, "^" + Regex.Escape(key) + @"\s*=\s*(.*)$");
+                if (value.Success) return value.Groups[1].Value.Trim();
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    public static void SetIni(string path, string section, string key, string value)
+    {
+        string want = key + " = " + value;
+        var utf8 = new UTF8Encoding(false);
+        if (!File.Exists(path)) { File.WriteAllText(path, "[" + section + "]\r\n" + want + "\r\n", utf8); return; }
+        var lines = File.ReadAllLines(path).ToList();
+        string current = "";
+        int headerAt = -1;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            string line = lines[i].Trim();
+            Match header = Regex.Match(line, @"^\[(.+)\]$");
+            if (header.Success)
+            {
+                current = header.Groups[1].Value;
+                if (current == section && headerAt < 0) headerAt = i;
+                continue;
+            }
+            if (current == section && Regex.IsMatch(line, "^" + Regex.Escape(key) + @"\s*="))
+            {
+                if (line == want) return;
+                lines[i] = want;
+                File.WriteAllLines(path, lines, utf8);
+                return;
+            }
+        }
+        if (headerAt >= 0) lines.Insert(headerAt + 1, want);
+        else
+        {
+            if (lines.Count > 0 && lines[lines.Count - 1].Trim() != "") lines.Add("");
+            lines.Add("[" + section + "]");
+            lines.Add(want);
+        }
+        File.WriteAllLines(path, lines, utf8);
     }
 
     // ---------------- 检查：GitHub API → 退回看 releases/latest 的跳转 ----------------
@@ -529,7 +820,7 @@ public static class UpdateApply
                 else
                 {
                     state.Remove("pluginPending");
-                    state["plugin"] = UpdateCore.Obj("at", DateTime.Now.ToString("o"), "version", to, "code", result.Code, "ok", result.Code == "installed" || result.Code == "same", "message", result.Message, "hash", result.Hash);
+                    state["plugin"] = UpdateCore.PluginRecord(result, to);
                 }
                 UpdateCore.LogTerminal(root, (result.Code == "error" ? "⚠ " : "") + result.Message);
             }
@@ -698,6 +989,7 @@ public sealed partial class LocalServer
     Thread updateThread;
     DateTime updateNextCheck = DateTime.MinValue, pluginNextTry = DateTime.MinValue, pluginCheckAt = DateTime.MinValue;
     bool pluginChecked;
+    DateTime assistantInstalledAt = DateTime.MinValue;   // 这次运行里自动装 / 换过游戏内助手的时间（状态栏显示「已自动安装…」）
     long updateDone, updateTotal;
     bool updateHelperStarted, updateRestartAsked, updateCleaned;
     string updateLastError = "", updateNoticed = "";
@@ -869,36 +1161,48 @@ public sealed partial class LocalServer
         }
     }
 
-    // 启动后核对一次游戏里的插件：手动解压覆盖终端（没走自动更新）时，包里的插件也能换进游戏。
-    // 只在 auto 模式、非开发目录做；游戏里的比包里的新（newer）、没装过（notInstalled）都不动；游戏开着就记成待替换，交给 PluginPendingTick。
-    // 找不到游戏目录时 10 分钟后再看一次（插件心跳写下 gameDir 后就能找到）。
+    // 启动后核对一次游戏内助手（EnsureAssistant）：缺 BepInEx / 插件就装（设置页「自动安装游戏内助手」，默认开），
+    // 游戏里的插件比包里的旧就换（只在自动更新 = auto 时），补齐两项设置。开发目录（有 .git）不做。
+    // 游戏开着就记成待处理，交给 PluginPendingTick；找不到游戏目录时每分钟再看一次（游戏一启动就能从进程找到）。
     void PluginStartupTick(DateTime now, string mode)
     {
         if (pluginChecked || now < pluginCheckAt) return;
         if (pluginCheckAt == DateTime.MinValue) { pluginCheckAt = now.AddSeconds(5); return; }
         pluginChecked = true;
-        if (mode != "auto" || DevCheckout) return;
-        string dll = Path.Combine(Root, UpdateCore.PluginRel);
-        if (!File.Exists(dll)) return;
+        if (DevCheckout) return;
         lock (updateLock) if (UpdateCore.Map(UpdState(), "pluginPending") != null) return;
-        var result = UpdateCore.InstallPlugin(Root, dll);
-        if (result.Code == "noGame") { pluginChecked = false; pluginCheckAt = now.AddMinutes(10); return; }
-        if (result.Code == "running" || result.Code == "error")
+        var result = UpdateCore.EnsureAssistant(Root, Path.Combine(Root, UpdateCore.PluginRel), UpdateCore.AutoInstall(Root), mode == "auto");
+        string last;
+        lock (updateLock) last = UpdateCore.Str(UpdateCore.Map(UpdState(), "plugin"), "message");
+        if (result.Code == "noGame")
         {
-            UpdSet(state => state["pluginPending"] = UpdateCore.Obj("version", result.Version == "" ? Program.AppVersion : result.Version, "hash", result.Hash, "at", DateTime.Now.ToString("o"), "message", result.Message));
-            UpdateLog("游戏里的助手插件和终端带的不一样：" + result.Message);
+            pluginChecked = false;
+            pluginCheckAt = now.AddMinutes(1);
+            if (last != result.Message) { UpdSet(state => state["plugin"] = UpdateCore.PluginRecord(result, Program.AppVersion)); UpdateLog("⚠ " + result.Message); }
             return;
         }
-        if (result.Code == "installed")
+        if (result.Code == "running" || result.Code == "error")
         {
-            UpdSet(state => state["plugin"] = UpdateCore.Obj("at", DateTime.Now.ToString("o"), "version", result.Version == "" ? Program.AppVersion : result.Version, "code", result.Code,
-                "ok", true, "message", result.Message, "hash", result.Hash));
-            UpdateLog(result.Message);
+            UpdSet(state => state["pluginPending"] = UpdateCore.Obj("version", result.Version == "" ? Program.AppVersion : result.Version, "hash", result.Hash, "at", DateTime.Now.ToString("o"), "message", result.Message, "replace", mode == "auto"));
+            UpdateLog((result.Code == "error" ? "⚠ " : "游戏内助手要补装 / 更新：") + result.Message);
+            return;
         }
-        else if (result.Code == "newer") UpdateCore.Log(Root, result.Message);
+        RecordAssistant(result, result.Version == "" ? Program.AppVersion : result.Version);
+        if (result.Code == "ok") { if (last != result.Message) UpdateCore.Log(Root, result.Message); }
+        else UpdateLog((result.Code == "installed" ? "" : "⚠ ") + result.Message);
     }
 
-    // 更新带来的新插件：游戏一关就换进去（每 10 秒看一次；复制失败 1 分钟后再试）
+    void RecordAssistant(PluginResult result, string version)
+    {
+        if (result.Code == "installed") assistantInstalledAt = DateTime.Now;
+        UpdSet(state =>
+        {
+            state.Remove("pluginPending");
+            state["plugin"] = UpdateCore.PluginRecord(result, version);
+        });
+    }
+
+    // 待处理（游戏开着时要装 / 换的）：游戏一关就做（每 10 秒看一次；复制失败 1 分钟后再试）
     void PluginPendingTick(DateTime now)
     {
         if (now < pluginNextTry) return;
@@ -906,7 +1210,8 @@ public sealed partial class LocalServer
         Dictionary<string, object> pending;
         lock (updateLock) pending = UpdateCore.Map(UpdState(), "pluginPending");
         if (pending == null || UpdateCore.GameRunning()) return;
-        var result = UpdateCore.InstallPlugin(Root, Path.Combine(Root, UpdateCore.PluginRel));
+        var result = UpdateCore.EnsureAssistant(Root, Path.Combine(Root, UpdateCore.PluginRel), UpdateCore.AutoInstall(Root),
+            !pending.ContainsKey("replace") || UpdateCore.Bool(pending, "replace"));   // 更新助手记的待替换没有 replace 键：一定换
         if (result.Code == "running") return;
         if (result.Code == "error")
         {
@@ -916,13 +1221,8 @@ public sealed partial class LocalServer
             if (old != result.Message) UpdateLog("⚠ " + result.Message + "（1 分钟后再试）");
             return;
         }
-        UpdSet(state =>
-        {
-            state.Remove("pluginPending");
-            state["plugin"] = UpdateCore.Obj("at", DateTime.Now.ToString("o"), "version", UpdateCore.Str(pending, "version"), "code", result.Code,
-                "ok", result.Code == "installed" || result.Code == "same", "message", result.Message, "hash", result.Hash);
-        });
-        UpdateLog(result.Message);
+        RecordAssistant(result, UpdateCore.Str(pending, "version"));
+        UpdateLog((result.Code == "installed" || result.Code == "ok" ? "" : "⚠ ") + result.Message);
     }
 
     // auto 模式：下载好了、终端缩在托盘里、游戏没开、没在同步 / 刷立绘 / 录问题 → 自动重启更新（重开后仍在托盘）
@@ -993,7 +1293,13 @@ public sealed partial class LocalServer
             if ((st == "checking" || st == "downloading") && !UpdateBusy) st = "error";
             var result = UpdateCore.Obj("mode", UpdateCore.Mode(Root), "current", Program.AppVersion, "dev", DevCheckout, "state", st == "" ? "idle" : st,
                 "latest", UpdateCore.Str(state, "latest"), "staged", stagedVersion, "error", UpdateCore.Str(state, "error"),
-                "done", updateDone, "total", updateTotal, "pluginPending", pending == null ? null : UpdateCore.Str(pending, "message"));
+                "done", updateDone, "total", updateTotal, "pluginPending", pending == null ? null : UpdateCore.Str(pending, "message"),
+                "autoInstall", UpdateCore.AutoInstall(Root));
+            // 游戏内助手的最近一次核对结果（状态栏：这次运行里装好了、缺了没装、装失败）
+            var plugin = UpdateCore.Map(state, "plugin");
+            if (plugin != null && !DevCheckout)
+                result["assistant"] = UpdateCore.Obj("code", UpdateCore.Str(plugin, "code"), "title", UpdateCore.Str(plugin, "title"), "message", UpdateCore.Str(plugin, "message"),
+                    "at", UpdateCore.Str(plugin, "at"), "fresh", assistantInstalledAt != DateTime.MinValue && UpdateCore.Str(plugin, "code") == "installed");
             if (brief) return result;
             result["checkedAt"] = UpdateCore.Str(state, "checkedAt");
             result["releaseUrl"] = UpdateCore.Str(state, "releaseUrl");
@@ -1016,6 +1322,23 @@ public sealed partial class LocalServer
         try { body = Json.Deserialize<Dictionary<string, object>>(request.Text); }
         catch { }
         string mode = UpdateCore.Str(body, "mode"), action = UpdateCore.Str(body, "action");
+        object autoInstall;
+        if (body != null && body.TryGetValue("autoInstall", out autoInstall))
+        {
+            if (!(autoInstall is bool)) { SendJson(stream, 400, Obj("ok", false, "error", "autoInstall 必须是 true / false")); return; }
+            lock (fileLock)
+            {
+                var prefs = ReadJson(AppPrefsFile()) ?? new Dictionary<string, object>();
+                prefs["assistantAutoInstall"] = (bool)autoInstall;
+                Directory.CreateDirectory(Path.GetDirectoryName(AppPrefsFile()));
+                WriteAtomic(AppPrefsFile(), Json.Serialize(prefs));
+            }
+            UpdateLog((bool)autoInstall ? "自动安装游戏内助手：已打开（缺 BepInEx / 插件时自动装）" : "自动安装游戏内助手：已关闭（缺了也不装，只提示）");
+            // 马上重新核对一次（开了就补装，关了就刷新提示）
+            if (!pluginChecked || pluginCheckAt != DateTime.MinValue) { pluginChecked = false; pluginCheckAt = DateTime.Now.AddSeconds(1); }
+            SendJson(stream, 200, Obj("ok", true));
+            return;
+        }
         if (mode != "")
         {
             if (mode != "auto" && mode != "notify" && mode != "off") { SendJson(stream, 400, Obj("ok", false, "error", "mode 只能是 auto / notify / off")); return; }

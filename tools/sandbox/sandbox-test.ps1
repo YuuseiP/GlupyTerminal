@@ -16,7 +16,8 @@ param(
     [switch]$Motw,
     [switch]$KeepDefender,
     [string]$Proxy = '',
-    [int]$TimeoutMinutes = 20
+    [int]$TimeoutMinutes = 20,
+    [switch]$TerminalInstall    # 不跑 install-plugin，看终端启动时自己装 BepInEx 和插件（0.1.1 起玩家的默认路径）；带 -WithSave 时还会开游戏、按 F10 截图
 )
 $ErrorActionPreference = 'Stop'
 if ($WithSave) { $WithGame = $true }
@@ -115,6 +116,7 @@ if ($Keep) { $inner += '-Keep' }
 if ($Motw) { $inner += '-Motw' }
 if ($KeepDefender) { $inner += '-KeepDefender' }
 if ($Proxy) { $inner += '-Proxy', $Proxy }
+if ($TerminalInstall) { $inner += '-TerminalInstall' }
 
 $wsb = Join-Path $runDir 'test.wsb'
 @"
@@ -149,6 +151,8 @@ if (Test-Path -LiteralPath $result) {
     Write-Host ("发布包：哈希 {0} · 自带 node {1}" -f $(if ($s.package.sha256Ok) { '一致' } else { '不一致' }), $s.package.bundledNode)
     Write-Host ("插件：检查退出码 {0} · 安装退出码 {1} · 插件已装 {2} · BepInEx {3}" -f $s.plugin.checkExit, $s.plugin.installExit, $s.plugin.pluginInstalled, $s.plugin.bepInEx)
     Write-Host ("启动：双击就起来 {0} · 最终起来 {1} · 版本 {2}" -f $s.start.runningAfterDoubleClick, $s.start.runningAfterUnblock, $s.start.appVersion)
+    if ($s.terminalInstall) { Write-Host ("终端自动安装：{0} · 插件 {1} · BepInEx {2} · {3}" -f $s.terminalInstall.code, $s.terminalInstall.pluginInstalled, $s.terminalInstall.bepInEx, $s.terminalInstall.message) }
+    if ($s.inGame) { Write-Host ("游戏里：心跳 {0} · 快照 {1} 份 · 日志 {2}" -f [bool]$s.inGame.heartbeat, $s.inGame.snapshots, (@($s.inGame.logLines) -join ' | ')) }
     if ($s.guideSync) { Write-Host ("同步：{0} · 更新 {1} 篇 · {2} 秒 {3}" -f $s.guideSync.state, $s.guideSync.updated, $s.guideSync.seconds, $s.guideSync.error) }
     if ($s.save) { Write-Host ("存档：注册表 {0} · 缓存联接 {1} · 游戏已启动 {2}" -f $s.save.registry, $s.save.gamfsLinked, $s.save.gameStarted) }
     if ($r.fatal) { Write-Host "出错：$($r.fatal)" }

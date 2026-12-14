@@ -117,17 +117,23 @@
       : s.state === 'available' ? `有新版本 ${esc(s.latest)}${s.dev ? '（开发目录：用 git 更新）' : '，点「下载新版本」'}`
       : s.state === 'error' ? `<b>出错</b>：${esc(s.error)}`
       : esc(UPD_STATE[s.state] || s.state);
-    const plugin = s.pluginPending ? `<b>等待替换</b>：${esc(s.pluginPending)}`
-      : s.plugin ? `${when(s.plugin.at)} · ${esc(s.plugin.message)}` : '还没有自动替换过';
+    const plugin = s.dev ? '开发目录不自动安装 / 替换（插件由开发者自己编译、用 install-plugin.ps1 装）'
+      : s.pluginPending ? `<b>等游戏关掉</b>：${esc(s.pluginPending)}`
+      : s.plugin ? `${when(s.plugin.at)} · ${s.plugin.ok ? '' : '<b>没装好</b>：'}${esc(s.plugin.message)}` : '还没核对过（终端启动约 5 秒后核对）';
     const last = s.lastApply ? `${when(s.lastApply.at)} · ${esc(s.lastApply.from)} → ${esc(s.lastApply.to)} · ${s.lastApply.ok ? '成功' : '<b>失败</b>'}：${esc(s.lastApply.message)}` : '还没有自动更新过';
     updEl.innerHTML = `<header><h2>自动更新</h2></header>
-      <p class="muted">终端定期到 GitHub 发布页检查新版本（启动约 20 秒后查一次，之后每 6 小时；游戏更新导致助手停用时每 30 分钟）。新版本下载后先核对 SHA-256，终端退出时再覆盖文件：快照、设置和计划都在 captures 文件夹里，不会动；被换掉的旧文件留有备份，中途出错整批还原。<b>新版本带来的游戏内助手插件（AccountSnapshot.dll）会自动换进游戏</b>：游戏开着就等关掉再换，旧插件先备份；游戏里没装过插件的不会自动装。</p>
+      <p class="muted">终端定期到 GitHub 发布页检查新版本（启动约 20 秒后查一次，之后每 6 小时；游戏更新导致助手停用时每 30 分钟）。新版本下载后先核对 SHA-256，终端退出时再覆盖文件：快照、设置和计划都在 captures 文件夹里，不会动；被换掉的旧文件留有备份，中途出错整批还原。<b>新版本带来的游戏内助手插件（AccountSnapshot.dll）会自动换进游戏</b>：游戏开着就等关掉再换，旧插件先备份。</p>
+      <p class="muted"><b>自动安装游戏内助手</b>：终端每次启动时检查游戏目录，缺 BepInEx 5.4.22 就用终端自带的那份装上，缺助手插件就复制进去，并打开 BepInEx.cfg 的 HideManagerGameObject、把快照目录指向本终端（已经指向另一个终端时不改）。游戏开着就等关掉再装。关掉这个开关后，缺了也不装，只在状态栏提示（可以运行 install-plugin.cmd 手动装）。</p>
       ${s.dev ? '<p class="muted"><b>这是开发目录（有 .git）</b>：只检查、提示，不自动下载和覆盖文件，插件也不自动替换。</p>' : ''}
       <div class="toolbar" style="margin:8px 0 8px">
         <button class="btn sm ${s.mode === 'auto' ? 'primary' : 'ghost'}" data-act="upd-mode" data-mode="auto">自动下载并安装（默认）</button>
         <button class="btn sm ${s.mode === 'notify' ? 'primary' : 'ghost'}" data-act="upd-mode" data-mode="notify">只提示，不自动安装</button>
         <button class="btn sm ${s.mode === 'off' ? 'primary' : 'ghost'}" data-act="upd-mode" data-mode="off">关闭（不检查）</button>
       </div>
+      ${s.dev ? '' : `<div class="toolbar" style="margin:0 0 8px">
+        <button class="btn sm ${s.autoInstall !== false ? 'primary' : 'ghost'}" data-act="upd-autoinstall" data-on="1">自动安装游戏内助手（默认）</button>
+        <button class="btn sm ${s.autoInstall === false ? 'primary' : 'ghost'}" data-act="upd-autoinstall" data-on="0">不自动安装，只提示</button>
+      </div>`}
       <div class="toolbar" style="margin:0 0 12px">
         <button class="btn sm" data-act="upd-check" ${busy ? 'disabled' : ''}>立即检查</button>
         ${!s.dev && !s.staged && s.state === 'available' ? `<button class="btn sm primary" data-act="upd-download" ${busy ? 'disabled' : ''}>下载新版本 ${esc(s.latest)}</button>` : ''}
@@ -138,7 +144,7 @@
         <li><div class="grow"><div><b>当前版本</b></div><small>${esc(s.current)}</small></div></li>
         <li><div class="grow"><div><b>最新版本</b></div><small>${s.latest ? esc(s.latest) : '还没查到'}${s.checkedAt ? ` · ${when(s.checkedAt)}检查` : ''}</small></div></li>
         <li><div class="grow"><div><b>状态</b></div><small>${state}</small></div></li>
-        <li><div class="grow"><div><b>游戏内助手插件替换</b></div><small>${plugin}</small></div></li>
+        <li><div class="grow"><div><b>游戏内助手（BepInEx + 插件）</b></div><small>${plugin}</small></div></li>
         <li><div class="grow"><div><b>上次自动更新</b></div><small>${last}</small></div></li>
       </ul>
       ${s.notes && s.latest && s.latest !== s.current ? `<details style="margin-top:8px"><summary>${esc(s.latest)} 更新内容</summary><pre style="white-space:pre-wrap;max-height:260px;overflow:auto;font-size:12px;margin:8px 0 0">${esc(s.notes)}</pre></details>` : ''}`;
@@ -151,8 +157,9 @@
   }
 
   App.register('settings', {
+    needsData: false,   // 新装还没快照时也要能打开（「自动安装游戏内助手」开关和安装结果在这里）
     render(el) {
-      const s = App.analysis.settings;
+      const s = App.analysis?.settings ?? { ...AI.DEFAULTS, ...(App.store?.settings ?? {}) };
       el.innerHTML = `<div class="page-head"><div class="titles"><div class="eyebrow">系统 · 设置</div><h1>设置</h1><p class="lede">这些参数只影响本地分析，保存后立即重算。资源档位的三条线是经验值，攻略没有给出具体数字。</p></div></div>
         <section class="card" id="appearance" style="max-width:920px;margin-bottom:16px"></section>
         <section class="card" id="launch" style="max-width:920px;margin-bottom:16px"></section>
@@ -168,10 +175,10 @@
         <section class="card" style="max-width:920px;margin-top:16px">
           <header><h2>数据</h2></header>
           <ul class="list">
-            <li><div class="grow"><div><b>格鲁菲终端版本</b></div><small>${App.status?.version ? esc(App.status.version) : '未知（不是从 格鲁菲终端.exe 打开的）'} · 游戏内助手插件用 install-plugin.cmd 安装，之后随自动更新替换</small></div></li>
-            <li><div class="grow"><div><b>账号快照</b></div><small>captures/account/latest-snapshot.js · 采集器 ${esc(App.snapshot.generator)} · ${when(App.snapshot.capturedAt)}</small></div><button class="btn sm" data-act="open" data-target="account">打开目录</button></li>
+            <li><div class="grow"><div><b>格鲁菲终端版本</b></div><small>${App.status?.version ? esc(App.status.version) : '未知（不是从 格鲁菲终端.exe 打开的）'} · 游戏内助手（BepInEx + 插件）由终端启动时自动安装、随自动更新替换，见上面「自动更新」卡片</small></div></li>
+            <li><div class="grow"><div><b>账号快照</b></div><small>captures/account/latest-snapshot.js · ${App.snapshot ? `采集器 ${esc(App.snapshot.generator)} · ${when(App.snapshot.capturedAt)}` : '还没有快照（启动游戏进到大厅后自动出现）'}</small></div><button class="btn sm" data-act="open" data-target="account">打开目录</button></li>
             <li><div class="grow"><div><b>攻略装备偏好</b></div><small>captures/guides/gear-prefs.js · ${globalThis.BD2GearPrefs ? `${when(globalThis.BD2GearPrefs.builtAt)} 生成 · ${globalThis.BD2GearPrefs.articles} 篇 / ${globalThis.BD2GearPrefs.battles} 个轴` : '未生成：运行 node tools/gear-prefs.mjs'}</small></div><button class="btn sm" data-act="open" data-target="guides">打开目录</button></li>
-            <li><div class="grow"><div><b>本地装备锁</b></div><small>captures/account/gear-locks.json · ${Object.keys(App.locks).length} 件</small></div></li>
+            <li><div class="grow"><div><b>本地装备锁</b></div><small>captures/account/gear-locks.json · ${Object.keys(App.locks ?? {}).length} 件</small></div></li>
             <li><div class="grow"><div><b>游戏日志</b></div><small>BepInEx/LogOutput.log（助手连不上时看这里）</small></div><button class="btn sm" data-act="open" data-target="gamelog">打开</button></li>
           </ul>
         </section>`;
@@ -192,6 +199,11 @@
         const mode = act.dataset.mode;
         return updPost({ mode }, mode === 'auto' ? '已改为自动下载并安装新版本' : mode === 'notify' ? '已改为只提示：有新版本时在这里点下载、安装' : '已关闭自动更新：不再检查');
       }
+      if (name === 'upd-autoinstall') {
+        const on = act.dataset.on === '1';
+        setTimeout(loadUpdate, 5000);   // 改完终端马上重新核对一次（约 2～4 秒），再刷新一次看结果
+        return updPost({ autoInstall: on }, on ? '已打开：缺 BepInEx / 助手插件时自动装（马上核对一次）' : '已关闭：缺了也不装，只在状态栏提示');
+      }
       if (name === 'upd-check') return updPost({ action: 'check' }, '正在检查更新…');
       if (name === 'upd-download') return updPost({ action: 'download' }, '开始下载新版本…');
       if (name === 'upd-apply') return App.applyUpdate();
@@ -203,13 +215,13 @@
         }
         App.store.settings = settings;
         App.saveStore();
-        App.reanalyze();
-        App.toast('已保存并重新分析');
+        if (App.snapshot) App.reanalyze(); else App.invalidate();
+        App.toast(App.snapshot ? '已保存并重新分析' : '已保存，有快照后按新参数分析');
       }
       if (name === 'reset') {
         App.store.settings = {};
         App.saveStore();
-        App.reanalyze();
+        if (App.snapshot) App.reanalyze(); else App.invalidate();
         App.toast('已恢复默认参数');
       }
     },

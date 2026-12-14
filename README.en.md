@@ -62,7 +62,7 @@ The name comes from Glupy (格鲁菲), as in the in-game Glupy Diner.
 |---|---|
 | Windows 10 / 11, 64-bit | |
 | BD2 PC (installed through the official launcher) | The plugin supports specific client builds only, see the [Changelog](CHANGELOG.md) |
-| [BepInEx 5.4.22 (x64)](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.22) | Mod loader, tutorial below. Only tested with 5.4.22; BepInEx 6 is not supported |
+| [BepInEx 5.4.22 (x64)](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.22) (**no manual install needed from 0.1.1**) | Mod loader the plugin runs on. From 0.1.1 the package ships the official build and the terminal installs it when the game doesn't have it. Only tested with 5.4.22; BepInEx 6 is not supported |
 | [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) | Renders the terminal window; usually preinstalled on Windows 11 |
 | [Node.js](https://nodejs.org/) (**not needed from 0.0.6**) | Used to sync guides, panels and the art cache. From 0.0.6 the release ships a portable copy (`runtime\node\node.exe`); 0.0.5 and older need Node.js LTS (18+) installed |
 
@@ -86,14 +86,39 @@ The agent checks your machine, shows you the whole plan once for approval, then 
 ```text
 GlupyTerminal\
 ├─ 格鲁菲终端.exe          ← the terminal
-├─ install-plugin.cmd      ← one-click plugin installer (can replace step 4)
 ├─ plugin\
 │  └─ AccountSnapshot.dll  ← the in-game assistant plugin
+├─ runtime\
+│  ├─ node\               ← portable Node.js (guide sync)
+│  └─ bepinex\            ← official BepInEx 5.4.22 zip (installed into the game by the terminal)
+├─ install-plugin.cmd      ← manual plugin installer (optional, see "Manual BepInEx and plugin install" below)
 ├─ ui\  data\  tools\ …    ← UI, data and scripts
 └─ README.md  LICENSE …
 ```
 
-### Step 2: find the game folder
+### Step 2: open the terminal, it installs BepInEx and the plugin
+
+1. **Quit the game first** (if it is running, the terminal waits until you close it).
+2. Double-click `格鲁菲终端.exe`. On first run Windows SmartScreen may say "Windows protected your PC" (the exe is not code-signed); choose "More info → Run anyway".
+3. About 5 seconds after start the terminal finds the game folder (the official launcher's record, the running game, default install locations on each drive), then:
+   - no BepInEx in the game: installs the bundled BepInEx 5.4.22 (official zip, SHA-256 verified, no download);
+   - no assistant plugin: copies `plugin\AccountSnapshot.dll` to `<game folder>\BepInEx\plugins\AccountSnapshot\`;
+   - turns on the required `HideManagerGameObject` in `BepInEx.cfg` and points the plugin's snapshot folder at this terminal.
+4. When the status bar shows "已自动安装 BepInEx 和助手插件" (BepInEx and plugin installed) you're set; the result or the reason it failed is also shown in the "游戏内助手" (in-game assistant) row of Settings → 自动更新 (Auto update). If the status bar says the game folder wasn't found, start the game once and close it; the terminal then finds the folder from the game process.
+
+If you'd rather the terminal didn't touch the game folder, pick "不自动安装，只提示" (don't install, only show a hint) under Settings → 自动更新 and install by hand as described in "Manual BepInEx and plugin install" below.
+
+### Step 3: check in game
+
+1. Click "▶ 启动游戏" (Start game) in the terminal, or start the game from the official launcher as usual, and enter the lobby (the first start with BepInEx is a bit slower).
+2. Press **F10** in game. If the assistant panel appears, the plugin is working.
+3. Back in the terminal's Overview page, the "助手连接" (assistant connection) steps should be complete and a snapshot time shown. Done.
+
+### Manual BepInEx and plugin install (optional)
+
+The terminal does all of this by itself, so you normally don't need it. Use it if you turned automatic install off or prefer doing it by hand.
+
+#### A. Find the game folder
 
 The game folder is **the folder that contains `BrownDust II.exe`**. Games installed by the official launcher are usually in:
 
@@ -103,10 +128,10 @@ D:\Neowiz\Browndust2\BrownDust2_10000002
 
 (The drive letter depends on what you chose at install time; it may also be any other folder you picked.) If unsure: start the game → Task Manager → right-click `BrownDust II` → "Open file location". Below it is called `<game folder>`.
 
-### Step 3: install BepInEx 5
+#### B. Install BepInEx 5
 
 1. **Fully exit the game and the official launcher.**
-2. Download [`BepInEx_x64_5.4.22.0.zip`](https://github.com/BepInEx/BepInEx/releases/download/v5.4.22/BepInEx_x64_5.4.22.0.zip) (official BepInEx GitHub release, ~600 KB). It must be the Windows **x64**, **5.4.x** build.
+2. Use `runtime\bepinex\BepInEx_x64_5.4.22.0.zip` from the terminal folder, or download [`BepInEx_x64_5.4.22.0.zip`](https://github.com/BepInEx/BepInEx/releases/download/v5.4.22/BepInEx_x64_5.4.22.0.zip) from the official BepInEx GitHub release (~600 KB). It must be the Windows **x64**, **5.4.x** build.
 3. Extract **everything** in the zip into `<game folder>`, next to `BrownDust II.exe`:
 
    ```text
@@ -135,9 +160,9 @@ D:\Neowiz\Browndust2\BrownDust2_10000002
 
    **This is required**: the current game build removes BepInEx's manager object on the first frame; without this setting the plugin loads but never does anything.
 
-### Step 4: add the plugin DLL
+#### C. Add the plugin DLL
 
-> Shortcut: with the game closed, double-click `install-plugin.cmd` in the terminal folder. It does all of this step plus step 3.5 (finds the game folder, backs up an older plugin, changes only the settings it needs). If BepInEx isn't installed yet, run `.\install-plugin.cmd -InstallBepInEx` in PowerShell to download and install BepInEx 5.4.22 from its official GitHub release.
+> Shortcut: with the game closed, double-click `install-plugin.cmd` in the terminal folder. It does all of A–C (finds the game folder, installs the bundled BepInEx if it is missing, backs up an older plugin, changes only the two settings it needs).
 
 Manually:
 
@@ -158,13 +183,6 @@ Manually:
 
    If the file already has other content, change only the `Directory` line under `[Export]`. Without it, snapshots go to `<game folder>\AccountSnapshots` and the terminal can't see them.
 
-### Step 5: start and check
-
-1. Double-click `格鲁菲终端.exe`. On first run Windows SmartScreen may say "Windows protected your PC" (the exe is not code-signed); choose "More info → Run anyway".
-2. Click "▶ 启动游戏" (Start game) in the terminal, or start the game from the official launcher as usual, and enter the lobby.
-3. Press **F10** in game. If the assistant panel appears, the plugin is working.
-4. Back in the terminal's Overview page, the "助手连接" (assistant connection) steps should be complete and a snapshot time shown. Done.
-
 ## Everyday use
 
 - With both open, the terminal asks the plugin to refresh the snapshot whenever you switch to the terminal window; you can also click "⟳ 手动快照" (manual snapshot) in the status bar.
@@ -174,18 +192,18 @@ Manually:
 
 ## Upgrading
 
-**From 0.0.5 on the terminal updates itself** (on by default; switch to notify-only or off under Settings → 自动更新 / Auto update). It checks this repository's Releases periodically and verifies the SHA-256 of every download. The update is installed automatically when the terminal sits in the tray and the game is closed, when you quit from the tray, or the next time you open the terminal; the status bar also offers a "重启更新" (restart to update) button. The in-game plugin `AccountSnapshot.dll` shipped with the new version is swapped into the game automatically (after the game closes if it is running; the old plugin is backed up to `captures\backup\`; nothing is installed if the plugin was never installed). From 0.1.1 the terminal also checks the in-game plugin every time it starts: if it is older than the one the terminal ships, it is replaced automatically (a newer one is left alone), so extracting a release over the folder by hand no longer needs a separate plugin install. Replaced files are backed up to `captures\update\backup\`; snapshots, settings and plans in `captures\` are never touched.
+**From 0.0.5 on the terminal updates itself** (on by default; switch to notify-only or off under Settings → 自动更新 / Auto update). It checks this repository's Releases periodically and verifies the SHA-256 of every download. The update is installed automatically when the terminal sits in the tray and the game is closed, when you quit from the tray, or the next time you open the terminal; the status bar also offers a "重启更新" (restart to update) button. The in-game plugin `AccountSnapshot.dll` shipped with the new version is swapped into the game automatically (after the game closes if it is running; the old plugin is backed up to `captures\backup\`). From 0.1.1 the terminal also checks the game every time it starts: missing BepInEx or plugin is installed, and a plugin older than the one the terminal ships is replaced (a newer one is left alone), so extracting a release over the folder by hand no longer needs a separate plugin install. Replaced files are backed up to `captures\update\backup\`; snapshots, settings and plans in `captures\` are never touched.
 
 0.0.4 and older have no auto update yet; upgrade those once by hand:
 
 1. Close the game and quit the terminal from the tray.
 2. Download the new `GlupyTerminal-win-x64.zip` from [Releases](https://github.com/YuuseiP/GlupyTerminal/releases/latest) and extract it over your existing terminal folder (snapshots, settings and plans in `captures\` aren't in the package, so they are kept).
-3. Double-click `install-plugin.cmd` to update the in-game plugin (the old one is backed up first). When upgrading to 0.1.1 or later you can skip this: the terminal swaps the plugin in by itself once it starts (after the game closes if it is running).
+3. Open the terminal: from 0.1.1 it swaps the new plugin into the game by itself (after the game closes if it is running; the old one is backed up first), so `install-plugin.cmd` is no longer needed.
 4. Open the terminal and the game; the version at the bottom of the terminal sidebar and in the F10 panel footer should both show the new version. Your daily switches, options and order are kept.
 
 ## After a game update
 
-The plugin has a version guard: when the game client changes, it disables F7 / F10 / F11 and snapshots and shows a popup (you can keep playing normally). Wait for a GlupyTerminal release that supports the new client. With auto update on (default from 0.0.5), the terminal checks every 30 minutes while the plugin is disabled, downloads the release as soon as it is out and swaps the new plugin in once the game is closed — nothing to do by hand. Without auto update, replace `AccountSnapshot.dll` as in [step 4](#step-4-add-the-plugin-dll) (or re-run `install-plugin.cmd`).
+The plugin has a version guard: when the game client changes, it disables F7 / F10 / F11 and snapshots and shows a popup (you can keep playing normally). Wait for a GlupyTerminal release that supports the new client. With auto update on (default from 0.0.5), the terminal checks every 30 minutes while the plugin is disabled, downloads the release as soon as it is out and swaps the new plugin in once the game is closed — nothing to do by hand. Without auto update, replace `AccountSnapshot.dll` as in [adding the plugin by hand](#c-add-the-plugin-dll) (or re-run `install-plugin.cmd`).
 
 ## Uninstall
 
@@ -198,6 +216,7 @@ The plugin has a version guard: when the game client changes, it disables F7 / F
 | Symptom | What to check |
 |---|---|
 | F10 does nothing | `HideManagerGameObject = true` in `BepInEx.cfg`; `AccountSnapshot` in `<game folder>\BepInEx\LogOutput.log`; if the plugin is silent, the Unity log `%USERPROFILE%\AppData\LocalLow\Gamfs\BrownDust II\Player.log` |
+| Status bar says "游戏内助手没装上" (assistant not installed) or "没找到游戏目录" (game folder not found) | Hover over it for the reason, or see the "游戏内助手" row under Settings → 自动更新. Game folder not found: start the game once and close it; BepInEx 6 installed: switch to BepInEx 5.4.22; damaged package files: download the release again. You can also follow [Manual BepInEx and plugin install](#manual-bepinex-and-plugin-install-optional) |
 | Popup "游戏客户端已经更新…还没有适配" (client updated, not supported yet) | See [After a game update](#after-a-game-update) |
 | Assistant connection never turns green / no snapshots | `Directory` in `local.browndust.snapshot.cfg` must point to `<terminal folder>\captures\account`; run `install-plugin.cmd -Check` |
 | Blank terminal window | Install the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) |

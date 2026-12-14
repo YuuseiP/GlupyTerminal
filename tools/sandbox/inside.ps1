@@ -9,7 +9,8 @@ param(
     [switch]$KeepDefender,
     [string]$SaveDir = '',     # 主机带来的存档：注册表 *.reg、启动器、开始菜单、LocalLow\Neowiz
     [string]$GamfsDir = '',    # 主机资源缓存副本（映射进来），联接到 LocalLow\Gamfs     # 保留 SmartScreen 和 Defender（默认在沙盒里关掉）
-    [string]$Proxy = ''        # 给 Invoke-WebRequest 和终端用的代理，例如 http://172.x.x.1:7890；空 = 直连（和普通玩家一样）
+    [string]$Proxy = '',       # 给 Invoke-WebRequest 和终端用的代理，例如 http://172.x.x.1:7890；空 = 直连（和普通玩家一样）
+    [switch]$TerminalInstall   # 不跑 install-plugin，只双击终端，看它启动时自己把 BepInEx 和插件装进游戏（0.1.1 起的玩家路径）
 )
 $ErrorActionPreference = 'Continue'
 $in = 'C:\Test\in'; $out = 'C:\Test\out'
@@ -94,7 +95,15 @@ try {
     $checkOut = & powershell -NoProfile -ExecutionPolicy Bypass -File $installer -Check -GameDir $GameDir 2>&1 | Out-String
     $checkCode = $LASTEXITCODE
     $bepZip = Join-Path $in 'BepInEx_x64_5.4.22.0.zip'
-    if (Test-Path -LiteralPath $bepZip) {
+    if ($TerminalInstall) {
+        # 交给终端：假游戏目录没有启动器注册表，替它写一条（真游戏副本由 -SaveDir 导入的注册表指过去）
+        if ($fake) {
+            New-Item -Path 'HKCU:\SOFTWARE\Neowiz\BrownDust2Starter\10000002' -Force | Out-Null
+            Set-ItemProperty -Path 'HKCU:\SOFTWARE\Neowiz\BrownDust2Starter\10000002' -Name path -Value $GameDir
+        }
+        $installOut = '（-TerminalInstall：不运行 install-plugin，交给终端启动时自动安装）'
+        $global:LASTEXITCODE = 0
+    } elseif (Test-Path -LiteralPath $bepZip) {
         $installOut = & powershell -NoProfile -ExecutionPolicy Bypass -File $installer -BepInExZip $bepZip -GameDir $GameDir 2>&1 | Out-String
     } else {
         $installOut = & powershell -NoProfile -ExecutionPolicy Bypass -File $installer -InstallBepInEx -GameDir $GameDir 2>&1 | Out-String
@@ -174,6 +183,35 @@ try {
     })
     Save-Result
 
+    # ---------- 4.5 终端自己装游戏内助手（-TerminalInstall）：等 /api/update 的 plugin 有结果（启动约 5 秒后核对） ----------
+    if ($TerminalInstall -and $up) {
+        $u = $null
+        for ($i = 0; $i -lt 45; $i++) {
+            try { $u = Invoke-RestMethod "http://127.0.0.1:$($up.port)/api/update" -UseBasicParsing -TimeoutSec 5 } catch { }
+            if ($u -and ($u.plugin -or $u.pluginPending)) { break }
+            Start-Sleep -Seconds 2
+        }
+        $snapCfg = Join-Path $GameDir 'BepInEx\config\local.browndust.snapshot.cfg'
+        $bepCfg = Join-Path $GameDir 'BepInEx\config\BepInEx.cfg'
+        Step 'terminalInstall' ([ordered]@{
+            code = if ($u.plugin) { [string]$u.plugin.code } else { $null }
+            message = if ($u.plugin) { [string]$u.plugin.message } else { [string]$u.pluginPending }
+            title = if ($u.plugin) { [string]$u.plugin.title } else { $null }
+            autoInstall = $u.autoInstall
+            pluginInstalled = (Test-Path -LiteralPath $pluginDll)
+            pluginHash = if (Test-Path -LiteralPath $pluginDll) { (Get-FileHash -LiteralPath $pluginDll -Algorithm SHA256).Hash } else { $null }
+            pluginZone = if (Test-Path -LiteralPath $pluginDll) { [bool](Get-Item -LiteralPath $pluginDll -Stream 'Zone.Identifier' -ErrorAction SilentlyContinue) } else { $null }
+            bepInEx = (Test-Path -LiteralPath (Join-Path $GameDir 'BepInEx\core\BepInEx.dll'))
+            winhttp = (Test-Path -LiteralPath (Join-Path $GameDir 'winhttp.dll'))
+            bepCfg = if (Test-Path -LiteralPath $bepCfg) { [IO.File]::ReadAllText($bepCfg) } else { $null }
+            snapDir = if (Test-Path -LiteralPath $snapCfg) { [string](Select-String -LiteralPath $snapCfg -Pattern '^\s*Directory\s*=' | Select-Object -First 1).Line } else { $null }
+            appStatusAssistant = try { (Invoke-RestMethod "http://127.0.0.1:$($up.port)/api/app-status" -UseBasicParsing -TimeoutSec 5).update.assistant } catch { $null }
+        })
+        Start-Sleep -Seconds 3
+        Shot '2b-terminal-installed'
+        Save-Result
+    }
+
     # ---------- 5. 攻略同步（这一步要 node；这台机器上没装 Node.js，只有包里那份） ----------
     if ($up) {
         $base = "http://127.0.0.1:$($up.port)"
@@ -201,6 +239,26 @@ try {
         Start-Sleep -Seconds 60
         Shot '4-game'
         Save-Result
+        if ($TerminalInstall -and $game) {
+            # 插件心跳（assistant-status.json）出现 = 插件在游戏里跑起来了；再等进大厅，按 F10 截图
+            $beatFile = Join-Path $dir 'captures\account\assistant-status.json'
+            for ($i = 0; $i -lt 100 -and -not (Test-Path -LiteralPath $beatFile); $i++) { Start-Sleep -Seconds 3 }
+            Start-Sleep -Seconds 45
+            $ws = New-Object -ComObject WScript.Shell
+            $activated = $ws.AppActivate($game[0].Id)
+            Start-Sleep -Seconds 2
+            $ws.SendKeys('{F10}')
+            Start-Sleep -Seconds 4
+            Shot '5-f10'
+            $log = Join-Path $GameDir 'BepInEx\LogOutput.log'
+            Step 'inGame' ([ordered]@{
+                heartbeat = if (Test-Path -LiteralPath $beatFile) { Get-Content -LiteralPath $beatFile -Raw } else { $null }
+                logLines = if (Test-Path -LiteralPath $log) { @(Select-String -LiteralPath $log -Pattern 'AccountSnapshot|Chainloader|BepInEx 5' | Select-Object -First 12 | ForEach-Object { $_.Line }) } else { @('（没有 LogOutput.log）') }
+                snapshots = @(Get-ChildItem -LiteralPath (Join-Path $dir 'captures\account') -Filter 'account-*.json' -ErrorAction SilentlyContinue).Count
+                f10Sent = $activated
+            })
+            Save-Result
+        }
     }
 } catch {
     $r.fatal = $_.Exception.Message + ' @ ' + $_.InvocationInfo.PositionMessage

@@ -1,5 +1,6 @@
 ﻿# 打发布包：dist/GlupyTerminal-win-x64.zip（zip 里顶层是 GlupyTerminal\ 文件夹）
 # 内容 = 仓库里会提交的文件（git ls-files：已跟踪 + 未被忽略的新文件）+ 用原创图标编译的 格鲁菲终端.exe + plugin\AccountSnapshot.dll
+#      + runtime\node\（便携 Node.js）+ runtime\bepinex\（BepInEx 5.4.22 原版 zip 和许可证，终端启动时自动装进游戏）
 # 用法：pwsh -File tools/package-release.ps1 [-SkipPluginBuild]
 #   -SkipPluginBuild  不重新编译插件，直接用 captures/build/AccountSnapshot.dll（默认会用 tools/snapshot.ps1 重新编译，需要已安装且已适配的游戏客户端）
 param([switch]$SkipPluginBuild)
@@ -66,14 +67,37 @@ try {
 if (-not (Test-Path (Join-Path $nodeDir 'node.exe'))) { throw "$nodeZipName 里没有 node.exe" }
 Write-Host "便携 Node.js $lts"
 
-# 5. 压缩（非 ASCII 文件名带 UTF-8 标记）
+# 5. BepInEx 5.4.22 x64 原版 zip：终端启动时游戏里缺 BepInEx 就装这一份（tools/app/Updater.cs 的 BepInExRel / BepInExSize / BepInExSha 要和这里一致）
+#    连同两份许可证（BepInEx = MIT，包里的 winhttp.dll = Unity Doorstop 3.4 = CC0），缓存在 dist\cache\
+$bepName = 'BepInEx_x64_5.4.22.0.zip'
+$bepSize = 622553
+$bepSha = '4C149960673F0A387BA7C016C837096AB3A41309D9140F88590BB507C59EDA3F'
+$bepZip = Join-Path $cache $bepName
+if (-not (Test-Path $bepZip) -or (Get-FileHash -Algorithm SHA256 $bepZip).Hash -ne $bepSha) {
+    Invoke-WebRequest "https://github.com/BepInEx/BepInEx/releases/download/v5.4.22/$bepName" -OutFile $bepZip
+}
+if ((Get-Item $bepZip).Length -ne $bepSize -or (Get-FileHash -Algorithm SHA256 $bepZip).Hash -ne $bepSha) { throw "$bepName 大小或 SHA-256 不对" }
+$bepDir = Join-Path $app 'runtime\bepinex'
+[void](New-Item -ItemType Directory -Force -Path $bepDir)
+Copy-Item -LiteralPath $bepZip -Destination (Join-Path $bepDir $bepName)
+foreach ($lic in @(
+        @{ Name = 'LICENSE.BepInEx.txt'; Url = 'https://raw.githubusercontent.com/BepInEx/BepInEx/v5.4.22/LICENSE'; Must = 'MIT License' },
+        @{ Name = 'LICENSE.UnityDoorstop.txt'; Url = 'https://raw.githubusercontent.com/NeighTools/UnityDoorstop/v3.4.0.0/LICENSE'; Must = 'CC0 1.0 Universal' })) {
+    $cached = Join-Path $cache $lic.Name
+    if (-not (Test-Path $cached)) { Invoke-WebRequest $lic.Url -OutFile $cached }
+    if (-not (Get-Content -Raw $cached).StartsWith($lic.Must)) { Remove-Item $cached; throw "$($lic.Name) 内容不对" }
+    Copy-Item -LiteralPath $cached -Destination (Join-Path $bepDir $lic.Name)
+}
+Write-Host "BepInEx 5.4.22（$bepSha）"
+
+# 6. 压缩（非 ASCII 文件名带 UTF-8 标记）
 if (Test-Path $zip) { Remove-Item -Force $zip }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($app, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash
 [IO.File]::WriteAllText($zip + '.sha256', "$hash  GlupyTerminal-win-x64.zip`n", [Text.UTF8Encoding]::new($false))
 $pluginHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $plugin).Hash
-Write-Host ("版本 $version · 文件 " + ($files.Count + 2) + " 个 · " + [Math]::Round((Get-Item $zip).Length / 1MB, 2) + " MB")
+Write-Host ("版本 $version · 文件 " + @(Get-ChildItem -LiteralPath $app -Recurse -File).Count + " 个 · " + [Math]::Round((Get-Item $zip).Length / 1MB, 2) + " MB")
 Write-Host "发布包：$zip"
 Write-Host "SHA-256：$hash"
 Write-Host "插件 SHA-256：$pluginHash"

@@ -89,7 +89,7 @@ Write the plan with only the items that apply, in the user's language, and wait 
 > 格鲁菲终端是非官方工具，游戏内助手会自动操作游戏，可能违反游戏服务条款，有被处罚的风险（详见 https://github.com/YuuseiP/GlupyTerminal/blob/main/DISCLAIMER.md ）。我准备这样装：
 > 1. 安装 WebView2 运行时（微软官方，终端窗口要用；安装器约 2 MB，安装时再从微软下载运行时本体）。可能也会弹一次授权。
 > 2. 下载格鲁菲终端 vX.Y.Z（约 40 MB，GitHub，里面自带同步攻略用的 Node.js，不用另装），核对 SHA-256 后放到 `C:\Users\…\GlupyTerminal`。
-> 3. 往游戏目录装 BepInEx 5.4.22（约 600 KB，BepInEx 官方 GitHub）和助手插件；游戏需要先关掉。
+> 3. 往游戏目录装 BepInEx 5.4.22（终端包里自带的官方原版，不用另外下载）和助手插件；游戏需要先关掉。
 > 4. 在桌面和开始菜单建快捷方式：「格鲁菲终端」和「格鲁菲终端 + 启动游戏」。
 > 5. 可选：开机时自动把终端启动到托盘（F10 助手和自动更新一直可用）。要不要？
 >
@@ -211,6 +211,8 @@ The copy merges into an existing folder and never touches `captures\`. `Unblock-
 
 ## Step 6 — BepInEx and the plugin
 
+From 0.1.1 the terminal does this step by itself at every start (it installs the bundled BepInEx 5.4.22 and the plugin when they are missing, with the same limits as rule 3, and waits for the game to close). Running `install-plugin.ps1` here is still recommended: you see the result at once and can pass `-GameDir` when the folder is not found. It also uses the bundled BepInEx zip, so nothing is downloaded.
+
 The game must be closed (rule 2). First a check that changes nothing:
 
 ```powershell
@@ -222,7 +224,7 @@ $ps = if (Get-Command pwsh -ErrorAction SilentlyContinue) { 'pwsh' } else { 'pow
 | Output | What to do |
 |---|---|
 | `[X] 找不到游戏目录…` (game folder not found) | Ask the user for the folder that contains `BrownDust II.exe`; add `-GameDir "<folder>"` to both commands |
-| `[!] BepInEx 没装…` (BepInEx missing) | Install with `-InstallBepInEx` (it is in the plan) |
+| `[!] BepInEx 没装…` (BepInEx missing) | The install below puts in the bundled BepInEx 5.4.22 (it is in the plan) |
 | `[X] 检测到 BepInEx 6…` | Unsupported; only BepInEx 5.4.x x64 works. Tell the user and stop this step |
 | `[!] doorstop_config.ini 里 enabled=false` | BepInEx is switched off, maybe on purpose. Ask before setting it to `true` |
 | `[!] 游戏正开着…` | Ask the user to close the game, then continue |
@@ -233,11 +235,11 @@ Then install:
 ```powershell
 $dir = Join-Path $env:USERPROFILE 'GlupyTerminal'
 $ps = if (Get-Command pwsh -ErrorAction SilentlyContinue) { 'pwsh' } else { 'powershell' }
-& $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'tools\install-plugin.ps1') -InstallBepInEx   # -InstallBepInEx does nothing if BepInEx is already there
+& $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'tools\install-plugin.ps1')   # uses runtime\bepinex\ when BepInEx is missing; -InstallBepInEx would download it instead (only for older packages)
 "exit code $LASTEXITCODE"
 ```
 
-Exit codes: `0` success, `1` game folder not found, `2` BepInEx missing / BepInEx 6 / download failed, `3` game running, `4` plugin DLL missing, `5` copy or write failed. On `0` the script has:
+Exit codes: `0` success, `1` game folder not found, `2` BepInEx missing / BepInEx 6 / bundled zip damaged / download failed, `3` game running, `4` plugin DLL missing, `5` copy or write failed. On `0` the script has:
 
 - set `HideManagerGameObject = true` in `BepInEx\config\BepInEx.cfg` (the current game build needs it);
 - copied `plugin\AccountSnapshot.dll` to `<game>\BepInEx\plugins\AccountSnapshot\` (an older copy is backed up to `$dir\captures\backup\`);
@@ -312,6 +314,15 @@ if (-not $start.ok -and $start.error -match 'node') { "NODE PROBLEM: $($start.er
 | `sync state: error` + network words (`fetch failed`, `ENOTFOUND`, `ETIMEDOUT`) | gamekee (the wiki) is unreachable from this network. Not an install problem; the terminal retries at every start and the user can press 「立即同步」 on the 配队 · 选轴 page |
 
 Full sync output: `$dir\captures\logs\guide-sync.log`.
+
+Also check the terminal's own check of the game (about 5 seconds after start):
+
+```powershell
+$a = (Invoke-RestMethod "$base/api/update" -UseBasicParsing -TimeoutSec 10).plugin
+"in-game assistant: $($a.code)  $($a.message)"
+```
+
+`ok` or `installed` is fine. `running` means it waits for the game to close. `noGame` / `missing` / `error` / `bep6`: report the message to the user (step 6 covers the fixes).
 
 ## Step 9 — The user's in-game part
 

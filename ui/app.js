@@ -287,7 +287,7 @@
 
   async function refreshSnapshot() {
     const snapshot = await loadSnapshot();
-    if (!snapshot) { App.error = '还没有账号快照：先安装游戏内助手插件（运行终端文件夹里的 install-plugin.cmd，或按 README 手动安装），再启动游戏进到大厅，几秒后就会自动出现（存在 captures/account/）'; App.invalidate(); return; }
+    if (!snapshot) { App.error = '还没有账号快照：启动游戏进到大厅，几秒后就会自动出现（存在 captures/account/）。游戏内助手（BepInEx + 插件）由终端启动时自动装进游戏，结果看底部状态栏或「设置 → 自动更新」；关了自动安装的话，运行终端文件夹里的 install-plugin.cmd 手动装'; App.invalidate(); return; }
     App.snapshot = snapshot;
     App.charByInstance = new Map(snapshot.characters.map(c => [c.instance, c]));
     App.charByUid = new Map();
@@ -602,7 +602,11 @@
       else if (up.state === 'downloading') parts.push(st('warn', `正在下载新版本 ${esc(up.latest)}${up.total > 0 ? ` ${Math.round(up.done / up.total * 100)}%` : '…'}`));
       else if (up.state === 'available') parts.push(`<span class="st warn" data-act="goto" data-target="settings" title="到「设置 → 自动更新」下载、安装"><i></i>有新版本 ${esc(up.latest)}</span>`);
     }
-    if (up?.pluginPending) parts.push(st('warn', '新版助手插件等游戏关掉后替换', up.pluginPending));
+    // 游戏内助手（Updater.cs EnsureAssistant）：等游戏关掉再装 / 这次运行里刚装好（游戏里助手连上后不再显示）/ 缺了没装 / 装失败
+    const as = up?.assistant;
+    if (up?.pluginPending) parts.push(st('warn', '游戏内助手等游戏关掉后安装 / 替换', up.pluginPending));
+    else if (as?.fresh && s?.plugin?.state !== 'on') parts.push(`<span class="st ok" data-act="goto" data-target="settings" title="${esc(as.message)}"><i></i>${esc(as.title || '已自动安装游戏内助手')}</span>`);
+    else if (as && ['missing', 'error', 'bep6', 'noPackage', 'noGame'].includes(as.code)) parts.push(`<span class="st ${as.code === 'missing' || as.code === 'noGame' ? 'warn' : 'bad'}" data-act="goto" data-target="settings" title="${esc(as.message)}"><i></i>${as.code === 'missing' ? '游戏里没装助手（已关自动安装）' : as.code === 'noGame' ? '没找到游戏目录，助手还没装' : '游戏内助手没装上'}</span>`);
     if (App.codeStale) parts.push(`<button class="btn sm primary" data-act="reload" title="页面脚本在这个窗口打开后改过；旧代码算出的结果不准，也不能同步给 F10">代码已更新 · 点此刷新</button>`);
     // 问题反馈正在记录：放最前面，点了回到问题反馈页（ui/view-feedback.js）
     const rec = s?.feedback?.recording ? s.feedback : null;

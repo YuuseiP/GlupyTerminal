@@ -10,18 +10,19 @@ The project's own source code is released under the [MIT License](LICENSE). The 
 |---|---|---|
 | Microsoft Edge WebView2 SDK 1.0.3856.49（`Microsoft.Web.WebView2.Core.dll`、`Microsoft.Web.WebView2.WinForms.dll`、`WebView2Loader.dll`） | `tools/app/runtime/` | Microsoft 的 BSD 式许可，全文见 [`tools/app/runtime/LICENSE-WebView2.txt`](tools/app/runtime/LICENSE-WebView2.txt)。Copyright (C) Microsoft Corporation. |
 | [Node.js](https://nodejs.org/)（官方 LTS win-x64 原版 `node.exe`，未修改，版本见 `runtime/node/node.exe --version`） | 发布包的 `runtime/node/`（不在 git 仓库里，由 `tools/package-release.ps1` 从 nodejs.org 下载并核对 SHA-256） | MIT 及其内含组件各自的许可，全文见同目录 [`LICENSE`](https://github.com/nodejs/node/blob/main/LICENSE)。Copyright Node.js contributors. |
+| [BepInEx 5](https://github.com/BepInEx/BepInEx) 5.4.22 x64 官方原版 zip `BepInEx_x64_5.4.22.0.zip`（未修改；终端启动时发现游戏里没装 BepInEx，就把它解压到游戏目录） | 发布包的 `runtime/bepinex/`（不在 git 仓库里，由 `tools/package-release.ps1` 从 BepInEx 官方 GitHub Release 下载并核对 SHA-256 `4C149960…EDA3F`） | MIT，全文见同目录 `LICENSE.BepInEx.txt`（[源](https://github.com/BepInEx/BepInEx/blob/v5.4.22/LICENSE)）。Copyright (c) 2018 Bepis. |
+| zip 内的 [Unity Doorstop](https://github.com/NeighTools/UnityDoorstop) 3.4（`winhttp.dll`、`doorstop_config.ini`） | 同上 / same zip | CC0 1.0（公有领域），全文见同目录 `LICENSE.UnityDoorstop.txt`（[源](https://github.com/NeighTools/UnityDoorstop/blob/v3.4.0.0/LICENSE)） |
+| zip 内的 [HarmonyX](https://github.com/BepInEx/HarmonyX)（`0Harmony.dll`、`0Harmony20.dll`、`HarmonyXInterop.dll`）、[MonoMod](https://github.com/MonoMod/MonoMod)（`MonoMod.*.dll`）、[Mono.Cecil](https://github.com/jbevain/cecil)（`Mono.Cecil*.dll`） | 同上 / same zip | 均为 MIT / all MIT |
 | Montserrat 字体（本项目改名为 “EF Latin” 使用：`EFLatin-Book.woff2`、`EFLatin-Medium.woff2`） | `ui/fonts/` | SIL Open Font License 1.1，全文见 [`ui/fonts/EFLatin_OFL.txt`](ui/fonts/EFLatin_OFL.txt)。Copyright 2024 The Montserrat.Git Project Authors (https://github.com/JulietaUla/Montserrat.git). |
 
 ## 2. 需要用户自行安装的组件（不随本项目分发）· Required, not redistributed
 
 | 组件 Component | 用途 Purpose | 许可 License |
 |---|---|---|
-| [BepInEx 5](https://github.com/BepInEx/BepInEx)（5.4.22） | 游戏 MOD 加载器，插件运行在它之上 / mod loader the plugin runs on | LGPL-2.1 |
-| [HarmonyX](https://github.com/BepInEx/HarmonyX)（`0Harmony.dll`，随 BepInEx 提供） | 运行时方法挂钩 / runtime method patching | MIT |
 | [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) | 终端窗口的网页引擎 / web engine of the terminal window | Microsoft 软件许可条款 |
 
-`tools/install-plugin.ps1 -InstallBepInEx` 只是从 BepInEx 官方 GitHub Release 下载原版 zip 并解压到用户的游戏目录，本项目不修改、不再分发 BepInEx。
-`tools/install-plugin.ps1 -InstallBepInEx` only downloads the unmodified official BepInEx zip from its GitHub Release and extracts it into the user's game folder; this project does not modify or redistribute BepInEx.
+BepInEx 是游戏 MOD 加载器，游戏内助手插件运行在它之上。0.1.1 起发布包原样附带官方 zip（见第 1 节），终端只把它解压到用户自己的游戏目录，不修改其中任何文件；从源码运行时 `tools/install-plugin.ps1 -InstallBepInEx` 从 BepInEx 官方 GitHub Release 下载同一份 zip。
+BepInEx is the mod loader the in-game plugin runs on. Since 0.1.1 the release package ships the official zip unchanged (see section 1); the terminal only extracts it into the user's own game folder and does not modify any of its files. When running from source, `tools/install-plugin.ps1 -InstallBepInEx` downloads the same zip from BepInEx's official GitHub Release.
 
 编译插件时引用的游戏程序集（`Assembly-CSharp.dll`、Unity 引擎程序集等）只在用户本机的游戏目录里使用，本项目不包含、不分发它们。
 Game assemblies referenced at build time (`Assembly-CSharp.dll`, Unity assemblies, etc.) are only used from the user's local game installation and are neither included nor distributed.
