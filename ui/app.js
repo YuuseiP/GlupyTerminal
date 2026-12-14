@@ -49,7 +49,7 @@
     App.store = { settings: {}, ...local };
     Outfit?.setCOverrides?.(App.store.costumeC);
   }
-  // 「服装预设」页逐套改的定位：wiki 服装 code → true（算 C）/ false（不算），和 wiki 默认一样的不存；改完立即重新分析
+  // 「服装 → C 设定」逐套改的定位：wiki 服装 code → true（算 C）/ false（不算），和 wiki 默认一样的不存；改完立即重新分析
   App.setCostumeC = map => {
     const next = {};
     for (const [code, value] of Object.entries(map ?? {})) if (typeof value === 'boolean') next[code] = value;

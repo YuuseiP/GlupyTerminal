@@ -109,6 +109,52 @@ if (snap) {
   }
 }
 
+// ---------- 4b. 服装练度（bd2-outfit.js progress / potential → 「服装」页练度与减费、抽取规划） ----------
+head('服装练度（保底 / 毕业线、减费档、潜能）');
+guard('服装练度', () => {
+  // 固定样例：+3 减费、潜能再减 1 SP / 2 CD；wiki 投入建议「+1可用，+4毕业」
+  const item = { sp: [5, 5, 5, 4, 4, 4, 3], cd: [5, 5, 5, 5, 5, 5, 3], cuts: [3], cdcuts: [], min: 1, goal: 4, lined: true };
+  const node = (type, unlocked) => ({ type, unlocked });
+  const half = { nodes: [node('CpntSpDecreaseNode', true), node('CpntCoolDownDecreaseNode', false), node('CpntConnectionPotentialStat', true)] };
+  const fullTree = { nodes: half.nodes.map(n => ({ ...n, unlocked: true })) };
+  const cases = [
+    ['未拥有', Outfit.progress(item, -1, null), { state: 'none', needMin: 2, needGoal: 5, nextCut: 3, sp: null, potLeft: false }],
+    ['+1 潜能减费点了、减 CD 没点', Outfit.progress(item, 1, half), { state: 'min', needGoal: 3, nextCut: 3, sp: 4, cd: 5, potLeft: true }],
+    ['+5 潜能全点', Outfit.progress(item, 5, fullTree), { state: 'done', nextCut: null, nextCd: null, sp: 3, cd: 3, potLeft: false }],
+    ['wiki 没写等级', Outfit.progress({ ...item, min: 0, goal: 0, lined: false }, 0, null), { state: 'owned' }],
+  ];
+  const bad = cases.flatMap(([label, got, want]) => Object.entries(want).filter(([k, v]) => got[k] !== v).map(([k, v]) => `${label}：${k} = ${got[k]}，应为 ${v}`));
+  const pot = Outfit.potential(half);
+  if (!pot || pot.total !== 3 || pot.done !== 2 || pot.sp?.done !== 1 || pot.cd?.done !== 0) bad.push(`潜能统计不对：${JSON.stringify(pot)}`);
+  bad.length ? fail(`练度进度：${sample(bad)}`) : ok('练度进度：保底 / 毕业还差几件、下一个减费档、潜能减费点满才按 wiki「潜」列扣 SP / CD');
+  // 真实快照：每套对上的服装都算得出来；wiki「潜」列和游戏潜能树对不上的只提示（数值以 wiki 为准）
+  if (matched) {
+    const byKey = new Map(Outfit.items.map(i => [i.key, i]));
+    const states = {}, odd = [], broken = [];
+    for (const [key, costume] of Object.entries(matched.outfits)) {
+      const it = byKey.get(key), p = Outfit.progress(it, matched.levels[key], costume);
+      states[p.state] = (states[p.state] ?? 0) + 1;
+      if (!Number.isFinite(p.sp) || !Number.isFinite(p.cd)) broken.push(`${it.role}「${it.skin}」SP ${p.sp} / CD ${p.cd}`);
+      const n = type => (costume.nodes ?? []).filter(x => x.type === type).length;
+      if (p.pot && ((p.potSp > 0) !== (n('CpntSpDecreaseNode') > 0) || (p.potCd > 0) !== (n('CpntCoolDownDecreaseNode') > 0))) odd.push(`${it.role}「${it.skin}」`);
+    }
+    broken.length ? fail(`现在 SP / CD 算不出来：${sample(broken)}`) : ok(`${Object.keys(matched.outfits).length} 套已拥有服装都算出了现在 SP / CD`);
+    const names = { done: '已毕业 / 到推荐', min: '到保底没毕业', low: '没到保底 / 推荐', owned: 'wiki 没写等级' };
+    info(`练度：${Object.entries(names).map(([k, t]) => `${t} ${states[k] ?? 0}`).join('、')}`);
+    if (odd.length) info(`wiki「潜」列和游戏潜能树的减费 / 减 CD 节点对不上 ${odd.length} 套（页面数值以 wiki 为准）：${sample(odd, 8)}`);
+  }
+  // 页面接线：三个子标签、导航名、页面体检路由
+  const view = fs.readFileSync(path.join(ROOT, 'ui', 'view-outfits.js'), 'utf8');
+  const nav = fs.readFileSync(path.join(ROOT, 'ui', 'index.html'), 'utf8');
+  const pageTest = fs.readFileSync(path.join(ROOT, 'tools', 'selftest-page.js'), 'utf8');
+  const wires = [
+    [/\['', '练度与减费'\], \['pull', '抽取规划'\], \['c', 'C 设定'\]/.test(view), '服装页没有「练度与减费 / 抽取规划 / C 设定」三个子标签'],
+    [/data-view="outfits"[^\n]*<span class="lbl">服装<\/span>/.test(nav), '导航里「服装」入口不见了'],
+    [/'outfits\/pull', 'outfits\/c'/.test(pageTest), 'selftest-page.js 没覆盖 outfits/pull、outfits/c'],
+  ].filter(([good]) => !good).map(([, text]) => text);
+  wires.length ? fail(`服装页接线：${sample(wires)}`) : ok('服装页：导航「服装」→ 练度与减费 / 抽取规划 / C 设定，页面体检覆盖三个子标签');
+});
+
 // ---------- 5. 攻略解析 ----------
 head('攻略解析（captures/guides/lib 全部文章）');
 const Guide = require(path.join(ROOT, 'bd2-guide.js'));

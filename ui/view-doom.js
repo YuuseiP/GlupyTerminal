@@ -166,13 +166,13 @@
     const r = Axis.RULES.doom;
     const line = c => {
       const ch = ctx.chars.get(String(c.row[15]));
-      return `<li>${ch ? h.pt(ch.UniqueCharId, 'sm') : ''}<div class="grow"><div><b>${esc(c.who)}</b> 「${esc(c.skin)}」 +${c.level}</div><small>末日 ${esc(c.row[8] || '—')} · ${esc(globalThis.BD2Outfit?.cLabel ? globalThis.BD2Outfit.cLabel(c.row) : c.row[3])}${globalThis.BD2Outfit?.hasCOverride?.(c.row) ? '（服装预设页改过）' : ''}${c.comboTag ? ` · <b>wiki 写了连击：${esc(c.comboTag)}</b>` : ''}</small></div></li>`;
+      return `<li>${ch ? h.pt(ch.UniqueCharId, 'sm') : ''}<div class="grow"><div><b>${esc(c.who)}</b> 「${esc(c.skin)}」 +${c.level}</div><small>末日 ${esc(c.row[8] || '—')} · ${esc(globalThis.BD2Outfit?.cLabel ? globalThis.BD2Outfit.cLabel(c.row) : c.row[3])}${globalThis.BD2Outfit?.hasCOverride?.(c.row) ? '（服装 → C 设定改过）' : ''}${c.comboTag ? ` · <b>wiki 写了连击：${esc(c.comboTag)}</b>` : ''}</small></div></li>`;
     };
     const p = Axis.doomPlan(ctx);
     const wearing = new Set((App.snapshot.gear ?? []).map(g => g.owner).filter(Boolean));
     const bare = (App.snapshot.characters ?? []).filter(c => !wearing.has(c.instance));
     return `<div class="grid2">
-        <section class="card"><header><h2>第三排 · 4 C</h2><small>末日梯度最高的 C 服装（<a href="#outfits">服装预设</a>页可逐套改）</small></header><ul class="list">${p.carry.map(c => line(c)).join('')}</ul></section>
+        <section class="card"><header><h2>第三排 · 4 C</h2><small>末日梯度最高的 C 服装（<a href="#outfits/c">服装 → C 设定</a>可逐套改）</small></header><ul class="list">${p.carry.map(c => line(c)).join('')}</ul></section>
         <section class="card"><header><h2>第二排 · 7 连击位</h2><small>${esc(p.comboMissing || '缺连击数据')}${p.comboTagged ? `；wiki 定位写了连击的 ${p.comboTagged} 人排在前面` : ''}</small></header><ul class="list">${p.combo.map(c => line(c)).join('')}</ul></section>
         <section class="card"><header><h2>第一排 · 9 辅助</h2><small>辅助 / 生命 c 优先</small></header><ul class="list">${p.support.map(c => line(c)).join('')}</ul></section>
         <section class="card"><header><h2>支援 bonus</h2></header>
