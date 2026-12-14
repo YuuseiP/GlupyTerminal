@@ -658,6 +658,9 @@ textarea.fb-input { resize: vertical; min-height: 64px; line-height: 1.55; }
 .lvgrid > .lh.pot { color: var(--accent-2); }
 .lvgrid > div.pot.cur:not(.lh) { background: var(--info-soft); }
 table.t.lvtable td { vertical-align: top; }
+/* 按 T 表分组时的组标题行 */
+table.t.lvtable tr.tiersec th { text-align: left; padding: 10px 8px 6px; font-size: 13px; color: var(--accent-2); background: var(--accent-soft); border-top: 1px solid var(--accent-line); position: static; }
+table.t.lvtable tr.tiersec small { color: var(--muted); font-weight: 400; margin-left: 4px; }
 .lvtable .lvnow { font-size: 15px; font-variant-numeric: tabular-nums; }
 .good-text { color: var(--good); }
 .info-text { color: var(--info); }

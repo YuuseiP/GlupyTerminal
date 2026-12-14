@@ -50,7 +50,10 @@
   }
 
   // ---------- 练度与减费 ----------
-  const lv = { scope: 'owned', show: 'all', sort: 'role', q: '', els: new Set() };
+  const lv = { scope: 'owned', show: 'all', sort: 'role', tierBy: '', q: '', els: new Set() };
+  // 按 T 度分组：wiki 服装表的五列梯度（综合梯度 = wiki 综合各场景的总评），组内再按上面选的方式排序
+  const LV_TIER = [['', '不分组'], ['tier', '综合'], ['pve', '推图'], ['boss', 'BOSS'], ['brawl', '末日'], ['pvp', 'PVP']];
+  const TIER_ORDER = ['T0', 'T0.5', 'T1', 'T1.5', 'T2', 'T3', ''];
   // 排序：按角色分组（默认），或平铺按「还差几件」从少到多：离毕业 / 离下一个减费（含减 CD）档 / 离推荐（只写一档）或保底；已经到了、没有下一档的排最后，件数相同按梯度分高的在前
   const LV_SORT = [['role', '按角色'], ['goal', '离毕业最近'], ['cut', '离减费最近'], ['rec', '离推荐最近']];
   const lvDist = {
@@ -135,24 +138,42 @@
   function levelsTable(list) {
     if (!list.length) return '<div class="empty-state">没有符合条件的服装</div>';
     const head = '<thead><tr><th>角色</th><th>服装</th><th>强化节点（SP / CD）</th><th>现在</th><th>推荐 / 毕业等级</th><th>下一个减费</th><th>潜能</th></tr></thead>';
-    const cells = e => `<td><span class="who">${face(e.owned, e.uid)}<span><b class="${e.owned ? '' : 'faint'}">${esc(e.item.skin)}</b><br><small>${esc(e.item.tier || '—')} · ${esc(e.item.tag || '—')}</small></span></span></td>
+    const cells = e => `<td><span class="who">${face(e.owned, e.uid)}<span><b class="${e.owned ? '' : 'faint'}">${esc(e.item.skin)}</b><br><small>${tierText(e.item)} · ${esc(e.item.tag || '—')}</small></span></span></td>
         <td>${grid(e.item, e.p)}</td>
         <td class="nowrap">${nowCell(e.item, e.p)}</td>
         <td>${lineCell(e.item, e.p)}</td>
         <td class="nowrap">${cutCell(e.item, e.p)}</td>
         <td class="nowrap">${potCell(e.p)}</td>`;
+    // 服装名下面的梯度：标明是哪张 T 表；按推图 / BOSS / 末日 / PVP 分组时把那一列也写上
+    const tierText = item => {
+      const parts = [`综合 ${esc(item.tier || '—')}`];
+      if (lv.tierBy && lv.tierBy !== 'tier') parts.push(`${esc(LV_TIER.find(([v]) => v === lv.tierBy)[1])} ${esc(TIER_ORDER.includes(item[lv.tierBy]) && item[lv.tierBy] ? item[lv.tierBy] : '—')}`);
+      return parts.join(' · ');
+    };
     const roleCell = (e, span = 1) => `<td${span > 1 ? ` rowspan="${span}"` : ''} class="nowrap" style="vertical-align:top"><b>${esc(e.item.role)}</b><br><small class="muted">${esc(e.item.attr)}·${esc(e.item.dmg)}伤 · ${esc(e.item.pos)}</small></td>`;
-    const dist = lvDist[lv.sort];
-    if (dist) {
-      const rows = list.map(e => ({ e, d: dist(e) })).sort((a, b) => a.d - b.d || b.e.item.score - a.e.item.score || a.e.item.role.localeCompare(b.e.item.role, 'zh'));
-      return `<div class="table-wrap"><table class="t lvtable">${head}<tbody>${rows.map(({ e }) => `<tr>${roleCell(e)}${cells(e)}</tr>`).join('')}</tbody></table></div>`;
-    }
-    const groups = new Map();
-    for (const e of list) { if (!groups.has(e.item.role)) groups.set(e.item.role, []); groups.get(e.item.role).push(e); }
-    const body = [...groups.keys()].sort((a, b) => a.localeCompare(b, 'zh')).map(role => {
-      const rows = groups.get(role).sort((x, y) => Number(x.item.idx) - Number(y.item.idx));
-      return rows.map((e, i) => `<tr>${i === 0 ? roleCell(e, rows.length) : ''}${cells(e)}</tr>`).join('');
-    }).join('');
+    // 一组服装的表格行：选了「离…最近」就平铺按还差几件排，否则按角色分组
+    const rowsHtml = sub => {
+      const dist = lvDist[lv.sort];
+      if (dist) {
+        const rows = sub.map(e => ({ e, d: dist(e) })).sort((a, b) => a.d - b.d || b.e.item.score - a.e.item.score || a.e.item.role.localeCompare(b.e.item.role, 'zh'));
+        return rows.map(({ e }) => `<tr>${roleCell(e)}${cells(e)}</tr>`).join('');
+      }
+      const groups = new Map();
+      for (const e of sub) { if (!groups.has(e.item.role)) groups.set(e.item.role, []); groups.get(e.item.role).push(e); }
+      return [...groups.keys()].sort((a, b) => a.localeCompare(b, 'zh')).map(role => {
+        const rows = groups.get(role).sort((x, y) => Number(x.item.idx) - Number(y.item.idx));
+        return rows.map((e, i) => `<tr>${i === 0 ? roleCell(e, rows.length) : ''}${cells(e)}</tr>`).join('');
+      }).join('');
+    };
+    let body;
+    if (lv.tierBy) {
+      const label = LV_TIER.find(([v]) => v === lv.tierBy)?.[1] ?? '';
+      const tierOf = e => TIER_ORDER.includes(e.item[lv.tierBy]) ? e.item[lv.tierBy] : '';
+      body = TIER_ORDER.map(t => {
+        const sub = list.filter(e => tierOf(e) === t);
+        return sub.length ? `<tr class="tiersec"><th colspan="7">${t ? `${esc(label)} ${t}` : `${esc(label)} 没有评级`}<small> · ${sub.length} 套</small></th></tr>${rowsHtml(sub)}` : '';
+      }).join('');
+    } else body = rowsHtml(list);
     return `<div class="table-wrap"><table class="t lvtable">${head}<tbody>${body}</tbody></table></div>`;
   }
 
@@ -180,6 +201,7 @@
         <span class="seg">${ELS.map(x => `<button data-act="lv-el" data-v="${x}" class="${lv.els.has(x) ? 'on' : ''}">${x}</button>`).join('')}</span>
         <span class="seg">${LV_SHOW.map(([v, t]) => `<button data-act="lv-show" data-v="${v}" class="${lv.show === v ? 'on' : ''}">${t}</button>`).join('')}</span>
         <span class="seg">${[['owned', '已拥有'], ['all', '含未拥有']].map(([v, t]) => `<button data-act="lv-scope" data-v="${v}" class="${lv.scope === v ? 'on' : ''}">${t}</button>`).join('')}</span>
+        <span class="seg" title="按 wiki 梯度分组（综合 / 推图 / BOSS / 末日 / PVP），组内按右边选的方式排序">${LV_TIER.map(([v, t]) => `<button data-act="lv-tier" data-v="${v}" class="${lv.tierBy === v ? 'on' : ''}">${v ? `${t} T 表` : t}</button>`).join('')}</span>
         <span class="seg" title="按角色分组，或按还差几件从少到多平铺">${LV_SORT.map(([v, t]) => `<button data-act="lv-sort" data-v="${v}" class="${lv.sort === v ? 'on' : ''}">${t}</button>`).join('')}</span>
         <span class="muted" style="margin-left:auto">${list.length} 套</span>
       </div>
@@ -362,6 +384,7 @@
       else if (name === 'lv-show') lv.show = el.dataset.v;
       else if (name === 'lv-scope') lv.scope = el.dataset.v;
       else if (name === 'lv-sort') lv.sort = el.dataset.v;
+      else if (name === 'lv-tier') lv.tierBy = el.dataset.v;
       else if (name === 'lv-el') { const v = el.dataset.v; if (lv.els.has(v)) lv.els.delete(v); else lv.els.add(v); }
       else if (name === 'pull-line') { App.store.outfitLine = el.dataset.v === 'goal' ? 'goal' : 'min'; App.saveStore(); }
       else if (name === 'c-reset-all') {
