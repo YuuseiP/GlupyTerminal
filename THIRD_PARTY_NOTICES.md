@@ -9,6 +9,7 @@ The project's own source code is released under the [MIT License](LICENSE). The 
 | 组件 Component | 位置 Location | 许可 License |
 |---|---|---|
 | Microsoft Edge WebView2 SDK 1.0.3856.49（`Microsoft.Web.WebView2.Core.dll`、`Microsoft.Web.WebView2.WinForms.dll`、`WebView2Loader.dll`） | `tools/app/runtime/` | Microsoft 的 BSD 式许可，全文见 [`tools/app/runtime/LICENSE-WebView2.txt`](tools/app/runtime/LICENSE-WebView2.txt)。Copyright (C) Microsoft Corporation. |
+| [Node.js](https://nodejs.org/)（官方 LTS win-x64 原版 `node.exe`，未修改，版本见 `runtime/node/node.exe --version`） | 发布包的 `runtime/node/`（不在 git 仓库里，由 `tools/package-release.ps1` 从 nodejs.org 下载并核对 SHA-256） | MIT 及其内含组件各自的许可，全文见同目录 [`LICENSE`](https://github.com/nodejs/node/blob/main/LICENSE)。Copyright Node.js contributors. |
 | Montserrat 字体（本项目改名为 “EF Latin” 使用：`EFLatin-Book.woff2`、`EFLatin-Medium.woff2`） | `ui/fonts/` | SIL Open Font License 1.1，全文见 [`ui/fonts/EFLatin_OFL.txt`](ui/fonts/EFLatin_OFL.txt)。Copyright 2024 The Montserrat.Git Project Authors (https://github.com/JulietaUla/Montserrat.git). |
 
 ## 2. 需要用户自行安装的组件（不随本项目分发）· Required, not redistributed
@@ -18,7 +19,6 @@ The project's own source code is released under the [MIT License](LICENSE). The 
 | [BepInEx 5](https://github.com/BepInEx/BepInEx)（5.4.22） | 游戏 MOD 加载器，插件运行在它之上 / mod loader the plugin runs on | LGPL-2.1 |
 | [HarmonyX](https://github.com/BepInEx/HarmonyX)（`0Harmony.dll`，随 BepInEx 提供） | 运行时方法挂钩 / runtime method patching | MIT |
 | [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) | 终端窗口的网页引擎 / web engine of the terminal window | Microsoft 软件许可条款 |
-| [Node.js](https://nodejs.org/) | 攻略 / 面板同步与立绘缓存脚本 / sync scripts | MIT 等，见 Node.js 官方 |
 
 `tools/install-plugin.ps1 -InstallBepInEx` 只是从 BepInEx 官方 GitHub Release 下载原版 zip 并解压到用户的游戏目录，本项目不修改、不再分发 BepInEx。
 `tools/install-plugin.ps1 -InstallBepInEx` only downloads the unmodified official BepInEx zip from its GitHub Release and extracts it into the user's game folder; this project does not modify or redistribute BepInEx.
