@@ -246,6 +246,7 @@
     };
     el.addEventListener('input', onQuery);
     el.addEventListener('compositionend', onQuery);
+    el.addEventListener('compositionstart', event => { if (event.target.id === 'modQuery') clearTimeout(state.queryTimer); });
     // 记住每个插件的展开 / 收起（toggle 不冒泡，用捕获）
     el.addEventListener('toggle', event => {
       const card = event.target;

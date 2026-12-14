@@ -34,15 +34,19 @@
     });
   }
 
-  // 输入框改了就重画，光标留在原处
+  // 输入框改了就重画，光标留在原处；中文输入法拼写中（候选框开着）不重画，选完字（compositionend）再搜，免得重画把候选框打断
   function bindSearch(el, id, set) {
     const input = el.querySelector(`#${id}`);
     if (!input) return;
-    input.addEventListener('input', () => {
+    const onQuery = event => {
+      if (event.isComposing) return;
       set(input.value);
       clearTimeout(input.timer);
       input.timer = setTimeout(() => { App.dirty.add('outfits'); App.keepScroll = true; App.render(); const s = document.querySelector(`#${id}`); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 200);
-    });
+    };
+    input.addEventListener('input', onQuery);
+    input.addEventListener('compositionend', onQuery);
+    input.addEventListener('compositionstart', () => clearTimeout(input.timer));   // 刚打完英文又切到拼音：等着的那次重画取消
   }
 
   function tabs(active, counts) {

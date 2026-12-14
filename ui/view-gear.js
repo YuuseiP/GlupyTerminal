@@ -98,11 +98,16 @@
         ${tabs(tab, a)}${BODY[tab](a)}`;
       const search = el.querySelector('#gearSearch');
       if (search) {
-        search.addEventListener('input', () => {
+        // 中文输入法拼写中（候选框开着）不重画，选完字（compositionend）再搜，免得重画把候选框打断
+        const onQuery = event => {
+          if (event.isComposing) return;
           ui.q = search.value;
           clearTimeout(search.timer);
-          search.timer = setTimeout(() => { App.dirty.add('gear'); App.keepScroll = true; App.render(); const s = document.querySelector('#gearSearch'); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }, 200);
-        });
+          search.timer = setTimeout(() => { App.dirty.add('gear'); App.keepScroll = true; App.render(); const s = document.querySelector('#gearSearch'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }, 200);
+        };
+        search.addEventListener('input', onQuery);
+        search.addEventListener('compositionend', onQuery);
+        search.addEventListener('compositionstart', () => clearTimeout(search.timer));
       }
     },
     action(name, el) {
