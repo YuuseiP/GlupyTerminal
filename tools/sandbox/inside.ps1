@@ -7,8 +7,10 @@ param(
     [switch]$Keep,             # 测完不关沙盒（要进游戏手动测时用）
     [switch]$Motw,             # 打上「来自互联网」标记，模拟用资源管理器解压浏览器下载的包（默认不打：会弹「打开文件 - 安全警告」）
     [switch]$KeepDefender,
+    [string]$UpdateTo = '',    # 自动更新测试：装的是旧版，等它自己升到这个版本
     [string]$SaveDir = '',     # 主机带来的存档：注册表 *.reg、启动器、开始菜单、LocalLow\Neowiz
     [string]$GamfsDir = '',    # 主机资源缓存副本（映射进来），联接到 LocalLow\Gamfs     # 保留 SmartScreen 和 Defender（默认在沙盒里关掉）
+    [int]$ProxyPort = 0,       # 主机代理中转的端口：代理地址 = 沙盒默认网关:端口，同时设成系统代理
     [string]$Proxy = ''        # 给 Invoke-WebRequest 和终端用的代理，例如 http://172.x.x.1:7890；空 = 直连（和普通玩家一样）
 )
 $ErrorActionPreference = 'Continue'
@@ -29,7 +31,25 @@ function Shot($name) {
         $g.Dispose(); $bmp.Dispose()
     } catch { Write-Host "截图失败：$($_.Exception.Message)" }
 }
-if ($Proxy) { $env:HTTP_PROXY = $Proxy; $env:HTTPS_PROXY = $Proxy; [System.Net.WebRequest]::DefaultWebProxy = New-Object System.Net.WebProxy($Proxy) }
+if ($ProxyPort -and -not $Proxy) {
+    # 默认网关就是主机在沙盒虚拟网卡上的地址；网络刚登录时可能还没好，等一会儿
+    $gw = ''
+    for ($i = 0; $i -lt 30 -and -not $gw; $i++) {
+        $gw = [string](Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Sort-Object RouteMetric | Select-Object -First 1).NextHop
+        if (-not $gw) { Start-Sleep -Seconds 2 }
+    }
+    if ($gw) { $Proxy = "http://${gw}:$ProxyPort" }
+}
+if ($Proxy) {
+    $env:HTTP_PROXY = $Proxy; $env:HTTPS_PROXY = $Proxy
+    $webProxy = New-Object System.Net.WebProxy($Proxy, $true)   # 第二个参数：本机地址不走代理（终端的本地服务在 127.0.0.1）
+    [System.Net.WebRequest]::DefaultWebProxy = $webProxy
+    # 系统代理（= 玩家开着 Clash 等代理软件的「系统代理」）：终端的更新器、WebView2 都读它
+    $inet = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+    Set-ItemProperty -Path $inet -Name ProxyEnable -Value 1 -Type DWord
+    Set-ItemProperty -Path $inet -Name ProxyServer -Value ([Uri]$Proxy).Authority
+    Set-ItemProperty -Path $inet -Name ProxyOverride -Value 'localhost;127.*;<local>'
+}
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $ProgressPreference = 'SilentlyContinue'
 
@@ -49,6 +69,8 @@ try {
     Step 'environment' ([ordered]@{
         os = [string](Get-CimInstance Win32_OperatingSystem).Caption + ' ' + [Environment]::OSVersion.Version
         powershell = $PSVersionTable.PSVersion.ToString()
+        proxy = $Proxy
+        githubReachable = $(try { [bool](Invoke-WebRequest 'https://api.github.com/' -UseBasicParsing -TimeoutSec 20) } catch { $false })
         nodeOnPath = [bool](Get-Command node -ErrorAction SilentlyContinue)
         nodeProgramFiles = (Test-Path 'C:\Program Files\nodejs\node.exe')
         pwsh = [bool](Get-Command pwsh -ErrorAction SilentlyContinue)
@@ -152,7 +174,14 @@ try {
         }
         return $null
     }
-    Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('"' + $exe + '"')
+    if ($UpdateTo) {
+        # 自动更新只在终端缩在托盘里（且游戏没开）时自动装：用 --tray 启动；假游戏目录告诉更新器，好测插件替换
+        $env:GLUPY_GAME_DIR = $GameDir
+        $pluginBefore = if (Test-Path -LiteralPath $pluginDll) { (Get-FileHash -LiteralPath $pluginDll).Hash } else { '' }
+        Start-Process -FilePath $exe -ArgumentList '--tray' -WorkingDirectory $dir
+    } else {
+        Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('"' + $exe + '"')
+    }
     $up = Ping-Terminal 60
     Start-Sleep -Seconds 8
     Shot '1-after-double-click'
@@ -173,6 +202,36 @@ try {
         processes = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { $_.ProcessName + ' ' + $_.Path })
     })
     Save-Result
+
+    # ---------- 4.5 自动更新：旧版自己查到新版、下载、在托盘里重启装好 ----------
+    if ($UpdateTo -and $up) {
+        $fromVersion = [string]$up.ping.appVersion
+        $t0 = Get-Date; $seen = @($fromVersion); $now = $fromVersion
+        while (((Get-Date) - $t0).TotalMinutes -lt 15 -and $now -ne $UpdateTo) {
+            Start-Sleep -Seconds 5
+            $p = Ping-Terminal 4
+            if ($p) { $now = [string]$p.ping.appVersion; $up = $p; if ($seen[-1] -ne $now) { $seen += $now } }
+            # 实时把更新日志抄回主机（out\update.log），主机上随时能看到进度
+            $live = Join-Path $dir 'captures\update\update.log'
+            if (Test-Path -LiteralPath $live) { Copy-Item -LiteralPath $live -Destination $out -Force -ErrorAction SilentlyContinue }
+            Set-Content -LiteralPath (Join-Path $out 'progress.txt') -Value ("{0}  当前版本 {1}，已等 {2} 秒" -f (Get-Date).ToString('HH:mm:ss'), $now, [int]((Get-Date) - $t0).TotalSeconds)
+        }
+        $updLog = Join-Path $dir 'captures\update\update.log'
+        if (Test-Path -LiteralPath $updLog) { Copy-Item -LiteralPath $updLog -Destination $out -Force }
+        $state = Join-Path $dir 'captures\update\update-state.json'
+        if (Test-Path -LiteralPath $state) { Copy-Item -LiteralPath $state -Destination $out -Force }
+        Start-Sleep -Seconds 15   # 插件替换在重启后做，给它一点时间
+        Step 'update' ([ordered]@{
+            from = $fromVersion; expected = $UpdateTo; versionsSeen = $seen; updated = ($now -eq $UpdateTo)
+            seconds = [int]((Get-Date) - $t0).TotalSeconds
+            exeVersion = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
+            bundledNode = (Test-Path -LiteralPath (Join-Path $dir 'runtime\node\node.exe'))
+            pluginBefore = $pluginBefore
+            pluginAfter = if (Test-Path -LiteralPath $pluginDll) { (Get-FileHash -LiteralPath $pluginDll).Hash } else { '' }
+            pluginInPackage = if (Test-Path -LiteralPath (Join-Path $dir 'plugin\AccountSnapshot.dll')) { (Get-FileHash -LiteralPath (Join-Path $dir 'plugin\AccountSnapshot.dll')).Hash } else { '' }
+        })
+        Save-Result
+    }
 
     # ---------- 5. 攻略同步（这一步要 node；这台机器上没装 Node.js，只有包里那份） ----------
     if ($up) {

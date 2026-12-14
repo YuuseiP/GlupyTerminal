@@ -5,10 +5,13 @@
 #   pwsh -File tools/sandbox/sandbox-test.ps1 -Zip dist\GlupyTerminal-win-x64.zip   # 测本地刚打的包（发版前）
 #   pwsh -File tools/sandbox/sandbox-test.ps1 -WithGame -Keep         # 把游戏复制一份映射进去，测完不关，留给人进游戏按 F10
 #   pwsh -File tools/sandbox/sandbox-test.ps1 -WithSave -Keep         # 再带上本机的登录状态和资源缓存，进沙盒直接开游戏（游戏要先关掉）
+#   pwsh -File tools/sandbox/sandbox-test.ps1 -From 0.0.5            # 自动更新测试：装旧版，缩到托盘，等它自己升到 GitHub latest
+#   ... -HostProxy http://127.0.0.1:7890   沙盒经主机的代理上网（沙盒里设成系统代理，和开着代理的玩家一样）
 #   ... -Motw      打上「来自互联网」标记（模拟浏览器下载，会弹安全警告；和 -KeepDefender 一起用就是玩家的真实情况）   ... -Proxy http://<主机 IP>:7890   沙盒里走代理（Clash 要开「允许局域网」）
 # 结果：captures\sandbox\<时间>\out\（result.json、inside.log、截图 *.png、终端日志）
 param(
     [string]$Zip = '',
+    [string]$From = '',          # 自动更新测试：装 GitHub 上的这个旧版（如 0.0.5），看它能不能自己升到 latest
     [switch]$WithGame,
     [switch]$WithSave,
     [string]$GameSource = '',   # 空 = 从官方启动器的注册表读游戏目录
@@ -16,6 +19,8 @@ param(
     [switch]$Motw,
     [switch]$KeepDefender,
     [string]$Proxy = '',
+    [string]$HostProxy = '',     # 主机上的 HTTP 代理（如 http://127.0.0.1:7890）：经 proxy-relay.mjs 中转给沙盒，沙盒里设成系统代理（= 开着代理的玩家）
+    [int]$RelayPort = 18790,
     [int]$TimeoutMinutes = 20
 )
 $ErrorActionPreference = 'Stop'
@@ -39,7 +44,14 @@ $inDir = Join-Path $runDir 'in'; $outDir = Join-Path $runDir 'out'
 New-Item -ItemType Directory -Force -Path $inDir, $outDir | Out-Null
 
 # 发布包：指定的本地 zip，或者 GitHub 最新版（和玩家下载的同一份）
-if ($Zip) {
+$updateTo = ''
+if ($From) {
+    $base = "https://github.com/YuuseiP/GlupyTerminal/releases/download/v$From"
+    Invoke-WebRequest "$base/GlupyTerminal-win-x64.zip" -OutFile (Join-Path $inDir 'GlupyTerminal-win-x64.zip')
+    Invoke-WebRequest "$base/GlupyTerminal-win-x64.zip.sha256" -OutFile (Join-Path $inDir 'GlupyTerminal-win-x64.zip.sha256')
+    $updateTo = ([string](Invoke-RestMethod 'https://api.github.com/repos/YuuseiP/GlupyTerminal/releases/latest').tag_name).TrimStart('v')
+    Write-Host "自动更新测试：$From → $updateTo"
+} elseif ($Zip) {
     $Zip = (Resolve-Path -LiteralPath $Zip).Path
     Copy-Item -LiteralPath $Zip -Destination (Join-Path $inDir 'GlupyTerminal-win-x64.zip')
     if (Test-Path -LiteralPath ($Zip + '.sha256')) { Copy-Item -LiteralPath ($Zip + '.sha256') -Destination (Join-Path $inDir 'GlupyTerminal-win-x64.zip.sha256') }
@@ -111,10 +123,23 @@ if ($WithSave) {
     Add-Map $gamfsCopy 'C:\Games\LocalLowGamfs' $false
     $inner += '-SaveDir', 'C:\Test\in\save', '-GamfsDir', 'C:\Games\LocalLowGamfs'
 }
+if ($updateTo) { $inner += '-UpdateTo', $updateTo }
 if ($Keep) { $inner += '-Keep' }
 if ($Motw) { $inner += '-Motw' }
 if ($KeepDefender) { $inner += '-KeepDefender' }
 if ($Proxy) { $inner += '-Proxy', $Proxy }
+if ($HostProxy -and -not $Proxy) {
+    # 沙盒连不到主机的 127.0.0.1：用 node 在主机上开一个只接受沙盒网段的中转端口，沙盒关掉后它自己退出
+    $node = Get-Command node -ErrorAction SilentlyContinue
+    if (-not $node) { throw '-HostProxy 需要主机上有 node（用来跑 tools/sandbox/proxy-relay.mjs）' }
+    Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'proxy-relay\.mjs' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    $target = ([Uri]$HostProxy).Authority
+    $relayLog = Join-Path $runDir 'proxy-relay.log'
+    Start-Process -FilePath $node.Source -ArgumentList ('"' + (Join-Path $PSScriptRoot 'proxy-relay.mjs') + '"'), $target, $RelayPort -WindowStyle Hidden -RedirectStandardOutput $relayLog -RedirectStandardError ($relayLog + '.err') | Out-Null
+    Start-Sleep -Seconds 2
+    Write-Host "代理中转：沙盒 → 主机:$RelayPort → $target"
+    $inner += '-ProxyPort', $RelayPort
+}
 
 $wsb = Join-Path $runDir 'test.wsb'
 @"
@@ -149,6 +174,7 @@ if (Test-Path -LiteralPath $result) {
     Write-Host ("发布包：哈希 {0} · 自带 node {1}" -f $(if ($s.package.sha256Ok) { '一致' } else { '不一致' }), $s.package.bundledNode)
     Write-Host ("插件：检查退出码 {0} · 安装退出码 {1} · 插件已装 {2} · BepInEx {3}" -f $s.plugin.checkExit, $s.plugin.installExit, $s.plugin.pluginInstalled, $s.plugin.bepInEx)
     Write-Host ("启动：双击就起来 {0} · 最终起来 {1} · 版本 {2}" -f $s.start.runningAfterDoubleClick, $s.start.runningAfterUnblock, $s.start.appVersion)
+    if ($s.update) { Write-Host ("更新：{0} → {1} · 成功 {2} · 经过 {3} · {4} 秒 · exe {5} · 自带 node {6} · 插件换成新包的 {7}" -f $s.update.from, $s.update.expected, $s.update.updated, ($s.update.versionsSeen -join ' → '), $s.update.seconds, $s.update.exeVersion, $s.update.bundledNode, ($s.update.pluginAfter -eq $s.update.pluginInPackage -and $s.update.pluginAfter -ne $s.update.pluginBefore)) }
     if ($s.guideSync) { Write-Host ("同步：{0} · 更新 {1} 篇 · {2} 秒 {3}" -f $s.guideSync.state, $s.guideSync.updated, $s.guideSync.seconds, $s.guideSync.error) }
     if ($s.save) { Write-Host ("存档：注册表 {0} · 缓存联接 {1} · 游戏已启动 {2}" -f $s.save.registry, $s.save.gamfsLinked, $s.save.gameStarted) }
     if ($r.fatal) { Write-Host "出错：$($r.fatal)" }
