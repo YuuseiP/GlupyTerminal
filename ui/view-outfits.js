@@ -66,21 +66,21 @@
     const potOk = !!p.pot && !p.potLeft && (p.pot.sp || p.pot.cd);
     let html = cell('lh', '');
     ['+0', '+1', '+2', '+3', '+4', '+5', '潜'].forEach((t, i) => {
-      html += cell(`lh${i === p.level ? ' cur' : ''}${i === 6 && potOk ? ' ok' : ''}`, t, i === 6 ? '满破满潜：+5 且潜能点满' : i === p.level ? '游戏里现在的等级' : '');
+      html += cell(`lh${i === p.level ? ' cur' : ''}${i === 6 ? ' pot' : ''}${i === 6 && potOk ? ' ok' : ''}`, t, i === 6 ? '满破满潜：+5 且潜能点满' : i === p.level ? '游戏里现在的等级' : '');
     });
     for (const [name, list] of [['SP', item.sp], ['CD', item.cd]]) {
       html += cell('lh', name);
       for (let i = 0; i < 7; i++) {
         const v = list[i];
         const cut = i > 0 && v < list[i - 1];
-        html += cell([cut ? 'cut' : '', i === p.level ? 'cur' : i < p.level ? 'got' : ''].filter(Boolean).join(' '), esc(v ?? '—'), `${i === 6 ? '满破满潜' : `+${i}`} ${name} ${v ?? '—'}${cut ? `（比上一档少 ${list[i - 1] - v}）` : ''}`);
+        html += cell([cut ? 'cut' : '', i === p.level ? 'cur' : i < p.level ? 'got' : '', i === 6 ? 'pot' : ''].filter(Boolean).join(' '), esc(v ?? '—'), `${i === 6 ? '满破满潜' : `+${i}`} ${name} ${v ?? '—'}${cut ? `（比上一档少 ${list[i - 1] - v}）` : ''}`);
       }
     }
     html += cell('lh', '建议');
     for (let i = 0; i < 7; i++) {
       // wiki 只写了一档（「+3减费」「+0可用」）叫「推荐」，写了两档以上的最低一档叫「保底」、最高一档叫「毕业」
       const mark = !item.lined || i > 5 ? '' : i === p.goal ? `<b>${p.min === p.goal ? '推荐' : '毕业'}</b>` : i === p.min ? '保底' : '';
-      html += cell('lh mark', mark);
+      html += cell(`lh mark${i === 6 ? ' pot' : ''}`, mark);
     }
     return `<div class="lvgrid">${html}</div>`;
   }

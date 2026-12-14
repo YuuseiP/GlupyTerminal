@@ -641,7 +641,7 @@ textarea.fb-input { resize: vertical; min-height: 64px; line-height: 1.55; }
 @keyframes sync-shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
 @media (prefers-reduced-motion: reduce) { .sync-btn, .sync-btn * { animation-duration: 1ms !important; animation-delay: 0ms !important; } }
 /* ---------- 服装页 · 练度与减费（ui/view-outfits.js grid）：7 档（+0…+5、潜）× SP / CD，最后一行是 wiki 的保底 / 毕业线 ---------- */
-.lvgrid { display: grid; grid-template-columns: 30px repeat(7, 30px); gap: 2px; font-size: 11.5px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.lvgrid { display: grid; grid-template-columns: 30px repeat(6, 30px) 40px; gap: 2px; font-size: 11.5px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
 .lvgrid > div { border-radius: 4px; background: var(--sunken); color: var(--text); }
 .lvgrid > .lh { background: transparent; color: var(--faint); font-size: 10.5px; }
 .lvgrid > .cut { color: var(--good); font-weight: 700; }
@@ -651,6 +651,12 @@ textarea.fb-input { resize: vertical; min-height: 64px; line-height: 1.55; }
 .lvgrid > .lh.ok { color: var(--good); font-weight: 700; }
 .lvgrid > .mark { color: var(--muted); white-space: nowrap; }
 .lvgrid > .mark b { color: var(--accent-2); }
+/* 「潜」（满破满潜）和 +0…+5 破度分开：前面留空、加竖线、换底色 */
+.lvgrid > .pot { margin-left: 10px; position: relative; }
+.lvgrid > .pot::before { content: ''; position: absolute; left: -7px; top: 1px; bottom: 1px; border-left: 1px dashed var(--line); }
+.lvgrid > div.pot:not(.lh) { background: var(--accent-soft, var(--sunken)); }
+.lvgrid > .lh.pot { color: var(--accent-2); }
+.lvgrid > div.pot.cur:not(.lh) { background: var(--info-soft); }
 table.t.lvtable td { vertical-align: top; }
 .lvtable .lvnow { font-size: 15px; font-variant-numeric: tabular-nums; }
 .good-text { color: var(--good); }
