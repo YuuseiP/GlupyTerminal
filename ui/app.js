@@ -604,6 +604,8 @@
     }
     // 游戏内助手（Updater.cs EnsureAssistant）：等游戏关掉再装 / 这次运行里刚装好（游戏里助手连上后不再显示）/ 缺了没装 / 装失败
     const as = up?.assistant;
+    // 游戏开着时快照目录改到了本终端（Updater.cs SnapshotDirTick）：这一局游戏还在往原来的目录写，重开游戏才连得上
+    if (up?.dirRestart) parts.push(`<span class="st warn" data-act="goto" data-target="settings" title="${esc(up.dirRestart)}"><i></i>快照目录已改到本终端，重启游戏后生效</span>`);
     if (up?.pluginPending) parts.push(st('warn', '游戏内助手等游戏关掉后安装 / 替换', up.pluginPending));
     else if (as?.fresh && s?.plugin?.state !== 'on') parts.push(`<span class="st ok" data-act="goto" data-target="settings" title="${esc(as.message)}"><i></i>${esc(as.title || '已自动安装游戏内助手')}</span>`);
     else if (as && ['missing', 'error', 'bep6', 'noPackage', 'noGame'].includes(as.code)) parts.push(`<span class="st ${as.code === 'missing' || as.code === 'noGame' ? 'warn' : 'bad'}" data-act="goto" data-target="settings" title="${esc(as.message)}"><i></i>${as.code === 'missing' ? '游戏里没装助手（已关自动安装）' : as.code === 'noGame' ? '没找到游戏目录，助手还没装' : '游戏内助手没装上'}</span>`);

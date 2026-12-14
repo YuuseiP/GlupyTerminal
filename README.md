@@ -105,7 +105,7 @@ GlupyTerminal\
 3. 终端启动约 5 秒后会自己找到游戏目录（官方启动器记下的位置、正在运行的游戏、各盘的默认安装位置），然后：
    - 游戏里没有 BepInEx：用终端自带的 BepInEx 5.4.22（官方原版，先核对 SHA-256，不用联网）装上；
    - 没有助手插件：把 `plugin\AccountSnapshot.dll` 复制到 `<游戏目录>\BepInEx\plugins\AccountSnapshot\`；
-   - 打开 `BepInEx.cfg` 里必须打开的 `HideManagerGameObject`，把插件的快照目录指向本终端。
+   - 打开 `BepInEx.cfg` 里必须打开的 `HideManagerGameObject`，把插件的快照目录指向本终端。快照目录归正在运行的终端：以前指向别的终端文件夹（比如旧版没删、新版解压到了别处），只要那个终端没在运行就改过来；游戏开着时改的，重启游戏后生效，状态栏会提示。
 4. 底部状态栏出现「已自动安装 BepInEx 和助手插件」就是装好了；结果和失败原因也写在「设置 → 自动更新」卡片的「游戏内助手」一行。状态栏显示「没找到游戏目录」时，启动一次游戏再关掉，终端就能从游戏进程找到目录。
 
 不想让终端动游戏目录的话，可以在「设置 → 自动更新」里选「不自动安装，只提示」，再按下面的「手动安装 BepInEx 和插件」自己装。
@@ -222,7 +222,7 @@ D:\Neowiz\Browndust2\BrownDust2_10000002
 | 按 F10 没反应 | 确认 `BepInEx.cfg` 里 `HideManagerGameObject = true`；看 `<游戏目录>\BepInEx\LogOutput.log` 有没有 `AccountSnapshot`；插件毫无动静时再看 Unity 日志 `%USERPROFILE%\AppData\LocalLow\Gamfs\BrownDust II\Player.log` |
 | 状态栏显示「游戏内助手没装上」或「没找到游戏目录」 | 鼠标停在上面看原因，或到「设置 → 自动更新」看「游戏内助手」一行。找不到游戏目录：启动一次游戏再关掉；装了 BepInEx 6：换成 BepInEx 5.4.22；包里文件损坏：重新下载发布包。也可以按 [手动安装 BepInEx 和插件](#手动安装-bepinex-和插件可选) 自己装 |
 | 弹窗说「游戏客户端已经更新…还没有适配」 | 见 [游戏更新后](#游戏更新后) |
-| 终端「助手连接」一直没变绿 / 没有快照 | 检查 `local.browndust.snapshot.cfg` 的 `Directory` 是否指向 `<终端文件夹>\captures\account`；可运行 `install-plugin.cmd -Check` 自检 |
+| 终端「助手连接」一直没变绿 / 没有快照 | 终端启动约 10 秒内会把 `local.browndust.snapshot.cfg` 的 `Directory` 改到本终端的 `captures\account`；状态栏提示「重启游戏后生效」就关掉游戏重开。仍不行可运行 `install-plugin.cmd -Check` 自检 |
 | 终端窗口空白 | 安装 [WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) |
 | 攻略、面板不更新，提示没找到 node | 0.0.6 起：检查终端文件夹里的 `runtime\node\node.exe` 还在不在（被杀毒软件删了就重新解压发布包）。0.0.5 及更早：安装 [Node.js](https://nodejs.org/) LTS（官方安装包，装在默认位置即可，不用放进终端文件夹）。如果装 Node.js 之前终端就开着（包括缩在托盘里），要在托盘图标上右键选「退出」，再重新打开：0.0.5 及更早的终端只认它启动那一刻的环境，而再次双击只会唤出原来那个终端。之后的版本每次同步前会自己重新找 node，装好后到「配队 · 选轴」页点「立即同步」就行 |
 | 4173 端口被占用 | 终端会自动换端口，实际端口记在 `%LOCALAPPDATA%\BD2Gear\port.txt` |

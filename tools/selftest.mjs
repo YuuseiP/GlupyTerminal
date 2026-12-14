@@ -1139,6 +1139,10 @@ guard('自动更新', () => {
   if (!/AutoInstall\(string root\)[\s\S]{0,300}return !\(/.test(cs)) problems.push('assistantAutoInstall 默认值不是开');
   if (!/upd-autoinstall/.test(settings)) problems.push('设置页没有「自动安装游戏内助手」开关');
   if (!/up\?\.assistant/.test(appJs)) problems.push('状态栏没显示游戏内助手的安装结果');
+  // 快照目录归正在运行的终端：每分钟核对，原来那个终端在运行才不抢；游戏开着时改了要提示重启游戏
+  if (!/SnapshotDirTick\(now\);/.test(cs) || !/void SnapshotDirTick\(DateTime now\)/.test(cs)) problems.push('UpdateTick 没调 SnapshotDirTick（快照目录不会自动改到正在运行的终端）');
+  if (!/"busy" : "claim"/.test(cs) || !/TerminalRunning\(dir\.Other\)/.test(cs)) problems.push('SnapshotDirState 没按「原来那个终端在不在运行」决定接管');
+  if (!/up\?\.dirRestart/.test(appJs) || !/s\.dirRestart/.test(settings)) problems.push('状态栏 / 设置页没提示「快照目录已改到本终端，重启游戏后生效」');
   problems.length ? fail(`自动更新：${sample(problems)}`) : ok(`自动更新：发布包 ${asset}、${exe}、${plugin} 和打包脚本一致，默认开启，接口 / 入口 / 页面都接上了`);
 });
 

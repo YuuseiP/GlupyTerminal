@@ -12,7 +12,7 @@
 //    终端每次启动也核对一次（PluginStartupTick → EnsureAssistant），0.1.1 起缺什么装什么（和 install-plugin.ps1 同样的五步）：
 //    缺 BepInEx 就解压包里自带的 runtime\bepinex\BepInEx_x64_5.4.22.0.zip；缺插件就复制 plugin\AccountSnapshot.dll；
 //    补上 BepInEx.cfg 的 HideManagerGameObject = true 和 local.browndust.snapshot.cfg 的 [Export] Directory（指向本终端的 captures\account，
-//    已经指向另一个还在的终端时不抢）。补装受设置页「自动安装游戏内助手」控制（captures/app-prefs.json 的 assistantAutoInstall，默认开）；
+//    快照目录归正在运行的终端：原来指向的终端没在运行就改成本终端，之后每分钟再核对一次，见 SnapshotDirTick；开发目录也做这一项）。补装受设置页「自动安装游戏内助手」控制（captures/app-prefs.json 的 assistantAutoInstall，默认开）；
 //    换旧插件仍只在 updateMode = auto 时做。
 //    比新旧用 dll 的文件版本（= 助手版本）：游戏里的比包里的新就不动（不降级）；没写版本的老插件算最旧。
 // 开发目录（根目录有 .git）只检查、提示，不下载也不覆盖：源码由 git 管，插件由开发者自己编译、安装。
@@ -47,6 +47,15 @@ public sealed class PluginResult
     // noPackage = 终端文件夹里没有 plugin\AccountSnapshot.dll；bep6 = 游戏里是 BepInEx 6，不支持；error = 复制 / 解压失败（稍后重试）
     public string Code = "", Message = "", Hash = "", Version = "", GameDir = "", Title = "";
     public bool BepInstalled, PluginInstalled, PluginReplaced;
+    // DirChanged = 这次把快照目录改到了本终端；RestartGame = 改的时候游戏开着（插件只在游戏启动时读一次目录，要重启游戏才写到本终端）
+    public bool DirChanged, RestartGame;
+}
+
+// 快照目录（local.browndust.snapshot.cfg 的 [Export] Directory）现在归谁：
+// ours = 已经是本终端；busy = 另一个正在运行的终端（不抢）；claim = 空、不是终端、或那个终端没在运行 → 改成本终端
+public sealed class SnapshotDir
+{
+    public string Code = "", Current = "", Other = "";
 }
 
 public static class UpdateCore
@@ -54,6 +63,8 @@ public static class UpdateCore
     public const string Repo = "YuuseiP/GlupyTerminal";
     public const string AssetName = "GlupyTerminal-win-x64.zip";
     public const string ExeName = "格鲁菲终端.exe";
+    public const string SnapCfgRel = @"BepInEx\config\local.browndust.snapshot.cfg";
+    public const string PluginDestRel = @"BepInEx\plugins\AccountSnapshot\AccountSnapshot.dll";
     public const string PluginRel = @"plugin\AccountSnapshot.dll";
     // 发布包自带的 BepInEx（官方 GitHub Release 原版，tools/package-release.ps1 下载并核对；大小、哈希和 install-plugin.ps1 一致）
     public const string BepInExRel = @"runtime\bepinex\BepInEx_x64_5.4.22.0.zip";
@@ -237,7 +248,21 @@ public static class UpdateCore
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
 
-    // 正在运行的游戏进程所在目录（PROCESS_QUERY_LIMITED_INFORMATION，不需要管理员）
+    // 进程的 exe 完整路径（PROCESS_QUERY_LIMITED_INFORMATION，不需要管理员）；读不到返回空串
+    static string ProcessImage(Process process)
+    {
+        IntPtr handle = OpenProcess(0x1000, false, process.Id);
+        if (handle == IntPtr.Zero) return "";
+        try
+        {
+            var name = new StringBuilder(1024);
+            int size = name.Capacity;
+            return QueryFullProcessImageName(handle, 0, name, ref size) ? name.ToString() : "";
+        }
+        finally { CloseHandle(handle); }
+    }
+
+    // 正在运行的游戏进程所在目录
     static string RunningGameDir()
     {
         try
@@ -245,19 +270,73 @@ public static class UpdateCore
             foreach (var process in Process.GetProcessesByName("BrownDust II"))
                 using (process)
                 {
-                    IntPtr handle = OpenProcess(0x1000, false, process.Id);
-                    if (handle == IntPtr.Zero) continue;
-                    try
-                    {
-                        var name = new StringBuilder(1024);
-                        int size = name.Capacity;
-                        if (QueryFullProcessImageName(handle, 0, name, ref size)) return Path.GetDirectoryName(name.ToString());
-                    }
-                    finally { CloseHandle(handle); }
+                    string image = ProcessImage(process);
+                    if (image != "") return Path.GetDirectoryName(image);
                 }
         }
         catch { }
         return "";
+    }
+
+    // 某个终端文件夹里的 格鲁菲终端.exe 是不是正在运行（按 exe 完整路径认）。
+    // 测试：设了 GLUPY_GAME_DIR 时只看 GLUPY_RUNNING_TERMINALS（分号分隔的终端文件夹）
+    public static bool TerminalRunning(string folder)
+    {
+        if (string.IsNullOrEmpty(folder)) return false;
+        string exe = Path.Combine(folder, ExeName);
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GLUPY_GAME_DIR")))
+            return (Environment.GetEnvironmentVariable("GLUPY_RUNNING_TERMINALS") ?? "").Split(';').Any(f => SamePath(f, folder));
+        try
+        {
+            foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ExeName)))
+                using (process) if (SamePath(ProcessImage(process), exe)) return true;
+        }
+        catch { }
+        return false;
+    }
+
+    // 游戏是不是在 time 之前就开着了（那时改的快照目录，这一局游戏读不到）。读不到启动时间就当是
+    public static bool GameStartedBefore(DateTime time)
+    {
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GLUPY_GAME_DIR"))) return GameRunning();
+        try
+        {
+            foreach (var process in Process.GetProcessesByName("BrownDust II"))
+                using (process)
+                {
+                    try { if (process.StartTime < time) return true; } catch { return true; }
+                }
+        }
+        catch { }
+        return false;
+    }
+
+    // 快照目录归正在运行的终端（本终端此刻就在运行）：指向本终端 → ours；指向另一个正在运行的终端 → busy，不抢
+    // （同一个 Windows 会话里两个终端本来就不能同时开，见 BD2App 的互斥 Local\BD2GearApp，busy 只在另一个登录会话里会出现）；
+    // 其余（空、插件默认的 AccountSnapshots、已经删掉的终端、在但没运行的终端）→ claim
+    public static SnapshotDir SnapshotDirState(string root, string game)
+    {
+        var dir = new SnapshotDir();
+        dir.Current = (GetIni(Path.Combine(game, SnapCfgRel), "Export", "Directory") ?? "").Trim().Trim('"');
+        if (SamePath(dir.Current, Path.Combine(root, "captures", "account"))) { dir.Code = "ours"; return dir; }
+        dir.Other = OtherTerminal(dir.Current);
+        dir.Code = dir.Other != "" && TerminalRunning(dir.Other) ? "busy" : "claim";
+        return dir;
+    }
+
+    public static void WriteSnapshotDir(string root, string game)
+    {
+        string account = Path.Combine(root, "captures", "account");
+        string cfg = Path.Combine(game, SnapCfgRel);
+        Directory.CreateDirectory(account);
+        Directory.CreateDirectory(Path.GetDirectoryName(cfg));
+        SetIni(cfg, "Export", "Directory", account);
+    }
+
+    // 「快照目录从 X 改到本终端」里的 X
+    public static string DirFrom(SnapshotDir dir)
+    {
+        return dir.Current == "" ? "指向本终端" : "从 " + dir.Current + " 改到本终端";
     }
 
     // 游戏目录：测试用环境变量 → 插件心跳 assistant-status.json 里记下的 gameDir → 正在运行的游戏进程 → 官方启动器注册表 → 各盘默认安装位置
@@ -340,17 +419,14 @@ public static class UpdateCore
             // 插件：install = 没装；replace = 比包里的旧（或一样新但内容不同）；newer = 比包里的新，不降级；"" = 就是这一份
             string plugin = !hasPlugin ? "install" : Sha256(dest) == result.Hash ? "" : CompareVersions(oldVersion, result.Version) > 0 ? "newer" : "replace";
             string bepCfg = Path.Combine(game, @"BepInEx\config\BepInEx.cfg");
-            string snapCfg = Path.Combine(game, @"BepInEx\config\local.browndust.snapshot.cfg");
             bool needHide = !string.Equals(GetIni(bepCfg, "Chainloader", "HideManagerGameObject"), "true", StringComparison.OrdinalIgnoreCase);
-            string account = Path.Combine(root, "captures", "account");
-            string curDir = GetIni(snapCfg, "Export", "Directory") ?? "";
-            string other = SamePath(curDir, account) ? "" : OtherTerminal(curDir);
-            bool needDir = !SamePath(curDir, account) && other == "";
+            var dir = SnapshotDirState(root, game);
+            bool needDir = dir.Code == "claim";
 
             var notes = new List<string>();
             if (plugin == "newer") notes.Add("游戏里的助手插件（" + oldVersion + "）比终端带的（" + (result.Version == "" ? "旧版" : result.Version) + "）新，不替换");
             if (plugin == "replace" && !replace) notes.Add("游戏里的助手插件比终端带的旧，自动更新不是「自动」档，没替换（到设置页改回「自动」，或运行 install-plugin.cmd）");
-            if (other != "") notes.Add("快照目录指向另一个终端（" + other + "），没改；要改成本终端运行 install-plugin.cmd");
+            if (dir.Code == "busy") notes.Add("快照目录指向另一个正在运行的终端（" + dir.Other + "），没改：关掉那个终端后，本终端一分钟内自动接管");
             if (hasBep)
             {
                 string door = Path.Combine(game, "doorstop_config.ini");
@@ -371,7 +447,8 @@ public static class UpdateCore
             if (install && plugin == "install") todo.Add("装助手插件");
             if (replace && plugin == "replace") todo.Add("换新版助手插件");
             if (install && needHide) todo.Add("打开 BepInEx.cfg 的 HideManagerGameObject");
-            if (install && needDir) todo.Add("把快照目录指向本终端");
+            const string dirTodo = "把快照目录指向本终端";
+            if (install && needDir) todo.Add(dirTodo);
             if (todo.Count == 0)
             {
                 result.Code = "ok";
@@ -379,7 +456,24 @@ public static class UpdateCore
                     (plugin == "" ? "（和终端带的同一份）" : "") + note;
                 return result;
             }
-            if (GameRunning()) { result.Code = "running"; result.Message = "游戏开着，关掉游戏后自动" + string.Join("、", todo) + note; return result; }
+            if (GameRunning())
+            {
+                // 插件已经在游戏里：快照目录现在就改（只是一行设置），插件只在游戏启动时读一次，重启游戏后才写到本终端；
+                // 还没装插件就和其余几项一起等游戏关掉（游戏开着时不往没装 MOD 的游戏目录里写东西）
+                string restart = "";
+                if (install && needDir && hasBep && hasPlugin)
+                {
+                    WriteSnapshotDir(root, game);
+                    result.DirChanged = result.RestartGame = true;
+                    restart = "快照目录已" + DirFrom(dir) + "，重启游戏后生效";
+                    todo.Remove(dirTodo);
+                }
+                if (todo.Count > 0) { result.Code = "running"; result.Message = "游戏开着，关掉游戏后自动" + string.Join("、", todo) + (restart == "" ? "" : "；" + restart) + note; return result; }
+                result.Code = "installed";
+                result.Title = "快照目录已改到本终端，重启游戏后生效";
+                result.Message = restart + note;
+                return result;
+            }
 
             var done = new List<string>();
             if (install && !hasBep)
@@ -407,14 +501,14 @@ public static class UpdateCore
             }
             if (install && needDir)
             {
-                Directory.CreateDirectory(account);
-                Directory.CreateDirectory(Path.GetDirectoryName(snapCfg));
-                SetIni(snapCfg, "Export", "Directory", account);
-                done.Add("快照目录指向本终端");
+                WriteSnapshotDir(root, game);
+                result.DirChanged = true;
+                done.Add("把快照目录" + DirFrom(dir));
             }
             result.Code = "installed";
             result.Title = result.BepInstalled ? (result.PluginInstalled ? "已自动安装 BepInEx 和助手插件" : "已自动安装 BepInEx")
-                : result.PluginInstalled ? "已自动安装助手插件" : result.PluginReplaced ? "已换上新版助手插件" : "已补好游戏内助手的设置";
+                : result.PluginInstalled ? "已自动安装助手插件" : result.PluginReplaced ? "已换上新版助手插件"
+                : result.DirChanged && !needHide ? "快照目录已改到本终端" : "已补好游戏内助手的设置";
             result.Message = (done.Count == 1 && result.PluginReplaced ? "已" + done[0] : "已自动" + string.Join("、", done)) +
                 (result.BepInstalled ? "（首次启动游戏加载 BepInEx 会慢一些）" : "") + note;
             return result;
@@ -432,7 +526,8 @@ public static class UpdateCore
     {
         bool ok = result.Code == "installed" || result.Code == "ok";
         return Obj("at", DateTime.Now.ToString("o"), "version", version, "code", result.Code, "ok", ok, "message", result.Message, "hash", result.Hash,
-            "title", result.Title, "bep", result.BepInstalled, "fresh", result.PluginInstalled, "replaced", result.PluginReplaced, "gameDir", result.GameDir);
+            "title", result.Title, "bep", result.BepInstalled, "fresh", result.PluginInstalled, "replaced", result.PluginReplaced, "gameDir", result.GameDir,
+            "dir", result.DirChanged, "restart", result.RestartGame);
     }
 
     // 自动更新装完后由更新助手调：开关照设置页，换旧插件总是做（这时就是在装新版本）
@@ -990,6 +1085,8 @@ public sealed partial class LocalServer
     DateTime updateNextCheck = DateTime.MinValue, pluginNextTry = DateTime.MinValue, pluginCheckAt = DateTime.MinValue;
     bool pluginChecked;
     DateTime assistantInstalledAt = DateTime.MinValue;   // 这次运行里自动装 / 换过游戏内助手的时间（状态栏显示「已自动安装…」）
+    DateTime dirCheckAt = DateTime.MinValue;             // 下次核对快照目录归属（SnapshotDirTick，每分钟）
+    DateTime dirRestartAt = DateTime.MinValue;           // 游戏开着时把快照目录改到本终端的时间：那一局游戏结束前状态栏提示重启游戏
     long updateDone, updateTotal;
     bool updateHelperStarted, updateRestartAsked, updateCleaned;
     string updateLastError = "", updateNoticed = "";
@@ -1042,6 +1139,7 @@ public sealed partial class LocalServer
             }
             PluginStartupTick(now, mode);
             PluginPendingTick(now);
+            SnapshotDirTick(now);
             AutoRestartTick(mode);
         }
         catch (Exception error) { UpdateCore.Log(Root, "⚠ 更新检查出错：" + error.Message); }
@@ -1181,6 +1279,7 @@ public sealed partial class LocalServer
             if (last != result.Message) { UpdSet(state => state["plugin"] = UpdateCore.PluginRecord(result, Program.AppVersion)); UpdateLog("⚠ " + result.Message); }
             return;
         }
+        NoteDirChange(result);
         if (result.Code == "running" || result.Code == "error")
         {
             UpdSet(state => state["pluginPending"] = UpdateCore.Obj("version", result.Version == "" ? Program.AppVersion : result.Version, "hash", result.Hash, "at", DateTime.Now.ToString("o"), "message", result.Message, "replace", mode == "auto"));
@@ -1212,6 +1311,7 @@ public sealed partial class LocalServer
         if (pending == null || UpdateCore.GameRunning()) return;
         var result = UpdateCore.EnsureAssistant(Root, Path.Combine(Root, UpdateCore.PluginRel), UpdateCore.AutoInstall(Root),
             !pending.ContainsKey("replace") || UpdateCore.Bool(pending, "replace"));   // 更新助手记的待替换没有 replace 键：一定换
+        NoteDirChange(result);
         if (result.Code == "running") return;
         if (result.Code == "error")
         {
@@ -1223,6 +1323,42 @@ public sealed partial class LocalServer
         }
         RecordAssistant(result, UpdateCore.Str(pending, "version"));
         UpdateLog((result.Code == "installed" || result.Code == "ok" ? "" : "⚠ ") + result.Message);
+    }
+
+    void NoteDirChange(PluginResult result)
+    {
+        if (result.RestartGame) dirRestartAt = DateTime.Now;
+    }
+
+    // 快照目录归正在运行的终端：启动约 8 秒后、之后每分钟看一次 local.browndust.snapshot.cfg 的 Directory，
+    // 不是本终端、而且原来那个终端没在运行（或已经删掉、或不是终端）就改成本终端（UpdateCore.SnapshotDirState）。
+    // 0.1.1 第一版「指向另一个还在的终端就不改」会让玩家正在用的终端连不上助手（旧文件夹没删、新版解压到别处时）。
+    // 开发目录（有 .git）也做这一项（只改目录，不装插件）；发布版遵守「自动安装游戏内助手」开关、等启动核对做完。
+    // 游戏开着时改的，插件要重启游戏才读到：记 dirRestartAt，状态栏提示。
+    void SnapshotDirTick(DateTime now)
+    {
+        if (now < dirCheckAt) return;
+        if (dirCheckAt == DateTime.MinValue) { dirCheckAt = now.AddSeconds(8); return; }
+        dirCheckAt = now.AddMinutes(1);
+        if (!DevCheckout && (!pluginChecked || !UpdateCore.AutoInstall(Root))) return;
+        lock (updateLock) if (UpdateCore.Map(UpdState(), "pluginPending") != null) return;   // 待处理那一轮会一起改
+        string game = UpdateCore.FindGameDir(Root);
+        if (game == "" || !File.Exists(Path.Combine(game, UpdateCore.PluginDestRel))) return;   // 没装插件：启动核对去装
+        var dir = UpdateCore.SnapshotDirState(Root, game);
+        if (dir.Code != "claim") return;
+        UpdateCore.WriteSnapshotDir(Root, game);
+        bool running = UpdateCore.GameRunning();
+        var result = new PluginResult();
+        result.Code = "installed";
+        result.GameDir = game;
+        result.DirChanged = true;
+        result.RestartGame = running;
+        result.Title = running ? "快照目录已改到本终端，重启游戏后生效" : "快照目录已改到本终端";
+        result.Message = "快照目录已" + UpdateCore.DirFrom(dir) + (running ? "，重启游戏后生效" : "");
+        NoteDirChange(result);
+        if (DevCheckout) { UpdateLog(result.Message); return; }
+        RecordAssistant(result, Program.AppVersion);
+        UpdateLog(result.Message);
     }
 
     // auto 模式：下载好了、终端缩在托盘里、游戏没开、没在同步 / 刷立绘 / 录问题 → 自动重启更新（重开后仍在托盘）
@@ -1294,7 +1430,9 @@ public sealed partial class LocalServer
             var result = UpdateCore.Obj("mode", UpdateCore.Mode(Root), "current", Program.AppVersion, "dev", DevCheckout, "state", st == "" ? "idle" : st,
                 "latest", UpdateCore.Str(state, "latest"), "staged", stagedVersion, "error", UpdateCore.Str(state, "error"),
                 "done", updateDone, "total", updateTotal, "pluginPending", pending == null ? null : UpdateCore.Str(pending, "message"),
-                "autoInstall", UpdateCore.AutoInstall(Root));
+                "autoInstall", UpdateCore.AutoInstall(Root),
+                // 游戏开着时把快照目录改到了本终端、这一局游戏还没重开：插件还在往原来的目录写
+                "dirRestart", dirRestartAt != DateTime.MinValue && UpdateCore.GameStartedBefore(dirRestartAt) ? "快照目录已改到本终端，这一局游戏还在往原来的目录写：重启游戏后终端才能收到快照和助手状态" : null);
             // 游戏内助手的最近一次核对结果（状态栏：这次运行里装好了、缺了没装、装失败）
             var plugin = UpdateCore.Map(state, "plugin");
             if (plugin != null && !DevCheckout)

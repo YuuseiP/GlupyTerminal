@@ -117,13 +117,13 @@
       : s.state === 'available' ? `有新版本 ${esc(s.latest)}${s.dev ? '（开发目录：用 git 更新）' : '，点「下载新版本」'}`
       : s.state === 'error' ? `<b>出错</b>：${esc(s.error)}`
       : esc(UPD_STATE[s.state] || s.state);
-    const plugin = s.dev ? '开发目录不自动安装 / 替换（插件由开发者自己编译、用 install-plugin.ps1 装）'
+    const plugin = (s.dirRestart ? `<b>重启游戏后生效</b>：${esc(s.dirRestart)}<br>` : '') + (s.dev ? '开发目录不自动安装 / 替换（插件由开发者自己编译、用 install-plugin.ps1 装）；快照目录仍按「正在运行的终端」接管'
       : s.pluginPending ? `<b>等游戏关掉</b>：${esc(s.pluginPending)}`
-      : s.plugin ? `${when(s.plugin.at)} · ${s.plugin.ok ? '' : '<b>没装好</b>：'}${esc(s.plugin.message)}` : '还没核对过（终端启动约 5 秒后核对）';
+      : s.plugin ? `${when(s.plugin.at)} · ${s.plugin.ok ? '' : '<b>没装好</b>：'}${esc(s.plugin.message)}` : '还没核对过（终端启动约 5 秒后核对）');
     const last = s.lastApply ? `${when(s.lastApply.at)} · ${esc(s.lastApply.from)} → ${esc(s.lastApply.to)} · ${s.lastApply.ok ? '成功' : '<b>失败</b>'}：${esc(s.lastApply.message)}` : '还没有自动更新过';
     updEl.innerHTML = `<header><h2>自动更新</h2></header>
       <p class="muted">终端定期到 GitHub 发布页检查新版本（启动约 20 秒后查一次，之后每 6 小时；游戏更新导致助手停用时每 30 分钟）。新版本下载后先核对 SHA-256，终端退出时再覆盖文件：快照、设置和计划都在 captures 文件夹里，不会动；被换掉的旧文件留有备份，中途出错整批还原。<b>新版本带来的游戏内助手插件（AccountSnapshot.dll）会自动换进游戏</b>：游戏开着就等关掉再换，旧插件先备份。</p>
-      <p class="muted"><b>自动安装游戏内助手</b>：终端每次启动时检查游戏目录，缺 BepInEx 5.4.22 就用终端自带的那份装上，缺助手插件就复制进去，并打开 BepInEx.cfg 的 HideManagerGameObject、把快照目录指向本终端（已经指向另一个终端时不改）。游戏开着就等关掉再装。关掉这个开关后，缺了也不装，只在状态栏提示（可以运行 install-plugin.cmd 手动装）。</p>
+      <p class="muted"><b>自动安装游戏内助手</b>：终端每次启动时检查游戏目录，缺 BepInEx 5.4.22 就用终端自带的那份装上，缺助手插件就复制进去，并打开 BepInEx.cfg 的 HideManagerGameObject、把快照目录指向本终端。游戏开着就等关掉再装。<b>快照目录归正在运行的终端</b>：原来指向的终端没在运行（旧文件夹没删、新版解压到别处时常见）就改成本终端，之后每分钟再核对一次；游戏开着时改的，要重启游戏才生效（状态栏会提示）。关掉这个开关后，缺了也不装，只在状态栏提示（可以运行 install-plugin.cmd 手动装）。</p>
       ${s.dev ? '<p class="muted"><b>这是开发目录（有 .git）</b>：只检查、提示，不自动下载和覆盖文件，插件也不自动替换。</p>' : ''}
       <div class="toolbar" style="margin:8px 0 8px">
         <button class="btn sm ${s.mode === 'auto' ? 'primary' : 'ghost'}" data-act="upd-mode" data-mode="auto">自动下载并安装（默认）</button>
