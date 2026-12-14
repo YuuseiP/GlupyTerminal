@@ -649,7 +649,12 @@
       for (const e of s.events ?? []) { events.push(e); if (/^⚠/.test(e.text)) warnUnseen++; }
       if (events.length > 200) events.splice(0, events.length - 200);
       seq = s.seq;
-      if (s.snapshot?.at && lastSnapAt && s.snapshot.at !== lastSnapAt) { await refreshSnapshot(); App.toast('账号快照已更新，已重新分析'); }
+      // 快照时间变了就重新载入；页面还没有快照时（新装好、第一次进游戏），第一份快照出来也要载入，不用按 F5
+      if (s.snapshot?.at && s.snapshot.at !== lastSnapAt && (lastSnapAt || !App.snapshot)) {
+        const first = !App.snapshot;
+        await refreshSnapshot();
+        if (App.snapshot) App.toast(first ? '账号快照已载入' : '账号快照已更新，已重新分析');
+      }
       if (s.snapshot?.at) lastSnapAt = s.snapshot.at;
       try { await finishSnapshot(); } catch { snapAsk = null; }
       try { await App.autoSyncGearOps(); } catch { }

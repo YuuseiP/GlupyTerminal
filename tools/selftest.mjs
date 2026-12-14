@@ -1142,6 +1142,23 @@ guard('自动更新', () => {
   problems.length ? fail(`自动更新：${sample(problems)}`) : ok(`自动更新：发布包 ${asset}、${exe}、${plugin} 和打包脚本一致，默认开启，接口 / 入口 / 页面都接上了`);
 });
 
+// 状态轮询发现新快照就载入：页面还没有快照时（新玩家第一次进游戏），第一份快照也要自动载入，不用按 F5
+guard('快照自动载入', () => {
+  const appJs = fs.readFileSync(path.join(ROOT, 'ui', 'app.js'), 'utf8');
+  const cond = appJs.match(/\n\s*if \((s\.snapshot\?\.at && [^\n]*?)\) \{\s*\n\s*const first = !App\.snapshot;/)?.[1];
+  if (!cond) return fail('快照自动载入：app.js 里找不到状态轮询载入新快照的判断');
+  const decide = new Function('s', 'lastSnapAt', 'App', `return !!(${cond});`);
+  const cases = [
+    ['页面没快照、第一份快照出来', { snapshot: { at: 'T1' } }, null, { snapshot: null }, true],
+    ['页面打开时已载入快照、第一次轮询', { snapshot: { at: 'T1' } }, null, { snapshot: {} }, false],
+    ['快照时间变了', { snapshot: { at: 'T2' } }, 'T1', { snapshot: {} }, true],
+    ['快照时间没变', { snapshot: { at: 'T1' } }, 'T1', { snapshot: {} }, false],
+    ['还没有快照', { snapshot: { at: null } }, null, { snapshot: null }, false],
+  ];
+  const wrong = cases.filter(([, s, last, app, want]) => decide(s, last, app) !== want).map(([name]) => name);
+  wrong.length ? fail(`快照自动载入：判断不对：${wrong.join('、')}`) : ok(`快照自动载入：${cases.length} 种情况都对（含新玩家第一份快照）`);
+});
+
 // ---------- 汇总 ----------
 const count = level => results.filter(r => r.level === level).length;
 console.log(`\n体检完成：${count('FAIL')} 项失败，${count('WARN')} 项提醒，${count('OK')} 项通过`);
