@@ -67,14 +67,14 @@ try {
     $shaFile = $zipIn.FullName + '.sha256'
     if (Test-Path -LiteralPath $shaFile) { $want = ((Get-Content -LiteralPath $shaFile -TotalCount 1) -split '\s+')[0] }
     $got = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
-    $motw = "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://github.com/`r`n"
-    if ($Motw) { Set-Content -LiteralPath $zip -Stream 'Zone.Identifier' -Value $motw }
+    $zoneText = "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://github.com/`r`n"
+    if ($Motw) { Set-Content -LiteralPath $zip -Stream 'Zone.Identifier' -Value $zoneText }
     $dir = Join-Path $env:USERPROFILE 'GlupyTerminal'
     $tmp = Join-Path $work 'unpacked'
     Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     Copy-Item -Path (Join-Path $tmp 'GlupyTerminal\*') -Destination $dir -Recurse -Force
-    if ($Motw) { Get-ChildItem -LiteralPath $dir -Recurse -File | ForEach-Object { Set-Content -LiteralPath $_.FullName -Stream 'Zone.Identifier' -Value $motw } }
+    if ($Motw) { Get-ChildItem -LiteralPath $dir -Recurse -File | ForEach-Object { Set-Content -LiteralPath $_.FullName -Stream 'Zone.Identifier' -Value $zoneText } }
     $exe = Join-Path $dir '格鲁菲终端.exe'
     Step 'package' ([ordered]@{
         zip = $zipIn.Name; sha256 = $got; sha256Expected = $want; sha256Ok = ($want -eq '' -or $want -eq $got)
