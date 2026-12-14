@@ -50,7 +50,14 @@
   }
 
   // ---------- 练度与减费 ----------
-  const lv = { scope: 'owned', show: 'all', q: '', els: new Set() };
+  const lv = { scope: 'owned', show: 'all', sort: 'role', q: '', els: new Set() };
+  // 排序：按角色分组（默认），或平铺按「还差几件」从少到多：离毕业 / 离下一个减费（含减 CD）档 / 离推荐（只写一档）或保底；已经到了、没有下一档的排最后，件数相同按梯度分高的在前
+  const LV_SORT = [['role', '按角色'], ['goal', '离毕业最近'], ['cut', '离减费最近'], ['rec', '离推荐最近']];
+  const lvDist = {
+    goal: e => e.item.lined && e.p.state !== 'done' ? e.p.needGoal : Infinity,
+    cut: e => { const next = [e.p.nextCut, e.p.nextCd].filter(x => x !== null); return next.length ? Math.min(...next) - e.p.level : Infinity; },
+    rec: e => e.item.lined && e.p.needMin > 0 ? e.p.needMin : Infinity,
+  };
   const LV_SHOW = [['all', '全部'], ['gap', '没毕业'], ['cut', '还有减费档'], ['pot', '潜能减费没点'], ['done', '已毕业 / 到推荐']];
   const lvMatch = {
     all: () => true,
@@ -127,20 +134,26 @@
 
   function levelsTable(list) {
     if (!list.length) return '<div class="empty-state">没有符合条件的服装</div>';
-    const groups = new Map();
-    for (const e of list) { if (!groups.has(e.item.role)) groups.set(e.item.role, []); groups.get(e.item.role).push(e); }
-    const body = [...groups.keys()].sort((a, b) => a.localeCompare(b, 'zh')).map(role => {
-      const rows = groups.get(role).sort((x, y) => Number(x.item.idx) - Number(y.item.idx));
-      return rows.map((e, i) => `<tr>
-        ${i === 0 ? `<td rowspan="${rows.length}" class="nowrap" style="vertical-align:top"><b>${esc(role)}</b><br><small class="muted">${esc(e.item.attr)}·${esc(e.item.dmg)}伤 · ${esc(e.item.pos)}</small></td>` : ''}
-        <td><span class="who">${face(e.owned, e.uid)}<span><b class="${e.owned ? '' : 'faint'}">${esc(e.item.skin)}</b><br><small>${esc(e.item.tier || '—')} · ${esc(e.item.tag || '—')}</small></span></span></td>
+    const head = '<thead><tr><th>角色</th><th>服装</th><th>强化节点（SP / CD）</th><th>现在</th><th>推荐 / 毕业等级</th><th>下一个减费</th><th>潜能</th></tr></thead>';
+    const cells = e => `<td><span class="who">${face(e.owned, e.uid)}<span><b class="${e.owned ? '' : 'faint'}">${esc(e.item.skin)}</b><br><small>${esc(e.item.tier || '—')} · ${esc(e.item.tag || '—')}</small></span></span></td>
         <td>${grid(e.item, e.p)}</td>
         <td class="nowrap">${nowCell(e.item, e.p)}</td>
         <td>${lineCell(e.item, e.p)}</td>
         <td class="nowrap">${cutCell(e.item, e.p)}</td>
-        <td class="nowrap">${potCell(e.p)}</td></tr>`).join('');
+        <td class="nowrap">${potCell(e.p)}</td>`;
+    const roleCell = (e, span = 1) => `<td${span > 1 ? ` rowspan="${span}"` : ''} class="nowrap" style="vertical-align:top"><b>${esc(e.item.role)}</b><br><small class="muted">${esc(e.item.attr)}·${esc(e.item.dmg)}伤 · ${esc(e.item.pos)}</small></td>`;
+    const dist = lvDist[lv.sort];
+    if (dist) {
+      const rows = list.map(e => ({ e, d: dist(e) })).sort((a, b) => a.d - b.d || b.e.item.score - a.e.item.score || a.e.item.role.localeCompare(b.e.item.role, 'zh'));
+      return `<div class="table-wrap"><table class="t lvtable">${head}<tbody>${rows.map(({ e }) => `<tr>${roleCell(e)}${cells(e)}</tr>`).join('')}</tbody></table></div>`;
+    }
+    const groups = new Map();
+    for (const e of list) { if (!groups.has(e.item.role)) groups.set(e.item.role, []); groups.get(e.item.role).push(e); }
+    const body = [...groups.keys()].sort((a, b) => a.localeCompare(b, 'zh')).map(role => {
+      const rows = groups.get(role).sort((x, y) => Number(x.item.idx) - Number(y.item.idx));
+      return rows.map((e, i) => `<tr>${i === 0 ? roleCell(e, rows.length) : ''}${cells(e)}</tr>`).join('');
     }).join('');
-    return `<div class="table-wrap"><table class="t lvtable"><thead><tr><th>角色</th><th>服装</th><th>强化节点（SP / CD）</th><th>现在</th><th>推荐 / 毕业等级</th><th>下一个减费</th><th>潜能</th></tr></thead><tbody>${body}</tbody></table></div>`;
+    return `<div class="table-wrap"><table class="t lvtable">${head}<tbody>${body}</tbody></table></div>`;
   }
 
   function levelsView(all) {
@@ -167,6 +180,7 @@
         <span class="seg">${ELS.map(x => `<button data-act="lv-el" data-v="${x}" class="${lv.els.has(x) ? 'on' : ''}">${x}</button>`).join('')}</span>
         <span class="seg">${LV_SHOW.map(([v, t]) => `<button data-act="lv-show" data-v="${v}" class="${lv.show === v ? 'on' : ''}">${t}</button>`).join('')}</span>
         <span class="seg">${[['owned', '已拥有'], ['all', '含未拥有']].map(([v, t]) => `<button data-act="lv-scope" data-v="${v}" class="${lv.scope === v ? 'on' : ''}">${t}</button>`).join('')}</span>
+        <span class="seg" title="按角色分组，或按还差几件从少到多平铺">${LV_SORT.map(([v, t]) => `<button data-act="lv-sort" data-v="${v}" class="${lv.sort === v ? 'on' : ''}">${t}</button>`).join('')}</span>
         <span class="muted" style="margin-left:auto">${list.length} 套</span>
       </div>
       <div class="note tip" style="margin:0 0 12px">强化节点每格是那一档的 SP / CD，<span class="good-text"><b>绿字</b></span> = 比上一档少（减费 / 减 CD 档），<span class="info-text"><b>蓝框</b></span> = 游戏里现在的等级，「潜」= 满破满潜（+5 且潜能点满）。最后一行是 wiki 投入建议里的等级：写了两档以上的，最低一档是「保底」、最高一档是「毕业」；只写了一档的标「推荐」。
@@ -347,6 +361,7 @@
       else if (name === 'c-scope') ui.scope = el.dataset.v;
       else if (name === 'lv-show') lv.show = el.dataset.v;
       else if (name === 'lv-scope') lv.scope = el.dataset.v;
+      else if (name === 'lv-sort') lv.sort = el.dataset.v;
       else if (name === 'lv-el') { const v = el.dataset.v; if (lv.els.has(v)) lv.els.delete(v); else lv.els.add(v); }
       else if (name === 'pull-line') { App.store.outfitLine = el.dataset.v === 'goal' ? 'goal' : 'min'; App.saveStore(); }
       else if (name === 'c-reset-all') {
