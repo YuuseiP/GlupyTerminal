@@ -8,7 +8,7 @@ using Proto.Net;
 
 // 终端「在游戏中打开」：终端写 captures/account/open-item.json {"instance": "<InvenIndex>"}，
 // 助手在主线程轮询到后，用游戏自己的 UI 管理器把装备详情弹窗 EquipmentInfoPopupUI 打开（与背包里点装备相同：
-// ShowUI<EquipmentInfoPopupUI>(回调)，回调里 SetEquipItemInfo(装备, 穿戴角色, 模式, null, 0, true)）。
+// ShowUI<EquipmentInfoPopupUI>(回调)，回调里 SetEquipItemInfo(装备, 穿戴角色, None, null, 0, true)）。
 // 混淆名（UI 管理器类、泛型 ShowUI）每次游戏更新都要用 tools/check-obf-names.ps1 核对。
 public sealed partial class GearAssistant
 {
@@ -69,11 +69,8 @@ public sealed partial class GearAssistant
             var item = openItem;
             openItem = null;
             if (ui == null || item == null) return;
-            var setter = typeof(EquipmentInfoPopupUI).GetMethods(Any).FirstOrDefault(m => m.Name == "SetEquipItemInfo" && m.GetParameters().Length == 6);
-            if (setter == null) throw new MissingMethodException("EquipmentInfoPopupUI.SetEquipItemInfo（6 参）找不到，游戏更新后要核对");
-            // 第三个参数是「用途」枚举，取 0（与背包点装备时的 None 相同）
-            object mode = Enum.ToObject(setter.GetParameters()[2].ParameterType, 0);
-            setter.Invoke(ui, new object[] { item, item.UseChar, mode, null, 0L, true });
+            // 直接调用（编译时就核对签名），参数与游戏角色界面点开已穿戴装备时相同；None = 只看详情，不显示「装备 / 卸下」按钮
+            ui.SetEquipItemInfo(item, item.UseChar, EquipmentInfoPopupUI.ὮὤὮὤὯὤὭὦὥὩὢ.None, null, 0L, true);
             if (instance != null) instance.log.LogInfo("在游戏中打开：已填充装备 #" + item.InvenIndex);
         }
         catch (Exception error)

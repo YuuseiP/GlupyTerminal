@@ -1,5 +1,13 @@
 # 更新记录 / Changelog
 
+## 0.1.2 · 2026-12-15
+
+修复：点「在游戏中打开」，游戏里现在会正常弹出这件装备的详情。Fixed: "在游戏中打开" (open in game) now actually opens the item's details in the game.
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.1.2 · 游戏内助手插件 `AccountSnapshot.dll` 0.1.2 · 便携 Node.js（`runtime\node\node.exe`）· BepInEx 5.4.22 x64 官方原版（`runtime\bepinex\`）· 适配的游戏客户端与 0.0.1 相同 / same supported game client as 0.0.1。0.0.5 及以上会自动更新 / 0.0.5 and newer update themselves.
+
+- 修复：终端里点装备的「在游戏中打开」，游戏里没有显示这件装备（[#4](https://github.com/YuuseiP/GlupyTerminal/issues/4)）。原因是助手插件查找游戏弹窗方法的写法有误，这个按钮此前的版本都不能用；现在弹出与游戏角色界面里点开已穿戴装备相同的详情。Fixed: "在游戏中打开" on an item in the terminal did not show the item in the game ([#4](https://github.com/YuuseiP/GlupyTerminal/issues/4)). The plugin looked up the game's popup method incorrectly, so the button did not work in any earlier version; it now opens the same details popup as clicking an equipped item on the game's character screen.
+
 ## 0.1.1 · 2026-12-14
 
 解压、双击就能用：终端启动时检查游戏里有没有 BepInEx 和助手插件，缺什么装什么，旧插件自动换新；「服装」页找回练度 / 减费 / 潜能和抽取规划。Extract and double-click: at startup the terminal checks the game for BepInEx and the assistant plugin, installs whatever is missing, and replaces an outdated plugin; the Costumes page brings back upgrade levels, cost cuts, potential and the pull plan.
