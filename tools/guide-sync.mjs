@@ -6,9 +6,10 @@
 // 用法：node tools/guide-sync.mjs [--full]（--full 强制全量扫描攻略库）
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STATUS = path.join(ROOT, 'captures', 'guides', 'sync-status.json');
 const LOCK = path.join(ROOT, 'captures', 'guides', 'sync.lock');
 const FULL = process.argv.includes('--full');
@@ -35,6 +36,12 @@ const needPrefs = () => !fs.existsSync(path.join(ROOT, 'captures', 'guides', 'ge
 status.plan = [CRAWL, ...(needPrefs() ? ['统计攻略作者配装'] : []), '生成选轴数据', ...(panelsAge() > PANEL_DAYS ? ['重抓毕业面板'] : [])].map(planned);
 save();
 
+// 脚本崩溃时 node 最后一行总是「Node.js v…」，真正的原因是上面的「XxxError: …」（联网失败在 [cause] 里）；LocalServer.cs 的 ScriptLastLine 同一规则
+function errorLine(lines) {
+  const hit = lines.map(l => l.trim()).filter(l => /^(\[cause\]: )?\w*Error\b[^:]*: /.test(l)).at(-1);
+  return hit?.replace(/^\[cause\]: /, '').replace(/ \{$/, '');
+}
+
 function run(label, script, args = []) {
   // 计划外的步骤（增量同步后才知道要统计配装）插到「生成选轴数据」前面
   if (!status.plan.some(p => p.label === label)) {
@@ -50,7 +57,7 @@ function run(label, script, args = []) {
     child.stderr.on('data', d => { out += d; });
     child.on('close', code => {
       const lines = out.trim().split(/\r?\n/);
-      const tail = lines.filter(l => !l.startsWith('RESULT ')).slice(-1)[0] ?? '';
+      const tail = (code !== 0 && errorLine(lines)) || (lines.filter(l => !l.startsWith('RESULT ')).slice(-1)[0] ?? '');
       status.steps.push({ label, ok: code === 0, ms: Date.now() - began, tail: tail.slice(0, 200) });
       save();
       resolve({ code, out, lines });

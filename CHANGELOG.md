@@ -1,5 +1,14 @@
 # 更新记录 / Changelog
 
+## 0.1.3 · 2026-12-15
+
+修复：终端放在带中文或空格的文件夹里时，攻略库同步失败。Fixed: guide sync failed when the terminal was in a folder with Chinese characters or spaces in its path.
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.1.3 · 游戏内助手插件 `AccountSnapshot.dll` 0.1.2（没有变化 / unchanged）· 便携 Node.js（`runtime\node\node.exe`）· BepInEx 5.4.22 x64 官方原版（`runtime\bepinex\`）· 适配的游戏客户端与 0.0.1 相同 / same supported game client as 0.0.1。0.0.5 及以上会自动更新 / 0.0.5 and newer update themselves.
+
+- 修复：终端放在带中文或空格的文件夹里（包括中文用户名的桌面）时，攻略库同步会失败，只显示「攻略库同步出错：Node.js v26.15.0」。同步脚本现在能认对这类路径，不用再把终端挪到纯英文文件夹。Fixed: Guide sync failed when the terminal was in a folder whose path contains Chinese characters or spaces (including the desktop of a Chinese user name), showing only "攻略库同步出错：Node.js v26.15.0". The sync scripts now resolve such paths correctly, so there is no need to move the terminal to an English-only folder.
+- 改进：攻略库同步、立绘刷新出错时，状态栏显示真正的原因（例如连不上网站），不再只显示 Node.js 的版本号。Improved: When guide sync or the art refresh fails, the status bar shows the actual reason (e.g. the site cannot be reached) instead of just the Node.js version.
+
 ## 0.1.2 · 2026-12-15
 
 修复：点「在游戏中打开」，游戏里现在会正常弹出这件装备的详情。Fixed: "在游戏中打开" (open in game) now actually opens the item's details in the game.

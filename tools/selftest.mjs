@@ -3,11 +3,13 @@
 // 有 FAIL 时退出码 1。页面层的检查（每个页面能否渲染、按轴配装后的计划）见 tools/selftest-page.js。
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const quiet = process.argv.includes('--quiet');
 const results = [];
 let section = '';
@@ -1161,6 +1163,23 @@ guard('快照自动载入', () => {
   ];
   const wrong = cases.filter(([, s, last, app, want]) => decide(s, last, app) !== want).map(([name]) => name);
   wrong.length ? fail(`快照自动载入：判断不对：${wrong.join('、')}`) : ok(`快照自动载入：${cases.length} 种情况都对（含新玩家第一份快照）`);
+});
+
+// ---------- 同步脚本在中文 / 空格路径下能找到自己的文件夹（12-15，玩家「攻略库同步出错：Node.js v26.15.0」） ----------
+head('安装路径');
+guard('安装路径', () => {
+  const tools = path.join(ROOT, 'tools');
+  const bad = fs.readdirSync(tools).filter(f => f.endsWith('.mjs') && /import\.meta\.url\)\.path/.test(fs.readFileSync(path.join(tools, f), 'utf8')));
+  if (bad.length) return fail(`这些脚本直接用网址的 pathname 当路径，中文 / 空格文件夹里会跑错位置，改用 fileURLToPath：${bad.join('、')}`);
+  // 真的放进带中文和空格的文件夹跑一次：锁文件刚写过时 guide-sync 会直接退出，不联网
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd2 路径-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'tools')); fs.mkdirSync(path.join(dir, 'captures', 'guides'), { recursive: true });
+    fs.copyFileSync(path.join(tools, 'guide-sync.mjs'), path.join(dir, 'tools', 'guide-sync.mjs'));
+    fs.writeFileSync(path.join(dir, 'captures', 'guides', 'sync.lock'), '0');
+    const r = spawnSync(process.execPath, [path.join(dir, 'tools', 'guide-sync.mjs')], { encoding: 'utf8', timeout: 20000, windowsHide: true });
+    /已有同步在运行/.test(r.stdout) ? ok('安装在带中文和空格的文件夹里，同步脚本能找对位置') : fail(`带中文和空格的文件夹里同步脚本找错位置：${(r.stdout + r.stderr).trim().slice(0, 200)}`);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 // ---------- 汇总 ----------

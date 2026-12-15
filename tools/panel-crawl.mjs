@@ -4,10 +4,11 @@
 // 用法：node tools/panel-crawl.mjs        （约 90 个请求，串行，几十秒）
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const Calc = require(path.join(root, 'bd2-wikicalc.js'));
 const API = 'https://api-cdn.gamekee.com/wiki2.0/pro/50118';
 const H = { headers: { Referer: 'https://www.gamekee.com/', 'User-Agent': 'Mozilla/5.0' } };

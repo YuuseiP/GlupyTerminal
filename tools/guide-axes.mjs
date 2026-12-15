@@ -3,10 +3,11 @@
 // 用法：node tools/guide-axes.mjs   （tools/guide-sync.mjs 每次同步后自动跑）
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIB = path.join(ROOT, 'captures', 'guides', 'lib');
 globalThis.window = globalThis;
 for (const p of ['part1', 'part2', 'part3']) require(path.join(ROOT, 'data', `${p}.js`));

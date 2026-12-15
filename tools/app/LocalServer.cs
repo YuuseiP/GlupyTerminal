@@ -914,6 +914,14 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
     DateTime syncStatusTime = DateTime.MinValue;
     Dictionary<string, object> syncStatus;
 
+    // 状态栏显示脚本输出的哪一行：正常结束取最后一行；崩溃时 node 最后一行总是「Node.js v…」，改取真正的「XxxError: …」（联网失败在 [cause] 里）
+    static string ScriptLastLine(string text, int exitCode)
+    {
+        var lines = text.Split(new[] { '\n' }).Select(line => line.Trim()).Where(line => line != "" && !line.StartsWith("RESULT ")).ToList();
+        string hit = exitCode == 0 ? null : lines.LastOrDefault(line => Regex.IsMatch(line, @"^(\[cause\]: )?\w*Error\b[^:]*: "));
+        return hit == null ? lines.LastOrDefault() ?? "" : Regex.Replace(Regex.Replace(hit, @"^\[cause\]: ", ""), @" \{$", "");
+    }
+
     public string StartGuideSync(bool full)
     {
         lock (syncLock)
@@ -941,7 +949,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
                     try
                     {
                         string text; lock (output) text = output.ToString().Trim();
-                        string last = text.Split(new[] { '\n' }).Select(line => line.Trim()).Where(line => line != "" && !line.StartsWith("RESULT ")).LastOrDefault() ?? "";
+                        string last = ScriptLastLine(text, process.ExitCode);
                         SaveScriptLog("guide-sync.log", "攻略库同步" + (full ? "（全量）" : "") + "结束，退出码 " + process.ExitCode, text);
                         Log((process.ExitCode == 0 ? "攻略库：" : "⚠ 攻略库同步出错：") + last);
                     }
@@ -1045,7 +1053,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
                     {
                         string text; lock (output) text = output.ToString().Trim();
                         string[] lines = text.Split(new[] { '\n' }).Select(line => line.Trim()).Where(line => line != "").ToArray();
-                        string summary = lines.FirstOrDefault(line => line.StartsWith("本地图像")) ?? (lines.Length > 0 ? lines[lines.Length - 1] : "");
+                        string summary = lines.FirstOrDefault(line => line.StartsWith("本地图像")) ?? ScriptLastLine(text, process.ExitCode);
                         bool ok = process.ExitCode == 0;
                         var status = ArtStatusData();
                         if (ok) status["client"] = key;   // 只有成功才记下版本：失败了下次检查还会再试
