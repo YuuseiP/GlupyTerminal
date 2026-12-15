@@ -108,6 +108,7 @@ public sealed partial class LocalServer
         list.Add(new KeyValuePair<string, string>("Unity-Player.log", Path.Combine(UnityLogDir(), "Player.log")));
         list.Add(new KeyValuePair<string, string>("daily.log", Path.Combine(account, "daily.log")));
         list.Add(new KeyValuePair<string, string>("gear-ops.log", Path.Combine(account, "gear-ops.log")));
+        list.Add(new KeyValuePair<string, string>("soul-auto.log", Path.Combine(account, "soul-auto.log")));
         list.Add(new KeyValuePair<string, string>("terminal.log", TerminalLogFile()));
         list.Add(new KeyValuePair<string, string>("guide-sync.log", Path.Combine(LogDir(), "guide-sync.log")));
         list.Add(new KeyValuePair<string, string>("art-refresh.log", Path.Combine(LogDir(), "art-refresh.log")));
@@ -311,13 +312,15 @@ public sealed partial class LocalServer
         AddTail(entries, texts, "logs/Unity-Player-prev.log", Path.Combine(UnityLogDir(), "Player-prev.log"), 256, null, "Unity 日志（上一次开游戏）");
         AddTail(entries, texts, "logs/daily.log", Path.Combine(account, "daily.log"), 256, tails ? "daily.log" : null, "一键日常日志");
         AddTail(entries, texts, "logs/gear-ops.log", Path.Combine(account, "gear-ops.log"), 128, tails ? "gear-ops.log" : null, "升级 / 精炼 / 分解日志");
+        AddTail(entries, texts, "logs/soul-auto.log", Path.Combine(account, "soul-auto.log"), 128, tails ? "soul-auto.log" : null, "魂之盘自动打日志");
+        AddTail(entries, texts, "logs/soul-wager.jsonl", Path.Combine(account, "soul-wager.jsonl"), 256, null, "魂之盘对局记录（最近的一段）");
         AddTail(entries, texts, "logs/terminal.log", TerminalLogFile(), 256, tails ? "terminal.log" : null, "终端事件日志");
         AddTail(entries, texts, "logs/guide-sync.log", Path.Combine(LogDir(), "guide-sync.log"), 256, "guide-sync.log", "最近几次攻略库同步的完整输出");
         AddTail(entries, texts, "logs/art-refresh.log", Path.Combine(LogDir(), "art-refresh.log"), 64, null, "最近几次立绘刷新的完整输出");
         AddTail(entries, texts, "logs/install-plugin.log", Path.Combine(Root, "captures", "build", "install-plugin.log"), 64, null, "插件安装日志");
 
         // 3. 状态文件（小的 JSON）：助手心跳、日常状态与计划、同步给 F10 的计划、页面设置、同步状态
-        foreach (string name in new[] { "assistant-status.json", "daily-status.json", "daily-plan.json", "daily-run.json", "daily-done.json", "gear-ops.json", "gear-plan.json", "doom-plan.json", "friendship.json", "tactic-guide.json" })
+        foreach (string name in new[] { "assistant-status.json", "daily-status.json", "daily-plan.json", "daily-run.json", "daily-done.json", "gear-ops.json", "gear-plan.json", "doom-plan.json", "friendship.json", "tactic-guide.json", "soul-run.json", "soul-auto.json" })
             AddFile(entries, skipped, "state/" + name, Path.Combine(account, name), 512);
         if (kind == "gacha") AddFile(entries, skipped, "state/gacha-log.json", Path.Combine(account, "gacha-log.json"), 4096);
         AddFile(entries, skipped, "state/app-prefs.json", Path.Combine(Root, "captures", "app-prefs.json"), 64);

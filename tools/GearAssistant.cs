@@ -160,6 +160,8 @@ public sealed partial class GearAssistant : MonoBehaviour
         InitMeltGuard(); // 游戏里手动分解时拦下受保护装备（GearMeltGuard.cs）
         InitVerify();    // 服务器回读的回应诊断（GearVerify.cs）
         InitDaily(folder); // 一键日常（DailyRunner.cs / DailyTasks.cs）
+        try { InitSoulWager(folder); } catch (Exception error) { soulHook = "初始化失败：" + error.Message; log.LogWarning("魂之盘记录：" + error); } // 魂之盘只读记录（SoulWager.cs）
+        try { InitSoulAuto(folder); } catch (Exception error) { soulAuto = null; log.LogWarning("魂之盘自动打：" + error); } // 默认关，F10「日常」页手动开（SoulAuto.cs）
     }
 
     // ---------- Harmony 旁观（只读） ----------
@@ -326,6 +328,14 @@ public sealed partial class GearAssistant : MonoBehaviour
         catch { dbProbeBroken = true; return true; }
     }
 
+    // 登录了没有：用户信息登录后才由服务器下发，登出清空。gameReady 只说明本地数据库已载入，停在标题画面也是 true。
+    // 定时自己跑的功能要先过这一关：登录前去查账号数据，游戏会弹 Data not found 错误窗（不是异常，try/catch 拦不住）
+    static bool LoggedIn()
+    {
+        try { var user = ὩὣὦὮὡὬὦὮὦὭὢ.ὠὫὬὡὦὪὧὢὪὤὦ; return user != null && user.OwnerIndex > 0; }
+        catch { return false; }
+    }
+
     bool gameReady = true;
 
     void Update() { try { UpdateCore(); } catch (Exception error) { Guard("Update", error); } }
@@ -401,6 +411,9 @@ public sealed partial class GearAssistant : MonoBehaviour
             PollDaily();
             try { BindMeltGuardSetting(); } catch { }
         }
+        try { TickSoul(); } catch (Exception error) { Guard("TickSoul", error); }
+        try { TickSoulAuto(); } catch (Exception error) { Guard("TickSoulAuto", error); }
+        try { TickSoulTables(); } catch (Exception error) { Guard("TickSoulTables", error); }
         try { PumpMeltGuard(ready); } catch (Exception error) { meltHold = null; meltDecision = 0; Guard("PumpMeltGuard", error); }
         if (!ready)
         {
@@ -489,6 +502,8 @@ public sealed partial class GearAssistant : MonoBehaviour
             beat["doomStatus"] = doomStatus;
             beat["doomTrusted"] = doomTrusted;
             beat["verify"] = verifyKind == 1 ? "回读末日之书中" : verifyKind == 2 ? "回读装备中" : VerifyBusy() ? "等待回读" : "";
+            beat["soulWager"] = SoulBeat();
+            beat["soulAuto"] = SoulAutoBeat();
             beat["tasksDone"] = taskRows.Count(row => row.Done);
             beat["tasksTotal"] = taskRows.Count;
             beat["verdictAt"] = verdictEquip > 0 ? verdictAt.ToUniversalTime().ToString("o") : null;

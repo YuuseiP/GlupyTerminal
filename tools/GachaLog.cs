@@ -20,7 +20,7 @@ using UnityEngine;
 //   记录里 GachaFixedInfos 的 ApplySortId 标出哪一抽是保底给的（同 GachaHistoryObtainedItem.IsFixedGachaItem）。
 // - 同秒先后（0.0.3）：每日免费招募一个请求抽完所有卡池，服务器记成同一时刻、先后是乱的；新到的这种批次按招募日程顺序写 seq（MarkFreeGachaOrder），
 //   旧记录的 seq 合并时保留。终端按 seq 把保底计数连起来数（bd2-gacha.js orderLogs）。
-// - 什么时候同步：游戏数据载入 30 秒后一次；离开招募界面 3 秒后；一键日常每轮结束后；之后每 15 分钟（增量，只拿新记录）；F10 手动；终端「手动快照」/ 抽卡页「重新读取」时（0.6.10）。
+// - 什么时候同步：登录 30 秒后一次（停在标题画面不发，0.1.9）；离开招募界面 3 秒后；一键日常每轮结束后；之后每 15 分钟（增量，只拿新记录）；F10 手动；终端「手动快照」/ 抽卡页「重新读取」时（0.6.10）。
 //   招募界面开着、战斗中、一键日常在跑时不自动发（不和玩家自己点「招募记录」抢游戏的回调）；0.6.11 起手动请求在招募主界面也发，只避开招募记录页和抽卡结果。全部未实机验证。
 public sealed partial class GearAssistant
 {
@@ -62,6 +62,7 @@ public sealed partial class GearAssistant
     void TickGacha()
     {
         if (gachaPath == null) return;
+        if (!LoggedIn()) { GachaNotReady(); return; }   // 登录后才开始计时；登录前点的「立即同步」留到登录后再发
         float now = Time.realtimeSinceStartup;
         if (gachaWaiting)
         {

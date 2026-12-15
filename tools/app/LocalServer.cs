@@ -72,6 +72,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             var thread = new Thread(AcceptLoop) { IsBackground = true, Name = "http" };
             thread.Start();
             Post("本地服务已启动：http://127.0.0.1:" + Port + (Port != PreferredPort ? "（" + PreferredPort + " 不可用：" + firstError + "）" : ""));
+            soul = SoulDecider.TryStart(Root, account, Log);   // 魂之盘自动打的决策（SoulDecide.cs）：终端里没有决策程序时是 null，什么都不做
             watch = new Timer(state => Watch(), null, 0, 2000);
             StartGuideSync(false);
             return true;
@@ -271,6 +272,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             case "/api/gear-ops": if (request.Method == "POST") { SaveGearOps(stream, request); return; } break;
             case "/api/daily-plan": if (request.Method == "POST") { SaveDaily(stream, request, "daily-plan", "daily-plan.json"); return; } break;
             case "/api/daily-run": if (request.Method == "POST") { SaveDaily(stream, request, "daily-run", "daily-run.json"); return; } break;
+            case "/api/soul-run": if (request.Method == "POST") { SaveDaily(stream, request, "soul-run", "soul-run.json"); return; } break;
             case "/api/snapshot-request": if (request.Method == "POST") { RequestSnapshot(stream); return; } break;
             case "/api/open-item": if (request.Method == "POST") { OpenItem(stream, request); return; } break;
             case "/api/gk": if (request.Method == "POST") { Proxy(stream, request); return; } break;
@@ -437,7 +439,10 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
         SendJson(stream, 200, Obj("ok", true));
     }
 
+    SoulDecider soul;
+
     // ---- 一键日常：daily-plan.json（各项开关、选项）、daily-run.json（开始 / 停止一轮，nonce 区分），F10 助手轮询执行 ----
+    // 魂之盘自动打的开始 / 停止（soul-run.json）格式相同，也走这里
     void SaveDaily(Stream stream, Request request, string kind, string file)
     {
         if (request.Body.Length > 200000) { SendJson(stream, 413, Obj("ok", false, "error", "数据过大")); return; }
@@ -446,9 +451,10 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
         catch { SendJson(stream, 400, Obj("ok", false, "error", "JSON 无效")); return; }
         object value;
         if (data == null || !data.TryGetValue("kind", out value) || (value as string) != kind) { SendJson(stream, 400, Obj("ok", false, "error", "格式不符")); return; }
-        if (kind == "daily-run" && (!data.TryGetValue("nonce", out value) || !(value is string) || ((string)value).Length == 0)) { SendJson(stream, 400, Obj("ok", false, "error", "缺 nonce")); return; }
+        if (kind != "daily-plan" && (!data.TryGetValue("nonce", out value) || !(value is string) || ((string)value).Length == 0)) { SendJson(stream, 400, Obj("ok", false, "error", "缺 nonce")); return; }
         Directory.CreateDirectory(account);
         lock (fileLock) WriteAtomic(Path.Combine(account, file), request.Text);
+        if (kind == "soul-run") Post(Str(data, "action") == "stop" ? "魂之盘自动打：已通知 F10 助手停止" : "魂之盘自动打：已通知 F10 助手开始");
         if (kind == "daily-run") Post(Str(data, "action") == "stop" ? "一键日常：已通知 F10 助手停止" : "一键日常：已通知 F10 助手开始");
         SendJson(stream, 200, Obj("ok", true));
     }
@@ -1298,6 +1304,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             result["feedback"] = feedback;
             result["update"] = update;
             result["version"] = Program.AppVersion;
+            result["soulDecider"] = soul == null ? null : Obj("ready", soul.Ready, "problem", soul.Problem, "tables", soul.HasTables, "info", soul.InfoFolder, "policies", soul.Policies());   // null = 没有自动打
             result["now"] = DateTime.Now.ToString("o");
             result["seq"] = logSeq;
             result["events"] = log.Where(entry => (int)entry[0] > after).Select(entry => Obj("seq", entry[0], "t", entry[1], "text", entry[2])).ToArray();

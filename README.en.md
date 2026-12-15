@@ -42,6 +42,7 @@ The name comes from Glupy (格鲁菲), as in the in-game Glupy Diner.
 | Gear analysis (装备分析) | Scores gear against the community wiki's "graduation" panels |
 | Costumes (服装) | Upgrade levels: each costume's SP / CD per level, cost-cut levels and potential, with your current +N from the game snapshot next to the wiki's recommended minimum / graduation level; pull plan: how many copies are still missing, ordered by the wiki's pull tags and tiers; C settings: mark which costumes count as damage dealers, team and gear logic follow it |
 | Collection / Pull history | Collection progress; rainbow-pull timeline and current banner analysis |
+| Soul Wager (魂之盘) | Auto play: clears the current season's remaining gates in order, including shopping, upgrades, placement and starting battles; off by default and only runs after you press start, see [Soul Wager auto play](#soul-wager-auto-play). Battle log: result, remaining HP and shop statistics of every battle (the ones you play yourself too) |
 | Mod settings (MOD 设置) | Edits BepInEx plugin configs with Chinese labels (applied on next game start) |
 | Settings (设置) | Three UI themes, image / video backgrounds, whether to start the game when the terminal opens (off by default), art cache |
 | Feedback (问题反馈) | Record a problem, pack the logs (user name etc. removed) and open a prefilled GitHub issue in one click; see [Reporting a problem](#reporting-a-problem) |
@@ -90,7 +91,8 @@ GlupyTerminal\
 │  └─ AccountSnapshot.dll  ← the in-game assistant plugin
 ├─ runtime\
 │  ├─ node\               ← portable Node.js (guide sync)
-│  └─ bepinex\            ← official BepInEx 5.4.22 zip (installed into the game by the terminal)
+│  ├─ bepinex\            ← official BepInEx 5.4.22 zip (installed into the game by the terminal)
+│  └─ soul\               ← decision program for Soul Wager auto play
 ├─ install-plugin.cmd      ← manual plugin installer (optional, see "Manual BepInEx and plugin install" below)
 ├─ ui\  data\  tools\ …    ← UI, data and scripts
 └─ README.md  LICENSE …
@@ -186,9 +188,20 @@ Manually:
 ## Everyday use
 
 - With both open, the terminal asks the plugin to refresh the snapshot whenever you switch to the terminal window; you can also click "⟳ 手动快照" (manual snapshot) in the status bar.
-- The terminal's one-click buttons only sync plans to the in-game assistant. Anything that changes game data (equipping, upgrading, dismantling…) needs one more click in the F10 panel or a confirmation dialog in game. **Dismantling cannot be undone; check the list before confirming.**
+- The terminal's one-click buttons only sync plans to the in-game assistant. Anything that changes game data (equipping, upgrading, dismantling…) needs one more click in the F10 panel or a confirmation dialog in game (except the daily routine and Soul Wager auto play, which start right away). **Dismantling cannot be undone; check the list before confirming.**
 - One-click daily: press **F7** in game, or start it from the F10 "日常" tab or the terminal's Daily page.
 - Plugin options can be changed on the terminal's Mod settings page; they apply on the next game start.
+
+### Soul Wager auto play
+
+Off by default; you have to start it yourself every time you open the game.
+
+- **Starting**: keep the terminal open (in the tray is fine), log in to the game and wait a few seconds (the first time, the assistant exports the Soul Wager data tables from your own game). Stand on a normal map where you can walk, or be in the main menu or in Soul Wager, then press "开始自动打" on the terminal's Soul Wager page, or the same button in game under **F10** → "日常". Unlike the other one-click buttons it starts right away, without another confirmation in game.
+- **What it does**: goes to the Soul Wager lobby and plays the current season's uncleared gates in order. When a run is out of lives or can no longer catch up, it gives that run up and starts over, until every gate is cleared or your run limit is reached. Battles are really played by the game, and the game reports the results itself.
+- **Stopping**: press "停止" in the terminal or in F10; the current battle is finished by the game first. Don't click around in Soul Wager while it plays: it stops as soon as you do. It also stops, tells you why and does not retry when the server refuses a request, the gold doesn't add up or an unknown popup appears.
+- **What it spends**: only the Soul Wager gold handed out within the run (buying, upgrading, refreshing). Your account's currencies, stamina and gear are not touched.
+- **A run you started by hand** is never given up silently: it stops first and asks whether to continue that run or give it up and start over.
+- **Clear rates**: the rates on the page ("几成", tenths) come from a simulator, not from real games. The simulation uses one fixed set of costume upgrade levels; with yours, the real rate will be higher or lower.
 
 ## Upgrading
 
@@ -221,6 +234,7 @@ The plugin has a version guard: when the game client changes, it disables F7 / F
 | Assistant connection never turns green / no snapshots | Within about 10 seconds of starting, the terminal points `Directory` in `local.browndust.snapshot.cfg` at its own `captures\account`; if the status bar says to restart the game, close the game and start it again. Still stuck: run `install-plugin.cmd -Check` |
 | Blank terminal window | Install the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) |
 | Guides / panels never update, "没找到 node" | From 0.0.6: check that `runtime\node\node.exe` is still in the terminal folder (re-extract the release if antivirus removed it). 0.0.5 and older: install [Node.js](https://nodejs.org/) LTS (the official installer's default location is fine). If the terminal was already open when Node.js was installed (tray included), right-click the tray icon → 退出 (Quit) and open it again: 0.0.5 and older only see the environment from when they started, and opening the exe again just brings back the running one. Later versions look for node again before every sync, so pressing 「立即同步」 (Sync now) on the 配队 · 选轴 page is enough |
+| "开始自动打" (start auto play) on the Soul Wager page is greyed out | The reason is shown next to the button. "缺魂之盘的决策程序": `runtime\soul\soul-decide.exe` was most likely removed by antivirus; re-extract the release or add the terminal folder to the exclusions. "还没有魂之盘的数据表": log in to the game and wait a few seconds |
 | Port 4173 in use | The terminal switches ports automatically; the actual port is in `%LOCALAPPDATA%\BD2Gear\port.txt` |
 
 ## Reporting a problem
@@ -248,7 +262,7 @@ pwsh -File tools/build-app.ps1 -PublicIcon                  # build 格鲁菲终
 pwsh -File tools/snapshot.ps1 -Action Build                 # build the plugin to captures/build/AccountSnapshot.dll (supported client builds only)
 pwsh -File tools/install-plugin.ps1                         # install the built plugin into the game (game closed)
 node tools/selftest.mjs --quiet                             # self-test
-pwsh -File tools/package-release.ps1                        # build the release zip into dist/
+pwsh -File tools/package-release.ps1                        # build the release zip into dist/ (also needs the .NET SDK to compile the Soul Wager decision program in tools/soul)
 pwsh -File tools/sandbox/sandbox-test.ps1 -Zip dist/GlupyTerminal-win-x64.zip -WithSave -Keep   # install test in Windows Sandbox (a fresh Windows), with the game and its login state
 ```
 

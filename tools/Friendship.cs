@@ -80,13 +80,22 @@ public sealed partial class GearAssistant
         try { return ὨὤὣὡὮὬὧὮὨὢὡ.ὤὮὯὢὫὤὯὯὫὨὥ(); } catch { return -1; }
     }
 
-    // 游戏数据载入后等 20 秒（好感数据随登录批量包到），之后每 10 分钟、一键日常每轮结束后（friendshipDirty）、
+    // 登录、服装列表到了之后等 20 秒（好感数据随登录批量包到；停在标题画面不算，0.1.9），之后每 10 分钟、一键日常每轮结束后（friendshipDirty）、
     // F10 手动刷新时重算并写 friendship.json；战斗中、一键日常在跑时不算
     float friendshipReadyAt;
     void FriendshipNotReady() { friendshipReadyAt = 0f; }
+    static bool CostumesReady()
+    {
+        try { var costumes = ὠὧὬὭὩὢὪὥὫὣὥ.ὫὣὬὨὯὯὨὬὯὬὢ; return costumes != null && costumes.Count > 0; }
+        catch { return false; }
+    }
+
     void TickFriendship()
     {
-        if (friendshipPath == null || inBattle || dailyRunning) return;
+        if (friendshipPath == null) return;
+        // 登录、服装列表都到了才开始计时：列表还空着就算，会写出一份全是「没拥有」的 friendship.json
+        if (!LoggedIn() || !CostumesReady()) { FriendshipNotReady(); return; }
+        if (inBattle || dailyRunning) return;
         if (friendshipReadyAt <= 0f) { friendshipReadyAt = Time.realtimeSinceStartup; friendshipDirty = true; return; }
         if (Time.realtimeSinceStartup - friendshipReadyAt < 20f) return;
         if (!friendshipDirty && Time.realtimeSinceStartup < nextFriendshipScan) return;

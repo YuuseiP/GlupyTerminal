@@ -1,0 +1,4 @@
+# 大关 打法[@参数]；* 是其他大关。网络文件放在旁边，读不到时自动改用 sim
+2 sim
+11 sim
+* brain:soul.net@arr=40,lockEps=0.01

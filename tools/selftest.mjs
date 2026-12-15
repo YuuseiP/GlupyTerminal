@@ -7,6 +7,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import vm from 'node:vm';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -737,6 +738,152 @@ guard('MOD 设置', () => {
   missing.length ? info(`对照表没收录（页面显示英文原文）：${sample(missing)}`) : ok('本机全部 MOD 选项都有中文名');
 });
 
+// ---------- 魂之盘记录（bd2-soul.js，助手 0.1.4 写的 captures/account/soul-wager.jsonl） ----------
+head('魂之盘记录');
+guard('魂之盘记录', () => {
+  const SW = require(path.join(ROOT, 'bd2-soul.js'));
+  const problems = [];
+  let n = 0;
+  const L = (e, o = {}) => JSON.stringify({ at: `2026-12-15T13:00:${String(n++).padStart(2, '0')}.000Z`, e, ...o });
+  const item = (slot, type, id, o = {}) => [slot, type, id, o.price ?? 5, o.orig ?? 5, o.off ? 1 : 0, o.hold ? 1 : 0, 0];
+  const shop1 = [item(1, 1, 10001), item(2, 0, 20001, { price: 2, orig: 4, off: 1 }), item(3, 2, 30001), item(4, 1, 10002)];
+  const shop2 = [item(1, 1, 10003), item(2, 0, 20001, { price: 2, orig: 4, off: 1, hold: 1 }), item(3, 1, 10004), item(4, 1, 10005)];
+  const play = { d: 11, s: 1, life: 5, coin: 25, season: 3, reload: 0, entered: false };
+  const text = [
+    L('open', { v: 1, assistant: '0.1.4', client: '1F4C8DDE' }),
+    L('shop', { d: 9, s: 4, shop: shop1 }),                                          // 记录开始时已经打到一半的局
+    L('giveup', { d: 9, s: 4 }),
+    L('main', { regular: 0, reset: false, cleared: [12], play }),
+    L('enter', { d: 11, s: 1, play, items: [], deck: [] }),
+    L('shop', { d: 11, s: 1, shop: shop1 }), L('shop', { d: 11, s: 1, shop: shop1 }), // 同一家商店重新打开，不重复算
+    L('reserve', { d: 11, s: 1, slot: 2, on: true }),
+    L('refresh', { d: 11, s: 1, cost: 1, coin: 24, count: 1, shop: shop2 }),          // 锁定的地块留下来，不算新抽的
+    L('buy', { d: 11, s: 1, slot: 1, item: [9, 1, 10003, 0], cost: 5, coin: 19 }),
+    L('start', { d: 11, s: 1, seed: 77, mode: 1, blue: { deck: [], items: [] }, red: { deck: [], items: [] } }),
+    L('fight', { d: 11, s: 1, group: 11, stage: 1, seed: 77, win: false, ticks: 2600, time: 26, blue: [0, 50], red: [6, 50], rng: 9, hp: [[0, 6]] }),
+    L('end', { d: 11, s: 1, result: 2, life: 4, next: 1, gain: 10, coin: 29, cleared: false, first: false }),
+    L('shop', { d: 11, s: 1, shop: [item(1, 1, 10006), item(2, 1, 10007), item(3, 1, 10008), item(4, 1, 10009)] }),
+    L('start', { d: 11, s: 1, seed: 78, mode: 1, blue: { deck: [], items: [] }, red: { deck: [], items: [] } }),
+    L('fight', { d: 11, s: 1, group: 11, stage: 1, seed: 78, win: true, ticks: 1200, time: 12, blue: [5, 50], red: [-3, 50], rng: 9, hp: [[5, -3]] }),
+    L('end', { d: 11, s: 1, result: 1, life: 4, next: 2, gain: 14, coin: 43, cleared: false, first: false }),
+    '{"at":"2026-12-15T13:01:00.000Z","e":"sta',                                       // 正写到一半的最后一行
+  ].join('\n');
+  const parsed = SW.parse(text);
+  if (parsed.bad !== 1 || parsed.events.length !== 17) problems.push(`解析 ${parsed.events.length} 条、坏行 ${parsed.bad}，应为 17 条、1 行`);
+  const keys = parsed.events.filter(x => x.e === 'start').map(x => x.at);
+  const a = SW.analyze(parsed.events, { battles: { [keys[0]]: { ok: true }, [keys[1]]: { ok: false, note: '时长不同' } } });
+  const s = a.stats, run = a.runs.at(-1);
+  if (s.runs !== 2 || !a.runs[0].partial || a.runs[0].result !== 'giveup' || run.partial || run.result !== 'open' || run.stage !== 2 || run.life !== 4) problems.push('局的划分（中途开始、放弃、进行中）不对');
+  if (s.battles !== 2 || s.wins !== 1 || run.wins !== 1 || run.losses !== 1 || run.refreshCost !== 1 || run.buys !== 1) problems.push('胜负或买卖计数不对');
+  if (s.checked !== 2 || s.same !== 1) problems.push('模拟器核对结果没对上');
+  if (s.draws !== 15 || s.byType.join() !== '2,11,2') problems.push(`商店抽样 ${s.draws} 件（地块 / 角色 / 装备 ${s.byType.join(' / ')}），应为 15 件、2 / 11 / 2`);
+  if (a.losses.length !== 1 || !a.losses[0].sameStage || !a.losses[0].newShop) problems.push('输了之后是否重打同一关没判断对');
+  if (!SW.older('0.1.2', SW.MIN_ASSISTANT) || SW.older('0.1.4', SW.MIN_ASSISTANT) || SW.older('0.2.0', SW.MIN_ASSISTANT)) problems.push('助手版本比较不对');
+  // 插件写的每一种记录，解析这边都要认得（或明确不需要）
+  const src = fs.readFileSync(path.join(ROOT, 'tools', 'SoulWager.cs'), 'utf8'), js = fs.readFileSync(path.join(ROOT, 'bd2-soul.js'), 'utf8');
+  const kinds = [...new Set([...src.matchAll(/SoulAdd\("(\w+)"/g)].map(x => x[1]))];
+  const unknown = kinds.filter(k => !['items', 'deck', 'save'].includes(k) && !js.includes(`case '${k}'`));
+  if (kinds.length < 14 || unknown.length) problems.push(`插件写的记录种类解析没跟上：${unknown.join('、') || `只找到 ${kinds.length} 种`}`);
+  if (/\.Send\(|SendMessage|\.Invoke\(/.test(src)) problems.push('SoulWager.cs 里出现了发送 / 调用游戏函数的代码，记录器必须只读');
+  if (!fs.readFileSync(path.join(ROOT, 'tools', 'snapshot.ps1'), 'utf8').includes("'SoulWager.cs'")) problems.push('SoulWager.cs 没加进插件编译脚本');
+  problems.length ? fail(`魂之盘记录：${sample(problems)}`) : ok(`局的划分、胜负、商店去重与锁定、重打判断、核对结果合并、坏行跳过都正确；插件 ${kinds.length} 种记录都认得，记录器不发请求`);
+  const file = path.join(ACC, 'soul-wager.jsonl');
+  if (!fs.existsSync(file)) return info('还没有 captures/account/soul-wager.jsonl：装上助手 0.1.4、打过魂之盘后再核对真实数据');
+  const real = SW.parse(fs.readFileSync(file, 'utf8')), m = SW.analyze(real.events);
+  real.bad > 1 ? warn(`魂之盘记录有 ${real.bad} 行读不了`) : ok(`真实记录 ${m.stats.runs} 局、${m.stats.battles} 场，胜 ${m.stats.wins} 场，商店抽样 ${m.stats.draws} 件`);
+  const odd = m.battles.filter(b => b.reported != null && b.ticks != null && b.reported !== b.win);
+  if (odd.length) fail(`有 ${odd.length} 场客户端算的胜负和上报给服务器的不一样，记录器读错了`);
+});
+
+// ---------- 魂之盘自动打（tools/SoulAutoCore.cs 流程、tools/SoulAuto.cs 游戏侧、tools/app/SoulDecide.cs 决策接力） ----------
+// 整局流程和停手情形由离线用例测（要用游戏程序集，不在仓库里）；这里守住几条不能破的规矩，并核对页面显示
+head('魂之盘自动打');
+guard('魂之盘自动打', () => {
+  const SW = require(path.join(ROOT, 'bd2-soul.js'));
+  const problems = [];
+  const tool = name => fs.readFileSync(path.join(ROOT, 'tools', name), 'utf8');
+  const code = name => tool(name).replace(/\/\/.*$/gm, '');
+  const core = code('SoulAutoCore.cs'), game = code('SoulAuto.cs');
+  for (const name of ['SoulAutoCore.cs', 'SoulAuto.cs', 'SoulTables.cs']) if (!tool('snapshot.ps1').includes(`'${name}'`)) problems.push(`${name} 没加进插件编译脚本`);
+  if (!tool('build-app.ps1').includes('SoulDecide.cs')) problems.push('SoulDecide.cs 没加进终端编译脚本');
+  if (/[\u1f00-\u1fff]|UnityEngine|InventoryBattle|BepInEx/.test(core)) problems.push('SoulAutoCore.cs 引用了游戏类型，离线测试就编不了了');
+  if (/new\s+Ib\w+Request|\.Send\(/.test(core + game)) problems.push('自动打里出现了自己拼请求的代码：必须走游戏自己的函数');
+  if (/BattleResult\s*=(?!=)|OnBattleEnd|InventoryBattleSystem|PrepareBattle\(|TakeDamage/.test(core + game)) problems.push('自动打改了战斗或结算：胜负只能由游戏打完自己报，这里只许读');
+  const starts = [...(game + code('DailyRunner.cs') + code('GearAssistant.cs')).matchAll(/StartSoulAuto\(/g)].length;
+  const buttons = [...game.matchAll(/GUILayout\.Button\([^\n]*\) StartSoulAuto\("\w*"\);/g)].length;
+  if (buttons !== 3 || starts !== buttons + 2) problems.push(`自动打只能由玩家点按钮开始：找到 ${buttons} 个按钮、${starts} 处调用（含定义和终端指令各一处）`);
+  // 终端按钮的指令：编号用过的、超过 60 秒的都不认，先检查再开始
+  const poll = game.slice(game.indexOf('void PollSoulRun()'), game.indexOf('StartSoulAuto(action'));
+  if (!/nonce == "" \|\| nonce == soulRunNonce\) return;/.test(poll) || !/TotalSeconds\) > 60\) return;/.test(poll) || !poll.includes('"soul-run"')) problems.push('终端指令没有先核对类型、编号和时间');
+  if (!/case "\/api\/soul-run": if \(request\.Method == "POST"\)/.test(fs.readFileSync(path.join(ROOT, 'tools/app/LocalServer.cs'), 'utf8'))) problems.push('终端没有 /api/soul-run');
+  // 去魂之盘只有一条路：先过 TravelBlock，再走游戏自己的 EnterPack，而且只有一处
+  if ([...game.matchAll(/\.EnterPack\(/g)].length !== 1 || [...core.matchAll(/game\.Travel\(\)/g)].length !== 1 || !/TravelBlock\(\);\s*if \(why != ""\) throw[\s\S]{0,200}game\.Travel\(\)/.test(core)) problems.push('去魂之盘之前没有先做安全检查，或者不止一处会切地图');
+  // 服装破度（强化上限）每次问决策都现读，读不到就整个不带，让决策程序退回 own.txt
+  if (!/if \(own != null\) question\["own"\] = own;/.test(core) || !game.includes('JObject CostumeLevels(')) problems.push('问决策时没带上服装破度');
+  for (const name of ['GameFieldDefaultUI', 'MessagePopupUI', 'IsHiddenPack', 'BlockBattle']) if (!game.slice(game.indexOf('string TravelBlock()'), game.indexOf('void Travel()')).includes(name)) problems.push(`安全检查里没有 ${name}`);
+  // 页面用到的状态字段，插件都要写
+  const beat = core.slice(core.indexOf('public JObject Beat()')), used = ['running', 'stopping', 'choice', 'status', 'step', 'level', 'limit', 'done', 'startedAt', 'endedAt', 'play', 'win', 'runs', 'total', 'season', 'session'];
+  const lost = used.filter(k => !beat.includes(`"${k}"`));
+  if (lost.length) problems.push(`插件心跳没有写：${lost.join('、')}`);
+  for (const k of ['hook', 'block', 'nonce']) if (!game.includes(`beat["${k}"]`)) problems.push(`插件心跳没有写：${k}`);
+  const at = '2026-12-15T13:00:00.000Z', now = Date.parse(at) + 5000, base = { status: '状态', step: '买第 1 格', level: 0, limit: 5, done: 1, play: { d: 13, s: 4, life: 3, coin: 12 }, win: 0.7, runs: [{ end: at, d: 11, s: 5, how: '通关', wins: 5, losses: 0 }, { end: at, d: 12, s: 3, how: '命用完', wins: 2, losses: 5 }], total: 2 };
+  const label = (o, t = now) => SW.auto({ at, soulAuto: { ...base, ...o } }, t);
+  const cases = [[{ running: true }, '正在自动打'], [{ running: true, stopping: true }, '正在停止'], [{ choice: true, level: 1 }, '等你选'], [{ level: 2 }, '出问题停了'], [{}, '没在打'], [{ status: '' }, '没开过'], [{ level: 1 }, '停下了'], [{ status: '当前赛季的 5 个大关全部通关' }, '全部通关']];
+  for (const [o, want] of cases) if (label(o).label !== want) problems.push(`状态「${label(o).label}」应为「${want}」`);
+  const stale = label({ running: true }, now + 120000);
+  if (stale.running || stale.label !== '没有更新' || !stale.text.includes('买第 1 格')) problems.push('游戏关掉之后不能还显示正在打');
+  if (SW.auto({ at, soulAuto: null }) !== null || SW.auto(null) !== null) problems.push('没有决策程序时不该显示自动打');
+  // 停手汇总：每个大关的结果、停在哪
+  const tally = { runs: 3, clear: 0, dead: 2, giveup: 1, best: 7, wins: 20, losses: 12 };
+  const over = label({ season: { id: 3, groups: [[11, 1], [12, 0], [13, 0]] }, session: { end: at, done: 4, status: '状态', stopped: '第 12 组第 4 关', groups: { 11: { ...tally, clear: 1 }, 12: tally } } });
+  if (over.groups.map(g => g.state).join() !== '已通关,没通关,还没打' || over.stopped?.at !== '第 12 组第 4 关' || over.stopped.done !== 4) problems.push(`停手汇总不对：${over.groups.map(g => g.state).join()}`);
+  // 按钮：不能开始时要说得出原因
+  const app = { game: { running: true }, plugin: { state: 'on' }, soulDecider: { ready: true, problem: '' } };
+  const beatOf = (o = {}, plugin = '助手 0.1.6') => ({ at, plugin, soulAuto: { ...base, block: '', ...o } });
+  const controls = [[app, beatOf(), '', true], [null, beatOf(), '本地服务', false], [{ ...app, soulDecider: undefined }, beatOf(), '决策程序', false], [{ ...app, soulDecider: { ready: false, problem: '本机的决策程序不在' } }, beatOf(), '决策程序不在', false],
+    [{ ...app, game: { running: false } }, beatOf(), '游戏没开', false], [{ ...app, plugin: { state: 'off' } }, beatOf(), '没连上', false], [app, beatOf({}, '助手 0.1.5'), '0.1.5', false], [{ ...app, soulDecider: { ready: true, problem: '', tables: false } }, beatOf({ block: '正在读' }), '数据表', false], [{ ...app, soulDecider: { ready: true, problem: '', tables: true, info: '/runtime/soul/' } }, beatOf({}, '助手 0.1.10'), '', true],
+    [app, beatOf({ block: '现在不在魂之盘赛季时间里' }), '赛季', false], [app, beatOf({ running: true }), '', false]];
+  for (const [a, b, want, can] of controls) {
+    const c = SW.control(a, b, now);
+    if (c.canStart !== can || (want ? !c.reason.includes(want) : c.reason !== '')) problems.push(`按钮状态不对：应${can ? '能' : '不能'}开始、原因含「${want}」，得到「${c.reason}」`);
+  }
+  if (!SW.control(app, beatOf({ running: true }), now).canStop) problems.push('正在打时应能停止');
+  if (SW.control({ ...app, soulDecider: null }, { at, plugin: '助手 0.1.6', soulAuto: null }, now).show) problems.push('没有决策文件夹时整块不该出现');
+  // 打法名：几成 = 胜局 / 总局，读不懂就照说读不到；网络没用上时写退回预演（终端日志的同一套规则在 SoulDecide.cs）
+  const info = { groups: { 11: { kind: 'sim', round: 0, wins: 60, games: 100 }, 12: { kind: 'net', round: 1, wins: null, games: 0 }, 13: { kind: 'net', round: 2, wins: 188, games: 200 }, 14: { kind: 'net', round: 2, wins: 199.5, games: 200 }, 15: { kind: 'net', round: 3, wins: 1999, games: 2000 }, 16: { kind: 'sim', round: 0, wins: 100, games: 100 } } };
+  const names = [[11, null, '预演 · 6 成'], [12, null, '第 1 轮 · 未测'], [13, null, '第 2 轮 · 9.4 成'], [13, { used: { 13: 'brain:a.bin' }, broken: {} }, '第 2 轮 · 9.4 成'], [13, { used: {}, broken: { 13: '文件坏了' } }, '预演（第 2 轮加载失败）'], [13, { used: { 13: 'sim' }, broken: {} }, '预演（第 2 轮没用上）'],
+    [14, null, '打法信息读不到'], [15, null, '第 3 轮 · 9.9 成'], [16, null, '预演 · 10 成'], [17, null, '打法信息读不到']];
+  for (const [d, live, want] of names) { const got = SW.policy(info, d, live).name; if (got !== want) problems.push(`第 ${d} 组的打法名「${got}」应为「${want}」`); }
+  const some = (...d) => SW.listed({ groups: Object.fromEntries(d.map(x => [x, {}])) }).join();
+  if (some(13, 11, 12) !== '11,12,13' || some(1, 5, 11) !== '' || SW.listed(null).length || SW.listed({}).length) problems.push('不知道是哪一季时，打法文件里不止一季就不能列大关（「第 1 大关」会出现两次）');
+  for (const broken of [null, {}, { groups: [] }, '坏']) if (SW.policy(broken, 13).name !== '打法信息读不到') problems.push('打法文件读不到时不能猜');
+  if (SW.gateText('第 13 组第 4 关') !== '第 3 大关第 4 关' || [1, 5, 6, 11, 15].map(SW.gate).join() !== '1,5,1,1,5') problems.push('大关的叫法不对');
+  // 赛季表登录后才下发，没到就读，游戏会弹错误窗（try/catch 拦不住）：读它的只有 SoulAuto.cs 那两处，而且只经过流程里先看界面的那两个函数
+  const plugin = fs.readdirSync(path.join(ROOT, 'tools')).filter(f => f.endsWith('.cs')).map(f => [f, fs.readFileSync(path.join(ROOT, 'tools', f), 'utf8')]);
+  const uses = re => plugin.flatMap(([f, text]) => (text.match(re) ?? []).map(() => f)).join();
+  if (uses(/\.(?:SeasonState|CurrentSeason)\(/g) !== 'SoulAuto.cs,SoulAuto.cs') problems.push(`读赛季表的地方变了：${uses(/\.(?:SeasonState|CurrentSeason)\(/g)}`);
+  if (uses(/\.OffSeason\(\)/g) !== 'SoulAutoCore.cs,SoulAutoCore.cs') problems.push(`查休赛的地方变了：${uses(/\.OffSeason\(\)/g)}`);
+  const flow = plugin.find(([f]) => f === 'SoulAutoCore.cs')[1];
+  // 定时自己跑的两处：先确认登录，再计时、查数据、写文件
+  for (const [f, name, reset] of [['GachaLog.cs', 'TickGacha', 'GachaNotReady'], ['Friendship.cs', 'TickFriendship', 'FriendshipNotReady']]) {
+    const head = plugin.find(([x]) => x === f)[1].split(`void ${name}()`)[1]?.split('Time.realtimeSinceStartup')[0] ?? '';
+    if (!head.includes('!LoggedIn()') || !head.includes(`${reset}(); return;`)) problems.push(`${name} 要先确认登录再计时`);
+  }
+  if (!/string block = game\.StartBlock\(\);\s*return block != "" \? block : game\.OffSeason\(\)/.test(flow)) problems.push('Block 要先看界面再查赛季');
+  // 数据表从玩家自己的游戏里导出：登录后才读，先写临时文件再换名
+  const tables = code('SoulTables.cs'), tick = tables.split('void TickSoulTables()')[1]?.split('GetTableList')[0] ?? '';
+  if (!tick.includes('LoggedIn()') || !tables.includes('WriteAtomic(') || !code('GearAssistant.cs').includes('TickSoulTables')) problems.push('魂之盘数据表要登录后才导出，而且先写临时文件再换名');
+  const decide = fs.readFileSync(path.join(ROOT, 'tools/app/SoulDecide.cs'), 'utf8');
+  // 玩家看得到的提示里不写开发机才有的路径；打包要带上决策程序，并且过一遍自查（游戏数据表、研究用的文件不能进包）
+  const strings = text => (text.replace(/\/\/.*$/gm, '').replace(/'(?:[^'\\]|\\.)'/g, '').match(/"(?:[^"\\]|\\.)*"/g) ?? []).filter(x => /[\u4e00-\u9fff]/.test(x)).join('\n');
+  if (/fast|captures[\\/]+soulwager/.test(strings(decide) + strings(tool('SoulAuto.cs')) + strings(tool('SoulTables.cs')))) problems.push('给玩家看的提示里写了开发机才有的路径');
+  const pack = tool('package-release.ps1');
+  if (!pack.includes('package-check.ps1') || !/tools\\soul\\build\.ps1|'soul\\build\.ps1'|soul\\build\.ps1/.test(pack) || !tool('package-check.ps1').includes('soul-decide.exe')) problems.push('打包脚本没有带上魂之盘决策程序，或没有跑 package-check.ps1');
+  for (const text of ['加载失败，第 (\\\\d+|\\\\*) 组改用 sim', '打法信息读不到', '"未测"', '没用上']) if (!decide.includes(text)) problems.push(`终端的打法名规则里没有「${text}」`);
+  if (label({}).runs.map(r => r.how + r.cls).join() !== '命用完bad,通关good') problems.push('每局结束方式的顺序或颜色不对');
+  problems.length ? fail(`魂之盘自动打：${sample(problems)}`) : ok('自动打只能由玩家点按钮开始（游戏里或终端）、切地图前先查安全、不自己拼请求、不碰结算上报；数据表登录后才导，打包带决策程序并过自查；页面状态、汇总、按钮原因和打法名都对');
+});
+
 // ---------- 珍藏集（bd2-collection.js，快照 collection 段） ----------
 head('珍藏集');
 guard('珍藏集', () => {
@@ -1181,6 +1328,41 @@ guard('安装路径', () => {
     /已有同步在运行/.test(r.stdout) ? ok('安装在带中文和空格的文件夹里，同步脚本能找对位置') : fail(`带中文和空格的文件夹里同步脚本找错位置：${(r.stdout + r.stderr).trim().slice(0, 200)}`);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ---------- 页面不会空转卡死：第一次读文件还没读完又重画时，读取要等同一个，不能立刻回「没读」（魂之盘页和抽卡页曾经因此整页卡死） ----------
+head('页面空转');
+{
+  // 用假页面真的跑每个 ui/view-*.js：画一次，10 毫秒后（读取 60 毫秒才回来）再画一次，数它一共重画几次
+  const CAP = 300, ui = path.join(ROOT, 'ui');
+  const any = () => new Proxy(function () { }, { get: (t, k) => k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? function* () { } : k === 'then' ? undefined : k === 'length' ? 0 : any(), apply: () => any(), set: () => true });
+  const libs = fs.readdirSync(ROOT).filter(f => /^bd2-\w+\.js$/.test(f)).map(f => fs.readFileSync(path.join(ROOT, f), 'utf8'));
+  const draws = async source => {
+    let n = 0, view = null, thrown = '';
+    const el = any(), sleep = ms => new Promise(r => setTimeout(r, ms));
+    const base = { view: '', dirty: new Set(), status: null, snapshot: null, analysis: null, store: {}, esc: x => String(x ?? ''), when: () => '', register(name, v) { view = v; this.view = name; }, render() { if (++n <= CAP) try { view.render(el); } catch (error) { thrown = error.message; } } };
+    const App = new Proxy(base, { get: (t, k) => k in t ? t[k] : any() });
+    const ctx = { App, console, setInterval() { }, clearInterval() { }, setTimeout, clearTimeout, document: any(), location: { hash: '' }, localStorage: any(), navigator: any(), addEventListener() { }, fetch: () => sleep(60).then(() => ({ ok: false, status: 404, json: async () => ({}), text: async () => '' })) };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    for (const lib of libs) try { vm.runInContext(lib, ctx); } catch { /* 有的要先有账号数据，页面用不到就不管 */ }
+    vm.runInContext(source, ctx);
+    App.render(); await sleep(10); App.render(); await sleep(300);
+    return { n, thrown };
+  };
+  const problems = [], files = fs.readdirSync(ui).filter(f => /^view-.*\.js$/.test(f));
+  // 先用坏写法试一次：抓不到就是这项检查自己失灵了
+  const bad = await draws("let at = 0, busy = false; const load = async () => { if (busy) return; busy = true; await fetch(''); busy = false; at = 1; }; App.register('x', { render() { if (!at) load().then(() => App.render()); } });");
+  if (bad.n <= CAP) problems.push(`故意写坏的页面只重画 ${bad.n} 次，没抓到`);
+  for (const f of files) {
+    const source = fs.readFileSync(path.join(ui, f), 'utf8');
+    try {
+      const r = await draws(source);
+      if (r.n > 20) problems.push(`ui/${f} 第一次读取时重画了 ${r.n > CAP ? `${CAP} 次以上` : `${r.n} 次`}，整页会卡死`);
+      else if (r.thrown && /fetch\(/.test(source)) problems.push(`ui/${f} 在假页面里画不出来，没测到：${r.thrown}`);
+    } catch (error) { problems.push(`ui/${f} 在假页面里载入失败：${error.message}`); }
+  }
+  problems.length ? fail(`页面空转：${sample(problems)}`) : ok(`${files.length} 个页面第一次读取时再重画都不会空转`);
+}
 
 // ---------- 汇总 ----------
 const count = level => results.filter(r => r.level === level).length;

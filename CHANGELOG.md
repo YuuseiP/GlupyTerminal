@@ -1,5 +1,16 @@
 # 更新记录 / Changelog
 
+## 0.1.4 · 2026-12-16
+
+新功能：魂之盘自动打，点一下就按顺序打当前赛季还没通关的大关；终端新增「魂之盘」页。New: Soul Wager (魂之盘) auto play clears the current season's remaining gates in order with one click, plus a new Soul Wager page in the terminal.
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.1.4 · 游戏内助手插件 `AccountSnapshot.dll` 0.1.10 · 魂之盘决策程序（`runtime\soul\soul-decide.exe`，新增 / new）· 便携 Node.js（`runtime\node\node.exe`）· BepInEx 5.4.22 x64 官方原版（`runtime\bepinex\`）· 适配的游戏客户端与 0.0.1 相同 / same supported game client as 0.0.1。0.0.5 及以上会自动更新 / 0.0.5 and newer update themselves.
+
+- 魂之盘自动打：在终端「魂之盘」页或游戏里 F10「日常」页点「开始自动打」，助手自己去魂之盘大厅，按顺序打当前赛季还没通关的大关，买卖、强化、摆放、开战都自动；命用完或追不上就放弃这一局重开，直到全部通关或到了你设的局数上限。默认关着，随时能停；出现意外（服务器拒绝、金币对不上、没见过的弹窗、有人手动点过）就停下并写明原因。战斗由游戏真实打完，只花这一局里发的魂之盘金币，不动账号里的货币、体力和装备。你手动打到一半的局不会擅自放弃，会先问你。终端要开着（可以缩在托盘里）。用法见 README「魂之盘自动打」。Soul Wager auto play: press "开始自动打" on the terminal's Soul Wager page or in game under F10 → "日常". The assistant goes to the Soul Wager lobby and plays the current season's uncleared gates in order, including shopping, upgrades, placement and starting battles; a run that is out of lives or can no longer catch up is given up and restarted, until every gate is cleared or your run limit is reached. It is off by default and can be stopped at any time; anything unexpected (a refused request, gold that doesn't add up, an unknown popup, someone clicking by hand) makes it stop and tell you why. Battles are really played by the game, and only the gold handed out within the run is spent; your account's currencies, stamina and gear are not touched. A run you started by hand is never given up without asking you first. The terminal has to be open (in the tray is fine). See "Soul Wager auto play" in the README.
+- 终端新增「魂之盘」页：自动打的开始 / 停止、现在打到哪、每个大关的结果；每一场的胜负、时长、双方剩余血量，每一局打到第几关，商店出货和打折统计，你自己打的也会记。页面上的通关率是在模拟器里打出来的，你的服装破度不同，实际会更高或更低。New Soul Wager page in the terminal: start / stop auto play, where it is now and the result of every gate; result, duration and remaining HP of every battle, how far each run got, and shop and discount statistics, including the battles you play yourself. The clear rates on the page come from a simulator; with your own costume upgrade levels the real rate will be higher or lower.
+- 修复：打开「抽卡记录」页时，终端有时整页卡死。Fixed: opening the pull history page could freeze the whole terminal window.
+- 修复：开着助手停在标题画面不登录，过一会儿游戏会弹「Data not found exception」错误窗。招募记录同步和好感扫描现在等登录完成后才开始。Fixed: staying on the title screen without logging in made the game show a "Data not found exception" error popup after a while. Pull history sync and the affinity scan now wait until you are logged in.
+
 ## 0.1.3 · 2026-12-15
 
 修复：终端放在带中文或空格的文件夹里时，攻略库同步失败。Fixed: guide sync failed when the terminal was in a folder with Chinese characters or spaces in its path.

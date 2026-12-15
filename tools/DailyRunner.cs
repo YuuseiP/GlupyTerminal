@@ -82,6 +82,7 @@ public sealed partial class GearAssistant
     {
         try
         {
+            if (__0 != null) SoulAutoSent(__0.GetType().Name);   // 魂之盘自动打（SoulAuto.cs）：记下还没回应的请求
             if (!netWrap || __0 == null) return;
             string kind = __0.GetType().Name;
             if (netArmed && netSentKind == null)
@@ -307,6 +308,7 @@ public sealed partial class GearAssistant
         if (opsMode != 0 && !dailyGearBusy) return "一键升级 / 精炼 / 分解正在执行";
         if (sendQueue != null || doomQueue != null) return "一键穿戴正在执行";
         if (verifyKind != 0 && !dailyGearBusy) return "正在向服务器回读核对";
+        if (SoulAutoRunning) return "魂之盘自动打正在进行";
         return "";
     }
 
@@ -1059,6 +1061,8 @@ public sealed partial class GearAssistant
             GUILayout.Label("名单在格鲁菲终端「日常」页「好感」卡片：按「还能涨 / 要觉醒角色 / 要服装潜能全开 / 已满级」分开列出。", Colored(CMuted, false));
         });
         DrawGachaCard();
+        DrawSoulAutoCard();   // 魂之盘自动打（SoulAuto.cs，助手 0.1.5；本机没有决策程序时不显示）
+        DrawSoulCard();   // 魂之盘记录（SoulWager.cs，助手 0.1.4）
         if (dailyRecent.Count > 0)
             Card(sCard, "日志", () =>
             {

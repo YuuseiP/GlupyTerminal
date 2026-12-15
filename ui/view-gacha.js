@@ -10,17 +10,20 @@
   const G = globalThis.BD2Gacha;
   const FILE = '/captures/account/gacha-log.json';
 
-  let data = null, readAt = 0, loading = false, missing = false, analysis = null, analysisFor = null;
+  let data = null, readAt = 0, loading = null, missing = false, analysis = null, analysisFor = null;
   let filter = 'all', shown = 40, cat = 'costume', moreTops = false;
   let gachaAsk = null;   // 「重新读取」时让助手马上向服务器同步：{ at, before: 当时文件的 at }
   const GACHA_WAIT = 90e3;
   const art = globalThis.BD2Art ?? {};
-  let plan = null, planAt = 0, planLoading = false, cidNames = null, lastSnap = null;
+  let plan = null, planAt = 0, planLoading = null, cidNames = null, lastSnap = null;
 
   // 攻略库里最新的抽卡规划文章（启动同步会更新 lib/）：页面打开时读一次，点「重新读取」再读
-  async function loadPlan(force) {
-    if (planLoading || (!force && planAt)) return;
-    planLoading = true;
+  // 正在读时返回同一个 Promise（load 也是）：不能立刻回「没读」，否则第一次进页面时「重画 → 读 → 重画」会空转，整页卡死
+  function loadPlan(force) {
+    return planLoading ??= readPlan(force).finally(() => { planLoading = null; });
+  }
+  async function readPlan(force) {
+    if (!force && planAt) return;
     try {
       const idx = await fetch(`/captures/guides/lib/index.json?at=${Date.now()}`, { cache: 'no-store' }).then(r => r.ok ? r.json() : null);
       const pick = G.pickPlanArticle(idx?.articles);
@@ -30,13 +33,14 @@
       } else if (!pick) plan = null;
       if (!cidNames) cidNames = await fetch('/captures/guides/cid-names.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
     } catch { /* 攻略库读不到：建议里不带攻略那一条 */ }
-    planLoading = false;
     planAt = Date.now();
   }
 
-  async function load(force) {
-    if (loading || (!force && Date.now() - readAt < 15000)) return false;
-    loading = true;
+  function load(force) {
+    return loading ??= readAll(force).finally(() => { loading = null; });
+  }
+  async function readAll(force) {
+    if (!force && Date.now() - readAt < 15000) return false;
     let changed = false;
     try {
       const r = await fetch(`${FILE}?at=${Date.now()}`, { cache: 'no-store' });
@@ -47,7 +51,6 @@
         missing = false;
       } else { changed = !missing; missing = true; }
     } catch { /* 本地服务没响应：保留上次读到的 */ }
-    loading = false;
     readAt = Date.now();
     return changed;
   }
