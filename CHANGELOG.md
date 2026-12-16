@@ -1,5 +1,15 @@
 # 更新记录 / Changelog
 
+## 0.1.6 · 2026-12-16
+
+魂之盘第 5 大关通关更稳；毕业面板总是更新到最新的一份。Soul Wager stage 5 clears more reliably; graduation panels always update to the latest data.
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.1.6 · 游戏内助手插件 `AccountSnapshot.dll` 0.1.10（没有变化 / unchanged）· 魂之盘决策程序（`runtime\soul\soul-decide.exe`）· 便携 Node.js（`runtime\node\node.exe`）· BepInEx 5.4.22 x64 官方原版（`runtime\bepinex\`）· 适配的游戏客户端与 0.0.1 相同 / same supported game client as 0.0.1。0.0.5 及以上会自动更新 / 0.0.5 and newer update themselves.
+
+- 改进：魂之盘第 5 大关打得更稳：每一步多估一倍的战斗再决定。按「五星服装全 +0、三四星全满」在本地模拟器里用同一批种子各打 400 局，一局通关的比例从 50.2% 提高到 60%，算上重开，通关一次的预计总时间约少 17%。每一步多想约半秒。这是模拟成绩，还没在真游戏的新赛季里打过，你的服装破度不同，实际会更高或更低。其他大关不变。Improved: Soul Wager stage 5 is more reliable: each decision now simulates twice as many battles. Over the same 400 simulated runs (5-star costumes at +0, 3- and 4-star maxed), the clear rate per run rose from 50.2% to 60%, and the estimated total time per clear, retries included, dropped by about 17%. Each decision takes about half a second longer. These are simulator results, not yet confirmed in the live new season, and yours will vary with your costumes. Other stages are unchanged.
+- 修复：自动更新毕业面板时，可能拿到网站几周前的旧缓存，缺少最近的改动。现在总是取最新的一份。Fixed: the automatic graduation panel update could receive a cached copy several weeks old that lacked recent changes; it now always fetches the latest data.
+- 数据：毕业面板按 gamekee wiki 重新抓取（2026-12-16），「神圣悠丝缇亚」的毕业和顶配面板换成了圣诞服装的配法。Data: graduation panels re-fetched from the gamekee wiki (2026-12-16); 神圣悠丝缇亚 now uses the build for her Christmas costume.
+
 ## 0.1.5 · 2026-12-16
 
 魂之盘自动打换上为新赛季练的打法；修复部分网络下攻略库一直同步不了。Soul Wager auto play gets a strategy trained for the new season; fixed guide sync never succeeding on some networks.

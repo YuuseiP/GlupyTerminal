@@ -13,6 +13,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const Calc = require(path.join(root, 'bd2-wikicalc.js'));
 const API = 'https://api-cdn.gamekee.com/wiki2.0/pro/50118';
 const H = { headers: { Referer: 'https://www.gamekee.com/', 'User-Agent': 'Mozilla/5.0' } };
+const FRESH = `?t=${Date.now()}`;   // 不加的话，国内 CDN 会给几周前的旧缓存，缺新角色
 const SLOTS = ['武器', '盔甲', '头盔', '饰品', '手套'];
 
 // 没有这份数据返回 null；连不上网站就抛错，免得把没抓到的角色当成「无面板」写进 panels.js
@@ -21,7 +22,7 @@ const get = async url => {
   for (let i = 0; i < 3; i++) {
     offline = null;
     try {
-      const res = await gkFetch(url, H);
+      const res = await gkFetch(url + FRESH, H);
       if (res.ok && res.text.trim().startsWith('{')) try { return JSON.parse(res.text); } catch { }
     } catch (e) { offline = e; if (e.giveUp) break; }
     await new Promise(r => setTimeout(r, 800));
