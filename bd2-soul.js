@@ -141,21 +141,28 @@
       : a.choice ? ['等你选', 'warn']
       : a.level >= 2 ? ['出问题停了', 'bad']
       : /全部通关$/.test(a.status || '') ? ['全部通关', 'good']
+      : /打完了/.test(a.status || '') && !a.level ? ['打完了', 'good']
       : a.level === 1 ? ['停下了', 'warn']
       : a.status || last ? ['没在打', ''] : ['没开过', ''];
     // 每个大关一行：赛季名单是插件上次进大厅时读到的，局数只算最近一次开着的
     const tally = last?.groups ?? {}, cleared = new Set((a.season?.groups ?? []).filter(x => x[1]).map(x => x[0]));
-    const ids = a.season?.groups?.length ? a.season.groups.map(x => x[0]) : Object.keys(tally).map(Number);
+    // 从头重打这一趟（助手 0.1.11 起，按赛季存盘）：done 是这一趟通关了的，和以前通关过是两回事
+    const trip = a.redo && Array.isArray(a.redo.groups) ? { done: a.redo.done ?? [], open: !a.redo.end, text: a.goals?.trip ?? '' } : null;
+    // 没有赛季名单 = 还没进过大厅，或者换季了：上一次打的是哪一季说不准，不拿它来列
+    const ids = (a.season?.groups ?? []).map(x => x[0]);
     const groups = ids.map(d => {
       const t = tally[d] ?? { runs: 0, clear: 0, dead: 0, giveup: 0, best: 0, wins: 0, losses: 0 };
-      const done = cleared.has(d) || t.clear > 0, now = !done && a.running && live && a.play?.d === d;
-      return { d, ...t, state: done ? '已通关' : now ? '正在打' : t.runs > 0 ? '没通关' : '还没打', cls: done ? 'good' : now ? 'accent' : t.runs > 0 ? 'warn' : '' };
+      const now = a.running && live && a.play?.d === d;
+      const [state, cls] = t.clear > 0 ? [t.again > 0 ? '这次重新通关' : '这次通关', 'good'] : now ? ['正在打', 'accent'] : t.runs > 0 ? ['这次没通关', 'warn'] : cleared.has(d) ? ['以前通关过', 'good'] : ['还没打', ''];
+      return { d, ...t, state, cls, before: cleared.has(d) && !(t.clear > 0), trip: trip ? (trip.done.includes(d) ? 'done' : now && a.goal === 'redo' ? 'now' : 'left') : '' };
     });
+    // 指定大关、从头重打能不能点、为什么，都是插件算好给的；旧助手没有这一项
+    const goals = a.goals ? { redo: a.goals.redo || '', note: a.goals.note || '', pick: new Map((a.goals.pick ?? []).map(([d, why]) => [d, why || ''])) } : null;
     return {
       live, running: !!a.running && live, label: state[0], cls: state[1], choice: !!a.choice && !a.running,
       text: a.running && !live ? `游戏没有再更新状态（关掉了，或者切到后台停住了）。最后停在：${a.step || a.status || '不清楚'}`
         : !idle ? a.status : !last ? '' : last.end ? `上次：${last.status}` : '上次没有正常结束：打到一半时游戏关掉了',
-      groups, season: a.season?.id ?? 0, stopped: !a.running && last?.end && (idle || a.status === last.status) ? { at: last.stopped, why: last.status, done: last.done ?? 0 } : null,
+      groups, trip, goals, goalText: a.running && live ? a.goalText || '' : '', choices: a.choices ?? ['接着打这一局', '放弃它，重新开'], season: a.season?.id ?? 0, stopped: !a.running && last?.end && (idle || a.status === last.status) ? { at: last.stopped, why: last.status, done: last.done ?? 0 } : null,
       block: a.block || '', nonce: a.nonce || '',
       step: a.running && live ? a.step || '' : '', limit: a.limit, done: a.done ?? 0, hook: a.hook || '',
       play: a.play?.d > 0 ? a.play : null, win: typeof a.win === 'number' ? a.win : null,
@@ -167,7 +174,7 @@
   // 「开始自动打 / 停止」按钮：app = 终端的 /api/app-status（没有本地服务时 null），beat = assistant-status.json。
   // show 假 = 终端里没有决策程序的文件夹，整块不出现；reason = 现在不能开始的原因，按第一次用时会遇到的先后排：
 // 终端 → 游戏 → 助手 → 数据表（助手登录后从游戏导出，soulDecider.tables）→ 助手自己报的原因
-  const AUTO_ASSISTANT = '0.1.6';
+  const AUTO_ASSISTANT = '0.1.6', GOAL_ASSISTANT = '0.1.11';   // 会自动打的、会指定大关和从头重打的
   const assistant = status => String(status?.plugin ?? '').match(/助手\s*([\d.]+)/)?.[1] ?? '';
   function control(app, beat, now = Date.now()) {
     const a = auto(beat, now), version = assistant(beat);
@@ -214,5 +221,5 @@
     return { name: `${e.kind === 'net' ? `第 ${e.round} 轮` : '预演'} · ${rate}`, cls: e.kind === 'net' ? 'accent' : '', note: e.wins === null || !e.games ? '' : `模拟 ${e.games} 局，通关 ${e.wins} 局` };
   }
 
-  return { TYPE, RESULT, MIN_ASSISTANT, AUTO_ASSISTANT, parse, analyze, older, auto, control, gate, gateText, listed, policy };
+  return { TYPE, RESULT, MIN_ASSISTANT, AUTO_ASSISTANT, GOAL_ASSISTANT, parse, analyze, older, auto, control, gate, gateText, listed, policy };
 });

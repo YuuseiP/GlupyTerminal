@@ -42,7 +42,7 @@ The name comes from Glupy (格鲁菲), as in the in-game Glupy Diner.
 | Gear analysis (装备分析) | Scores gear against the community wiki's "graduation" panels |
 | Costumes (服装) | Upgrade levels: each costume's SP / CD per level, cost-cut levels and potential, with your current +N from the game snapshot next to the wiki's recommended minimum / graduation level; pull plan: how many copies are still missing, ordered by the wiki's pull tags and tiers; C settings: mark which costumes count as damage dealers, team and gear logic follow it |
 | Collection / Pull history | Collection progress; rainbow-pull timeline and current banner analysis |
-| Soul Wager (魂之盘) | Auto play: clears the current season's remaining gates in order, including shopping, upgrades, placement and starting battles; off by default and only runs after you press start, see [Soul Wager auto play](#soul-wager-auto-play). Battle log: result, remaining HP and shop statistics of every battle (the ones you play yourself too) |
+| Soul Wager (魂之盘) | Auto play: clears the current season's remaining gates in order, plays one chosen gate, or replays the whole season, including shopping, upgrades, placement and starting battles; off by default and only runs after you press start, see [Soul Wager auto play](#soul-wager-auto-play). Battle log: result, remaining HP and shop statistics of every battle (the ones you play yourself too) |
 | Mod settings (MOD 设置) | Edits BepInEx plugin configs with Chinese labels (applied on next game start) |
 | Settings (设置) | Three UI themes, image / video backgrounds, whether to start the game when the terminal opens (off by default), art cache |
 | Feedback (问题反馈) | Record a problem, pack the logs (user name etc. removed) and open a prefilled GitHub issue in one click; see [Reporting a problem](#reporting-a-problem) |
@@ -198,9 +198,13 @@ Off by default; you have to start it yourself every time you open the game.
 
 - **Starting**: keep the terminal open (in the tray is fine), log in to the game and wait a few seconds (the first time, the assistant exports the Soul Wager data tables from your own game). Stand on a normal map where you can walk, or be in the main menu or in Soul Wager, then press "开始自动打" on the terminal's Soul Wager page, or the same button in game under **F10** → "日常". Unlike the other one-click buttons it starts right away, without another confirmation in game.
 - **What it does**: goes to the Soul Wager lobby and plays the current season's uncleared gates in order. When a run is out of lives or can no longer catch up, it gives that run up and starts over, until every gate is cleared or your run limit is reached. Battles are really played by the game, and the game reports the results itself.
+- **One gate only ("指定大关")**: pick a gate and press "只打第 N 大关"; it stops after one clear. Gates you have already cleared can be picked; locked ones cannot until the gate before them is cleared.
+- **Replay from the start ("从头重打")**: clears every gate once more from gate 1 on, then stops. Progress is saved: after stopping, closing the game or losing the connection, press "接着从头重打" to carry on, or "重新从第 1 大关开始" to start again from gate 1. A new season discards the old progress.
+- **Those two are greyed out or missing**: the assistant does not know yet which gates you have cleared this season. Open the Soul Wager lobby once and they become available.
+- **Rewards for replays**: the clear reward is given only once per gate, so replays earn none. The weekly missions say battles on any board count, so replays should count too, but this has not been confirmed.
 - **Stopping**: press "停止" in the terminal or in F10; the current battle is finished by the game first. Don't click around in Soul Wager while it plays: it stops as soon as you do. It also stops, tells you why and does not retry when the server refuses a request, the gold doesn't add up or an unknown popup appears.
 - **What it spends**: only the Soul Wager gold handed out within the run (buying, upgrading, refreshing). Your account's currencies, stamina and gear are not touched.
-- **A run you started by hand** is never given up silently: it stops first and asks whether to continue that run or give it up and start over.
+- **A run you started by hand** is never given up silently: it stops first and asks whether to continue that run or give it up and start over. The same goes for any open run in a gate other than the one to be played, including runs auto play started itself; press "先不打" to leave it alone.
 - **Clear rates**: the rates on the page ("几成", tenths) come from a simulator, not from real games. The simulation uses one fixed set of costume upgrade levels; with yours, the real rate will be higher or lower.
 
 ## Upgrading

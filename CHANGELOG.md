@@ -1,5 +1,17 @@
 # 更新记录 / Changelog
 
+## 0.1.7 · 2026-12-16
+
+魂之盘自动打可以指定打哪个大关，也可以从头重打一遍。Soul Wager auto play can now play one chosen gate, or replay the whole season from gate 1.
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.1.7 · 游戏内助手插件 `AccountSnapshot.dll` 0.1.11（关掉游戏后终端会自动换上 / the terminal installs it once the game is closed）· 魂之盘决策程序（`runtime\soul\soul-decide.exe`，没有变化 / unchanged）· 便携 Node.js（`runtime\node\node.exe`）· BepInEx 5.4.22 x64 官方原版（`runtime\bepinex\`）· 适配的游戏客户端与 0.0.1 相同 / same supported game client as 0.0.1。0.0.5 及以上会自动更新 / 0.0.5 and newer update themselves.
+
+- 新功能：指定大关。在终端「魂之盘」页或游戏里 F10「日常」页选一个大关，只打它，通关一次就停；已经通关的也能选，还没解锁的不能选。New: play one gate. Pick a gate on the terminal's Soul Wager page or in game under F10 → "日常"; only that gate is played and it stops after one clear. Gates you have already cleared can be picked, locked ones cannot.
+- 新功能：从头重打。从第 1 大关起，每个大关再通关一次，不管以前通没通关，全部打完就停。进度会存下来：停止、关游戏、掉线后能接着打，也能重新从第 1 大关开始；换季后旧进度作废。New: replay from the start. Every gate is cleared once more from gate 1 on, whether or not you had cleared it before, then it stops. Progress is saved, so after stopping, closing the game or losing the connection you can carry on or start again from gate 1; a new season discards the old progress.
+- 手里有一局停在别的大关时，不会擅自放弃：先停下来，问你先打完它还是放弃它，也可以先不打。If a run is still open in a different gate, it is not given up silently: auto play stops and asks whether to finish it, give it up, or do nothing for now.
+- 改进：每个大关的结果分清「这次通关」「这次重新通关」和「以前通关过」；换季后还没进大厅时，不再显示上一季的通关情况。Improved: results now tell "cleared this time", "cleared again this time" and "cleared before" apart, and last season's clears are no longer shown after the season changes.
+- 说明：通关奖励每个大关只在首次通关时发一次，重打没有。重打算不算进每周任务、没打完会不会影响原来的通关标记，还没在真游戏里确认。「指定大关」已在真游戏里重新通关过一次第 5 大关，「从头重打」还只过了离线测试。Note: the clear reward is given only once per gate, so replays earn none. Whether replays count towards the weekly missions, and whether an unfinished replay affects the existing clear mark, has not been confirmed in the live game. Playing one gate has been tested live (stage 5 cleared again once); the full replay has only passed offline tests.
+
 ## 0.1.6 · 2026-12-16
 
 魂之盘第 5 大关通关更稳；毕业面板总是更新到最新的一份。Soul Wager stage 5 clears more reliably; graduation panels always update to the latest data.

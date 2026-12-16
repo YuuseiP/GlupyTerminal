@@ -14,6 +14,7 @@ using UnityEngine;
 
 // 魂之盘自动打 · 游戏这一侧（助手 0.1.6）。流程和停手规则在 SoulAutoCore.cs，这里只管「看游戏现在什么样」和「调用游戏自己的函数」。
 // - 默认关：每次开游戏都是关的，玩家在 F10「日常」页或终端「魂之盘」页点开始才动，随时能停；一直打到当前赛季的大关全部通关，局数上限是保险。
+// - 0.1.11 起还能指定大关、从头重打：已通关的大关在大厅里是「重新挑战」，和「挑战」是同一个进场函数，只在玩家选了这两种时才进。还没解锁的进不去，也不绕。
 // - 终端的按钮写 captures/account/soul-run.json（开始 / 停止，nonce 区分，超过 60 秒的不认），这里每秒看一次。
 // - 点开始时不在魂之盘也行：在能走动的普通地图、主菜单或每日结算面板上，走游戏自己「内容捷径」的同一个函数过去；别的界面一律不动，说明原因。
 // - 买卖、强化、摆放、锁定、刷新、开战、放弃都走游戏自己的请求函数；战斗由游戏真实打完，胜负由游戏自己结算上报，这里不碰结果。
@@ -60,7 +61,7 @@ public sealed partial class GearAssistant
         if (kind == "IbStageEndRequest" && data != null)
         {
             var r = IbStageEndResponse.Parser.ParseFrom(data);
-            soulEnd = J("win", ((IbStageEndRequest)request).BattleResult == 1, "life", r.Life, "next", r.NextStageId, "cleared", r.IsDungeonCleared == 1, "coin", r.CurrentCoin);
+            soulEnd = J("win", ((IbStageEndRequest)request).BattleResult == 1, "life", r.Life, "next", r.NextStageId, "cleared", r.IsDungeonCleared == 1, "first", r.IsFirstClear == 1, "coin", r.CurrentCoin);
         }
         soulReplies.TryGetValue(kind, out n);
         soulReplies[kind] = n + 1;
@@ -110,7 +111,8 @@ public sealed partial class GearAssistant
         soulAuto.Tick();
     }
 
-    // 终端按钮：{ kind: "soul-run", action: start / continue / giveup / stop / limit, limit, nonce, at }
+    // 终端按钮：{ kind: "soul-run", action: start / continue / giveup / cancel / stop / limit, limit, nonce, at }
+    // start 还可以带 goal（pick = 只打 group 这个大关；redo = 从头重打，restart 为真就不接上次的进度）；不带 = 打还没通关的大关
     void PollSoulRun()
     {
         if (Time.realtimeSinceStartup < nextSoulRun) return;
@@ -127,9 +129,13 @@ public sealed partial class GearAssistant
         if (!DateTime.TryParse((string)data["at"], out at) || Math.Abs((DateTime.UtcNow - at.ToUniversalTime()).TotalSeconds) > 60) return;   // 上次开游戏留下的
         nextBeat = 0f;
         if (action == "stop") { soulAuto.Stop("终端点了停止"); return; }
+        if (action == "cancel") { soulAuto.Cancel(); return; }
         if (!SoulAutoOffered()) return;
         if (!soulAuto.Running && data["limit"] != null) soulAuto.Limit = (int)data["limit"];
-        if (action == "start" || action == "continue" || action == "giveup") StartSoulAuto(action == "start" ? "" : action);
+        string goal = (string)data["goal"] ?? "";
+        if (goal != "" && goal != SoulAutoCore.Pick && goal != SoulAutoCore.Redo) { soulAuto.Refuse("终端发来的目标「" + goal + "」这个版本的助手不认识，先更新助手"); return; }
+        if (action == "start") StartSoulAuto("", goal, (int?)data["group"] ?? 0, (bool?)data["restart"] ?? false);
+        if (action == "continue" || action == "giveup") StartSoulAuto(action);
     }
 
     // 现在不能开始的原因；空 = 可以
@@ -158,16 +164,17 @@ public sealed partial class GearAssistant
         catch (Exception error) { return "读不到游戏现在的界面：" + error.Message; }
     }
 
-    void StartSoulAuto(string how)
+    void StartSoulAuto(string how, string goal = "", int group = 0, bool restart = false)
     {
         string block = SoulAutoBlock();
         if (soulAuto.Running) return;
+        if (block == "") block = soulAuto.GoalBlock(goal, group);
         if (block != "") { soulAuto.Refuse(block); return; }
         soulPending.Clear();
         soulRejected = "";
         soulEnd = null;
         soulGame.Reset();
-        soulAuto.Start(how);
+        soulAuto.Start(how, goal, group, restart);
         nextBeat = 0f;
     }
 
@@ -279,6 +286,7 @@ public sealed partial class GearAssistant
             return drag != null && drag.ὦὢὯὨὭὨὪὢὯὨὤ;
         }
 
+        public override int SeasonNow() { return SeasonId; }
         static int SeasonId { get { return ὧὥὪὬὥὩὫὦὫὨὧ.ὥὦὡὥὥὠὫὤὪὮὪ.CurrentSeason(9); } }
         public override bool OffSeason() { return ὧὥὪὬὥὩὫὦὫὨὧ.ὥὦὡὥὥὠὫὤὪὮὪ.SeasonState(9) != Define_ScheduleStateType.ScheduleSeason; }
 
@@ -347,7 +355,7 @@ public sealed partial class GearAssistant
             {
                 if (cleared.Contains(id)) continue;
                 if (cleared.Count == 0 && id == season.DungeonId[0] || cleared.Contains(id - 1)) return id;
-                why = "第 " + id + " 组还没解锁";
+                why = "第 " + ((id - 1) % 5 + 1) + " 大关还没解锁";
                 return 0;
             }
             why = "当前赛季的 " + season.DungeonId.Count + " 个大关全部通关";
@@ -383,17 +391,20 @@ public sealed partial class GearAssistant
             var cleared = ὨὣὮὮὧὫὦὮὨὧὧ.ὪὡὪὩὡὪὨὩὠὡὭ;
             var season = ὤὮὡὫὤὨὨὭὡὦὯ.ὩὫὯὣὭὡὢὢὣὯὪ(SeasonId);
             var groups = new JArray();
-            if (season != null) foreach (int id in season.DungeonId) groups.Add(new JArray(id, cleared.Contains(id) ? 1 : 0));
+            // 第三个数：大厅里这个大关的按钮能不能点（重新挑战、挑战、继续都算）
+            if (season != null) foreach (int id in season.DungeonId) groups.Add(new JArray(id, cleared.Contains(id) ? 1 : 0, cleared.Contains(id) || cleared.Count == 0 && id == season.DungeonId[0] || cleared.Contains(id - 1) ? 1 : 0));
             return J("id", SeasonId, "at", SoulNow(), "groups", groups);
         }
 
         // ---------- 做 ----------
-        public override void Enter(int group)
+        // 已通关的大关，游戏会先弹一个「重新挑战从第 1 关开始」的确认窗，点「是」之后走的也是 LobbyEnter。玩家在我们这边点了指定大关或从头重打，就当已经确认过
+        public override void Enter(int group, bool again)
         {
             var lobby = Need<InventoryBattleLobbyUI>();
             lobby.SelectDungeonInfo(group, true);
             var fields = (InventoryBattleLobbyUI.DungeonInfoFields)Field(typeof(InventoryBattleLobbyUI), "_dungeonInfoFields").GetValue(lobby);
-            if (fields.EnterButtonState != InventoryBattleLobbyUI.DungeonInfoFields.ὨὤὪὩὨὥὧὬὭὦὫ.Challenge) throw new SoulHalt("第 " + group + " 组现在不能挑战（" + fields.EnterButtonState + "）", 1);
+            var button = fields.EnterButtonState;
+            if (button != InventoryBattleLobbyUI.DungeonInfoFields.ὨὤὪὩὨὥὧὬὭὦὫ.Challenge && !(again && button == InventoryBattleLobbyUI.DungeonInfoFields.ὨὤὪὩὨὥὧὬὭὦὫ.Rechallenge)) throw new SoulHalt("第 " + ((group - 1) % 5 + 1) + " 大关现在不能挑战（" + button + "）", 1);
             Run(lobby, LobbyEnter);
         }
 
@@ -531,6 +542,8 @@ public sealed partial class GearAssistant
     }
 
     // ---------- F10「日常」页的卡片 ----------
+    int soulPick;                             // 卡片上选中的大关；0 = 还没选
+
     void DrawSoulAutoCard()
     {
         if (!SoulAutoOffered()) return;
@@ -547,11 +560,17 @@ public sealed partial class GearAssistant
             else if (core.Choice)
             {
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("接着打这一局", PrimaryButton())) StartSoulAuto("continue");
-                if (GUILayout.Button("放弃它，重新开", DangerButton())) StartSoulAuto("giveup");
+                if (GUILayout.Button(core.Choices[0], PrimaryButton())) StartSoulAuto("continue");
+                if (GUILayout.Button(core.Choices[1], DangerButton())) StartSoulAuto("giveup");
+                GUI.enabled = true;
+                if (GUILayout.Button("先不打", GUILayout.Width(70f))) core.Cancel();
                 GUILayout.EndHorizontal();
             }
-            else if (GUILayout.Button("开始自动打", PrimaryButton())) StartSoulAuto("");
+            else
+            {
+                if (GUILayout.Button("开始自动打（只打还没通关的大关）", PrimaryButton())) StartSoulAuto("");
+                DrawSoulGoals(core, block);
+            }
             GUI.enabled = !core.Running;
             GUILayout.BeginHorizontal();
             GUILayout.Label("保险：最多打 " + core.Limit + " 局", Colored(Color.white, false), GUILayout.Width(170f));
@@ -562,7 +581,49 @@ public sealed partial class GearAssistant
             GUI.enabled = true;
             if (block != "") GUILayout.Label("现在不能开始：" + block, Colored(CWarn, false));
             if (core.Status != "") GUILayout.Label(core.Status + (core.Running && core.Step != "" ? "\n" + core.Step : ""), Colored(core.Running ? CGood : core.Level >= 2 ? CBad : core.Level == 1 ? CWarn : Color.white, true));
-            GUILayout.Label("点开始后自己去魂之盘大厅，按顺序打当前赛季还没通关的大关，命用完或追不上就放弃这一局重开，打到全部通关为止；到局数上限或出任何问题就停。你手动打到一半的局不会动，会先问你。只花这一局里发的魂之盘金币，不动账号里的货币和体力。要在能走动的普通地图、主菜单或魂之盘里点，格鲁菲终端要开着（由它算每一手，终端「魂之盘」页也能开始和停止）。战斗由游戏真实打完，快慢用游戏自己的倍速调。打的时候别手动点，点了就会停手。日志：captures/account/soul-auto.log。", Colored(CMuted, false));
+            if (core.Running && core.GoalText() != "") GUILayout.Label(core.GoalText(), Colored(Color.white, false));
+            GUILayout.Label("点开始后自己去魂之盘大厅，按顺序打当前赛季还没通关的大关，命用完或追不上就放弃这一局重开，打到全部通关为止；到局数上限或出任何问题就停。「指定大关」和「从头重打」会再打已经通关的大关。你手动打到一半的局不会动，会先问你。只花这一局里发的魂之盘金币，不动账号里的货币和体力。要在能走动的普通地图、主菜单或魂之盘里点，格鲁菲终端要开着（由它算每一手，终端「魂之盘」页也能开始和停止）。战斗由游戏真实打完，快慢用游戏自己的倍速调。打的时候别手动点，点了就会停手。日志：captures/account/soul-auto.log。", Colored(CMuted, false));
         });
+    }
+
+    // 指定大关、从头重打：能不能点、为什么，都听流程的（终端页面用的是同一份）
+    void DrawSoulGoals(SoulAutoCore core, string block)
+    {
+        GUI.enabled = true;
+        var rows = core.SeasonGroups;
+        string redo = core.GoalBlock(SoulAutoCore.Redo, 0);
+        if (rows.Count == 0 || redo != "")
+        {
+            GUILayout.Label("指定大关、从头重打：" + redo, Colored(CWarn, false));
+            return;
+        }
+        if (!rows.Any(row => row[0] == soulPick)) soulPick = rows[0][0];
+        GUILayout.BeginHorizontal();
+        GUILayout.Label("指定大关", Colored(Color.white, false), GUILayout.Width(64f));
+        for (int i = 0; i < rows.Count; i++)
+        {
+            GUI.enabled = core.GoalBlock(SoulAutoCore.Pick, rows[i][0]) == "";
+            if (GUILayout.Button((i + 1) + (rows[i][1] != 0 ? " ✓" : ""), rows[i][0] == soulPick ? PrimaryButton() : GUI.skin.button, GUILayout.Width(44f))) soulPick = rows[i][0];
+        }
+        GUILayout.FlexibleSpace();
+        GUILayout.EndHorizontal();
+        GUI.enabled = true;
+        string locked = rows.Select(row => core.GoalBlock(SoulAutoCore.Pick, row[0])).FirstOrDefault(why => why != "");
+        if (locked != null) GUILayout.Label(locked, Colored(CMuted, false));
+        GUI.enabled = block == "" && core.GoalBlock(SoulAutoCore.Pick, soulPick) == "";
+        int number = rows.FindIndex(row => row[0] == soulPick) + 1;
+        if (GUILayout.Button("只打第 " + number + " 大关（通关一次就停）")) StartSoulAuto("", SoulAutoCore.Pick, soulPick);
+        GUI.enabled = block == "";
+        if (core.TripOpen)
+        {
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("接着从头重打")) StartSoulAuto("", SoulAutoCore.Redo);
+            if (GUILayout.Button("重新从第 1 大关开始")) StartSoulAuto("", SoulAutoCore.Redo, 0, true);
+            GUILayout.EndHorizontal();
+        }
+        else if (GUILayout.Button("从头重打（每个大关再通关一次）")) StartSoulAuto("", SoulAutoCore.Redo);
+        GUI.enabled = true;
+        if (core.Trip != null) GUILayout.Label("从头重打：" + core.TripText(), Colored(Color.white, false));
+        GUILayout.Label(SoulAutoCore.GoalNote, Colored(CMuted, false));
     }
 }

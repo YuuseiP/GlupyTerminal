@@ -11,6 +11,7 @@
   const DIR = '/captures/account/';
 
   let model = null, beat = null, bad = 0, readAt = 0, loading = null, missing = false, stamp = '', shown = 15;
+  let picked = 0;   // 「指定大关」选中的关卡组
   let ask = null, limit = null, controlKey = '', policyInfo = null;   // ask：刚点过的按钮 { nonce, at, text }，助手回报同一个 nonce 或 20 秒后作废
 
   const live = () => App.status?.soulDecider?.policies;
@@ -75,14 +76,32 @@
   }
 
   const nonce = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-  async function send(action, text) {
-    const body = { kind: 'soul-run', action, nonce: nonce(), at: new Date().toISOString() };
+  async function send(action, text, more) {
+    const body = { kind: 'soul-run', action, nonce: nonce(), at: new Date().toISOString(), ...more };
     if (action !== 'stop' && limit) body.limit = limit;
     try {
       const r = await fetch('/api/soul-run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json());
       if (!r.ok) return App.toast(r.error || '没送出去');
       ask = { nonce: body.nonce, at: Date.now(), text };
     } catch { App.toast('本地服务没有响应'); }
+  }
+
+  // 指定大关、从头重打：能不能点和原因由插件给（a.goals），这里只显示；已经在打、等玩家选、助手太旧时不出现按钮
+  function goalBox(c, a) {
+    if (!a || c.running || c.choice) return '';
+    if (!a.goals) return a.live ? `<div class="note">「指定大关」和「从头重打」要助手 ${S.GOAL_ASSISTANT} 起才有：关掉游戏，终端会换上新版助手，再打开游戏。</div>` : '';
+    const list = a.groups.filter(g => a.goals.pick.has(g.d));
+    if (a.goals.redo || !list.length) return `<div class="note warn-note">指定大关、从头重打：${esc(a.goals.redo || '还不知道当前赛季有哪些大关')}</div>`;
+    const why = d => a.goals.pick.get(d) ?? '';
+    if (!list.some(g => g.d === picked)) picked = list[0].d;
+    const off = c.canStart && !ask ? '' : 'disabled', locked = list.map(g => why(g.d)).find(Boolean);
+    const gates = list.map(g => `<button class="btn sm ${g.d === picked ? 'primary' : ''}" data-act="soul-pick" data-d="${g.d}" aria-pressed="${g.d === picked}" ${why(g.d) ? 'disabled' : ''} title="${esc(why(g.d) || (g.before || g.clear > 0 ? '已经通关过，可以再打' : '还没通关'))}">第 ${S.gate(g.d)} 大关${g.before || g.clear > 0 ? ' ✓' : ''}</button>`).join(' ');
+    const redo = a.trip?.open
+      ? `<button class="btn" data-act="soul-redo" ${off}>接着从头重打</button> <button class="btn" data-act="soul-redo-new" ${off} title="这一趟的进度清掉，从第 1 大关重新打起">重新从第 1 大关开始</button>`
+      : `<button class="btn" data-act="soul-redo" ${off}>从头重打</button>`;
+    return `<div class="toolbar" style="margin-top:10px"><b>指定大关</b>${gates}<button class="btn" data-act="soul-only" ${why(picked) ? 'disabled' : off}>只打第 ${S.gate(picked)} 大关</button><small>通关一次就停${locked ? `；${esc(locked)}` : ''}</small></div>
+      <div class="toolbar" style="margin-top:8px"><b>从头重打</b>${redo}<small>从第 1 大关起，每个大关再通关一次${a.trip ? `；${esc(a.trip.text)}` : ''}</small></div>
+      <div class="note">✓ 是已经通关过的。${esc(a.goals.note)}</div>`;
   }
 
   // 自动打：按钮、现在的状态、每个大关打成什么样；停手了写清停在哪、为什么
@@ -94,30 +113,32 @@
     const buttons = c.running
       ? `<button class="btn lg danger" data-act="soul-stop" ${c.canStop && !ask ? '' : 'disabled'} title="正在打的这一场会先由游戏打完">停止</button>`
       : c.choice
-        ? `<button class="btn primary lg" data-act="soul-continue" ${c.canStart ? off : 'disabled'}>接着打这一局</button> <button class="btn danger lg" data-act="soul-giveup" ${c.canStart ? off : 'disabled'} title="放弃你手动打到一半的这一局，从第 1 关重新开">放弃它，重新开</button>`
+        ? `<button class="btn primary lg" data-act="soul-continue" ${c.canStart ? off : 'disabled'}>${esc(a.choices[0])}</button> <button class="btn danger lg" data-act="soul-giveup" ${c.canStart ? off : 'disabled'} title="放弃手里这一局，从第 1 关重新开">${esc(a.choices[1])}</button>${a.goals ? ` <button class="btn lg" data-act="soul-cancel" ${off} title="什么都不动，手里那一局留着">先不打</button>` : ''}`
         : `<button class="btn primary lg" data-act="soul-start" ${c.canStart ? off : 'disabled'}>开始自动打</button>`;
-    const hint = ask ? ask.text : c.reason ? `现在不能开始：${c.reason}` : c.running ? '正在游戏里打，别手动点魂之盘的商店和阵容' : '会自己去魂之盘大厅，打到当前赛季全部通关为止';
+    const hint = ask ? ask.text : c.reason ? `现在不能开始：${c.reason}` : c.running ? '正在游戏里打，别手动点魂之盘的商店和阵容' : c.choice ? '' : '会自己去魂之盘大厅，只打还没通关的大关，打到当前赛季全部通关为止';
     const limitBox = c.running || !a ? '' : `<label class="muted">保险：最多打 <input type="number" min="1" max="300" step="1" style="width:72px" data-act="soul-limit" value="${limit ?? a.limit ?? 60}"> 局</label>`;
     const now = a?.running && p ? `<div class="kpis">${kpi(`${S.gate(p.d)} · ${p.s}`, '正在打的大关 · 小关', 'accent')}${kpi(num(p.life), '剩余命数')}${kpi(num(p.coin), '金币')}${kpi(a.win == null ? '—' : `${Math.round(a.win * 100)}%`, '这一手的模拟胜率')}${kpi(`${a.done} / ${a.limit}`, '局 · 保险上限')}</div>` : '';
     const playing = a?.running && p ? S.policy(policyInfo, p.d, live()) : null;
     const cls = a?.choice ? 'warn-note' : a?.cls === 'bad' ? 'bad' : a?.cls === 'warn' ? 'warn-note' : 'tip';
     // 还没进过大厅就没有赛季名单：打法文件里只有一季时先按它列，不止一季就等进过大厅再列
     const list = a?.groups?.length ? a.groups : S.listed(policyInfo).map(d => ({ d, runs: 0, state: '还不知道', cls: '' }));
-    const groups = list.length ? `<div class="table-wrap" style="margin-top:12px"><table class="t"><thead><tr><th>大关</th><th>用的打法</th><th>结果</th><th class="num">这次打了</th><th class="num">命用完</th><th class="num">主动放弃</th><th class="num">最远</th><th class="num">胜 / 败</th></tr></thead><tbody>${list.map(g => {
+    const groups = list.length ? `<div class="table-wrap" style="margin-top:12px"><table class="t"><thead><tr><th>大关</th><th>用的打法</th><th>结果</th>${a?.trip ? '<th>从头重打这一趟</th>' : ''}<th class="num">这次打了</th><th class="num">命用完</th><th class="num">主动放弃</th><th class="num">最远</th><th class="num">胜 / 败</th></tr></thead><tbody>${list.map(g => {
       const way = S.policy(policyInfo, g.d, live());
-      return `<tr><td class="nowrap" title="游戏里的关卡组编号 ${g.d}">第 ${S.gate(g.d)} 大关</td><td class="nowrap"><span class="tag ${way.cls}" title="${esc(way.note)}">${esc(way.name)}</span></td><td><span class="tag ${g.cls}">${g.state}</span></td>${g.runs ? `<td class="num">${g.runs} 局</td><td class="num">${g.dead}</td><td class="num">${g.giveup}</td><td class="num">第 ${g.best} 关</td><td class="num">${g.wins} / ${g.losses}</td>` : '<td class="num faint" colspan="5">—</td>'}</tr>`;
+      return `<tr><td class="nowrap" title="游戏里的关卡组编号 ${g.d}">第 ${S.gate(g.d)} 大关</td><td class="nowrap"><span class="tag ${way.cls}" title="${esc(way.note)}">${esc(way.name)}</span></td><td class="nowrap"><span class="tag ${g.cls}">${g.state}</span>${g.before && g.state !== '以前通关过' ? ' <small class="muted">以前通关过</small>' : ''}</td>${a?.trip ? `<td class="nowrap">${TRIP[g.trip]}</td>` : ''}${g.runs ? `<td class="num">${g.runs} 局</td><td class="num">${g.dead}</td><td class="num">${g.giveup}</td><td class="num">第 ${g.best} 关</td><td class="num">${g.wins} / ${g.losses}</td>` : '<td class="num faint" colspan="5">—</td>'}</tr>`;
     }).join('')}</tbody></table></div>` : policyInfo?.groups ? '<div class="note">还不知道现在是哪一季：开始后进了魂之盘大厅，这里会列出五个大关、各自用的打法和结果。</div>' : '';
     const policies = App.status?.soulDecider && (list.length || !policyInfo?.groups) ? `<div class="note">${policyInfo?.groups ? '「用的打法」里的几成是<b>在模拟器里</b>打出来的单局通关率，不是真游戏的战绩，也不保证你能打成这样：模拟用的是固定的一套服装破度，你的破度不同，实际会更高或更低。「第几轮」是训练到第几轮的网络，「预演」是没训练过、每一手现场模拟着选。' : '打法信息读不到（不影响自动打）'}</div>` : '';
-    const rows = (a?.runs ?? []).slice(0, 10).map(r => `<li><div class="grow"><div><span class="tag ${r.cls}">${esc(r.how)}</span> <b>第 ${S.gate(r.d)} 大关</b> <span class="muted">${r.how === '通关' ? '全部打过' : `停在第 ${r.s} 关`}${r.adopted ? '，从你手动打的那一局接手' : ''}${r.policy ? ` · ${esc(r.policy)}` : ''}</span></div>
+    const rows = (a?.runs ?? []).slice(0, 10).map(r => `<li><div class="grow"><div><span class="tag ${r.cls}">${r.again ? '重新' : ''}${esc(r.how)}</span> <b>第 ${S.gate(r.d)} 大关</b> <span class="muted">${r.how === '通关' ? '全部打过' : `停在第 ${r.s} 关`}${r.adopted ? '，从你手动打的那一局接手' : ''}${r.policy ? ` · ${esc(r.policy)}` : ''}</span></div>
         <small>${esc(when(r.end))} · ${r.wins} 胜 ${r.losses} 败</small></div></li>`).join('');
     const problem = App.status?.soulDecider?.ready && App.status.soulDecider.problem;
     return `<section class="card" style="margin-top:16px"><header><h2>自动打</h2>${a ? `<span class="tag ${a.cls}">${esc(a.label)}</span>` : ''}<span class="muted">${a?.at ? `${a.atLabel} ${esc(when(a.at))}` : '默认关着'}</span></header>
       <div class="toolbar">${buttons}${limitBox}<small>${esc(hint)}</small></div>
-      ${now}${a?.text ? `<div class="note ${cls}">${esc(S.gateText(a.text))}${playing ? ` · <span title="${esc(playing.note)}">${playing.lost ? '' : '打法：'}<b>${esc(playing.name)}</b></span>` : ''}${a.step ? `<br><span class="muted">${esc(S.gateText(a.step))}</span>` : ''}${a.stopped ? `<br><span class="muted">${esc(`这次打完 ${a.stopped.done} 局；停在：${S.gateText(a.stopped.at)}`)}</span>` : ''}</div>` : ''}${a?.choice ? '<div class="note warn-note">这一局不是自动打开的，它不会自己处理：选「接着打这一局」或「放弃它，重新开」。</div>' : ''}${a?.hook ? `<div class="note bad">${esc(`自动打没有完全挂上：${a.hook}`)}</div>` : ''}${problem ? `<div class="note warn-note">${esc(problem)}</div>` : ''}
+      ${now}${a?.text ? `<div class="note ${cls}">${esc(S.gateText(a.text))}${playing ? ` · <span title="${esc(playing.note)}">${playing.lost ? '' : '打法：'}<b>${esc(playing.name)}</b></span>` : ''}${a.step ? `<br><span class="muted">${esc(S.gateText(a.step))}</span>` : ''}${a.goalText ? `<br><span class="muted">${esc(a.goalText)}</span>` : ''}${a.stopped ? `<br><span class="muted">${esc(`这次打完 ${a.stopped.done} 局；停在：${S.gateText(a.stopped.at)}`)}</span>` : ''}</div>` : ''}${goalBox(c, a)}${a?.hook ? `<div class="note bad">${esc(`自动打没有完全挂上：${a.hook}`)}</div>` : ''}${problem ? `<div class="note warn-note">${esc(problem)}</div>` : ''}
       ${groups}${policies}
-      <div class="note">在能走动的普通地图、主菜单或魂之盘里都能开始，游戏里按 F10「日常」页也行。格鲁菲终端要开着（可以缩在托盘里），每一手由它算。按顺序打当前赛季还没通关的大关，命用完或追不上就放弃这一局重开；你手动打到一半的局不会动，会先问你接着打还是放弃。买卖、强化、刷新只花这一局里发的魂之盘金币，不动账号里的货币、体力和装备；战斗由游戏真实打完。服务器拒绝、金币对不上、弹窗或有人手动点过都会停手，不重试。每一步写在 <code>captures/account/soul-auto.log</code>${a?.season ? `；赛季和通关情况是助手上次进大厅时读到的（第 ${a.season} 季）` : ''}。</div>
+      <div class="note">在能走动的普通地图、主菜单或魂之盘里都能开始，游戏里按 F10「日常」页也行。格鲁菲终端要开着（可以缩在托盘里），每一手由它算。「开始自动打」按顺序打当前赛季还没通关的大关，命用完或追不上就放弃这一局重开；你手动打到一半的局不会动，会先问你接着打还是放弃。买卖、强化、刷新只花这一局里发的魂之盘金币，不动账号里的货币、体力和装备；战斗由游戏真实打完。服务器拒绝、金币对不上、弹窗或有人手动点过都会停手，不重试。每一步写在 <code>captures/account/soul-auto.log</code>${a?.season ? `；赛季和通关情况是助手上次进大厅时读到的（第 ${a.season} 季）` : ''}。</div>
       ${rows ? `<ul class="list" style="margin-top:10px">${rows}</ul>${a.total > 10 ? `<small class="muted">自动打一共记了 ${num(a.total)} 局，这里是最近 10 局</small>` : ''}` : ''}</section>`;
   }
+
+  const TRIP = { done: '<span class="tag good">通关了</span>', now: '<span class="tag accent">正在打</span>', left: '<span class="tag">还没打完</span>', '': '' };
 
   function battleCard(m) {
     const list = [...m.battles].reverse();
@@ -171,11 +192,16 @@
       render(el);
       if (!readAt) load(true).then(() => { if (App.view === 'soul') redraw(); });
     },
-    async action(name) {
+    async action(name, el) {
       if (name === 'soul-limit') return;   // 点进输入框：改数字走下面的 input 事件
       if (name === 'soul-start') await send('start', '已通知助手开始，几秒内会在游戏里动起来…');
       if (name === 'soul-continue') await send('continue', '已通知助手接着打这一局…');
       if (name === 'soul-giveup') await send('giveup', '已通知助手放弃这一局并重新开…');
+      if (name === 'soul-cancel') await send('cancel', '已通知助手先不打，手里那一局不动…');
+      if (name === 'soul-pick') picked = Number(el.dataset.d);
+      if (name === 'soul-only') await send('start', `已通知助手只打第 ${S.gate(picked)} 大关，几秒内会在游戏里动起来…`, { goal: 'pick', group: picked });
+      if (name === 'soul-redo') await send('start', '已通知助手从头重打，几秒内会在游戏里动起来…', { goal: 'redo' });
+      if (name === 'soul-redo-new') await send('start', '已通知助手重新从第 1 大关打起，几秒内会在游戏里动起来…', { goal: 'redo', restart: true });
       if (name === 'soul-stop') await send('stop', '已通知助手停止，正在打的这一场会先打完…');
       if (name === 'soul-reload') { await load(true); App.toast(model?.available ? `已读取：${model.stats.runs} 局、${model.stats.battles} 场` : '还没有魂之盘记录'); }
       if (name === 'soul-more') shown += 30;

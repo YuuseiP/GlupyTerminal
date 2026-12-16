@@ -810,11 +810,16 @@ guard('魂之盘自动打', () => {
   if (/new\s+Ib\w+Request|\.Send\(/.test(core + game)) problems.push('自动打里出现了自己拼请求的代码：必须走游戏自己的函数');
   if (/BattleResult\s*=(?!=)|OnBattleEnd|InventoryBattleSystem|PrepareBattle\(|TakeDamage/.test(core + game)) problems.push('自动打改了战斗或结算：胜负只能由游戏打完自己报，这里只许读');
   const starts = [...(game + code('DailyRunner.cs') + code('GearAssistant.cs')).matchAll(/StartSoulAuto\(/g)].length;
-  const buttons = [...game.matchAll(/GUILayout\.Button\([^\n]*\) StartSoulAuto\("\w*"\);/g)].length;
-  if (buttons !== 3 || starts !== buttons + 2) problems.push(`自动打只能由玩家点按钮开始：找到 ${buttons} 个按钮、${starts} 处调用（含定义和终端指令各一处）`);
+  // 开始、接着打、放弃、指定大关、从头重打（新开、接着、重新开始）
+  const buttons = [...game.matchAll(/GUILayout\.Button\([^\n]*\) StartSoulAuto\("\w*"(?:, SoulAutoCore\.\w+(?:, \w+)*)?\);/g)].length;
+  if (buttons !== 7 || starts !== buttons + 3) problems.push(`自动打只能由玩家点按钮开始：找到 ${buttons} 个按钮、${starts} 处调用（含定义一处、终端指令两处）`);
   // 终端按钮的指令：编号用过的、超过 60 秒的都不认，先检查再开始
-  const poll = game.slice(game.indexOf('void PollSoulRun()'), game.indexOf('StartSoulAuto(action'));
+  const poll = game.slice(game.indexOf('void PollSoulRun()'), game.indexOf('StartSoulAuto("", goal'));
   if (!/nonce == "" \|\| nonce == soulRunNonce\) return;/.test(poll) || !/TotalSeconds\) > 60\) return;/.test(poll) || !poll.includes('"soul-run"')) problems.push('终端指令没有先核对类型、编号和时间');
+  // 已通关的大关只有玩家指定大关、从头重打时才再进；不认识的目标不能当普通开始
+  if (!/goal != "" && goal != SoulAutoCore\.Pick && goal != SoulAutoCore\.Redo\) \{ soulAuto\.Refuse\(/.test(poll)) problems.push('终端发来不认识的目标时要拒绝');
+  if (!/block = soulAuto\.GoalBlock\(goal, group\);\s*if \(block != ""\) \{ soulAuto\.Refuse\(block\); return; \}/.test(game)) problems.push('开始之前没有先查选定的大关能不能打');
+  if (!/again && button == [^\n]*\.Rechallenge\)\) throw new SoulHalt/.test(game) || [...core.matchAll(/game\.Enter\(/g)].length !== 1 || !/bool again = Goal != "" && /.test(core)) problems.push('重新挑战已通关的大关只能由玩家指定');
   if (!/case "\/api\/soul-run": if \(request\.Method == "POST"\)/.test(fs.readFileSync(path.join(ROOT, 'tools/app/LocalServer.cs'), 'utf8'))) problems.push('终端没有 /api/soul-run');
   // 去魂之盘只有一条路：先过 TravelBlock，再走游戏自己的 EnterPack，而且只有一处
   if ([...game.matchAll(/\.EnterPack\(/g)].length !== 1 || [...core.matchAll(/game\.Travel\(\)/g)].length !== 1 || !/TravelBlock\(\);\s*if \(why != ""\) throw[\s\S]{0,200}game\.Travel\(\)/.test(core)) problems.push('去魂之盘之前没有先做安全检查，或者不止一处会切地图');
@@ -822,7 +827,7 @@ guard('魂之盘自动打', () => {
   if (!/if \(own != null\) question\["own"\] = own;/.test(core) || !game.includes('JObject CostumeLevels(')) problems.push('问决策时没带上服装破度');
   for (const name of ['GameFieldDefaultUI', 'MessagePopupUI', 'IsHiddenPack', 'BlockBattle']) if (!game.slice(game.indexOf('string TravelBlock()'), game.indexOf('void Travel()')).includes(name)) problems.push(`安全检查里没有 ${name}`);
   // 页面用到的状态字段，插件都要写
-  const beat = core.slice(core.indexOf('public JObject Beat()')), used = ['running', 'stopping', 'choice', 'status', 'step', 'level', 'limit', 'done', 'startedAt', 'endedAt', 'play', 'win', 'runs', 'total', 'season', 'session'];
+  const beat = core.slice(core.indexOf('public JObject Beat()')), used = ['running', 'stopping', 'choice', 'status', 'step', 'level', 'limit', 'done', 'startedAt', 'endedAt', 'play', 'win', 'runs', 'total', 'season', 'session', 'goal', 'group', 'goalText', 'choices', 'redo', 'goals'];
   const lost = used.filter(k => !beat.includes(`"${k}"`));
   if (lost.length) problems.push(`插件心跳没有写：${lost.join('、')}`);
   for (const k of ['hook', 'block', 'nonce']) if (!game.includes(`beat["${k}"]`)) problems.push(`插件心跳没有写：${k}`);
@@ -836,7 +841,14 @@ guard('魂之盘自动打', () => {
   // 停手汇总：每个大关的结果、停在哪
   const tally = { runs: 3, clear: 0, dead: 2, giveup: 1, best: 7, wins: 20, losses: 12 };
   const over = label({ season: { id: 3, groups: [[11, 1], [12, 0], [13, 0]] }, session: { end: at, done: 4, status: '状态', stopped: '第 12 组第 4 关', groups: { 11: { ...tally, clear: 1 }, 12: tally } } });
-  if (over.groups.map(g => g.state).join() !== '已通关,没通关,还没打' || over.stopped?.at !== '第 12 组第 4 关' || over.stopped.done !== 4) problems.push(`停手汇总不对：${over.groups.map(g => g.state).join()}`);
+  if (over.groups.map(g => g.state).join() !== '这次通关,这次没通关,还没打' || over.stopped?.at !== '第 12 组第 4 关' || over.stopped.done !== 4) problems.push(`停手汇总不对：${over.groups.map(g => g.state).join()}`);
+  // 以前的通关不能算成这次的；从头重打的进度另外一列；换季后没有名单时不拿上一次的结果来列
+  const again = label({ goal: 'redo', goalText: '从头重打', running: true, season: { id: 3, groups: [[11, 1, 1], [12, 1, 1], [13, 1, 1]] }, redo: { groups: [11, 12, 13], done: [11] }, goals: { redo: '', trip: '进度', note: '说明', pick: [[11, ''], [12, '原因']] }, session: { at, done: 2, groups: { 11: { ...tally, clear: 1, again: 1 }, 12: tally } } });
+  if (again.groups.map(g => `${g.state}/${g.before ? 1 : 0}/${g.trip}`).join() !== '这次重新通关/0/done,这次没通关/1/left,正在打/1/now') problems.push(`重打的汇总不对：${again.groups.map(g => `${g.state}/${g.before ? 1 : 0}/${g.trip}`).join()}`);
+  if (again.goals.pick.get(12) !== '原因' || again.trip.text !== '进度' || !again.trip.open || again.goalText !== '从头重打') problems.push('指定大关和从头重打的状态没读对');
+  if (label({ season: null, session: { end: at, groups: { 11: tally } } }).groups.length) problems.push('没有赛季名单时不能拿上一次的结果列大关');
+  const before = label({});
+  if (before.goals !== null || before.trip !== null || before.choices[0] !== '接着打这一局') problems.push('旧助手没有报的项目要有默认值');
   // 按钮：不能开始时要说得出原因
   const app = { game: { running: true }, plugin: { state: 'on' }, soulDecider: { ready: true, problem: '' } };
   const beatOf = (o = {}, plugin = '助手 0.1.6') => ({ at, plugin, soulAuto: { ...base, block: '', ...o } });
@@ -858,7 +870,7 @@ guard('魂之盘自动打', () => {
   if (some(13, 11, 12) !== '11,12,13' || some(1, 5, 11) !== '' || SW.listed(null).length || SW.listed({}).length) problems.push('不知道是哪一季时，打法文件里不止一季就不能列大关（「第 1 大关」会出现两次）');
   for (const broken of [null, {}, { groups: [] }, '坏']) if (SW.policy(broken, 13).name !== '打法信息读不到') problems.push('打法文件读不到时不能猜');
   if (SW.gateText('第 13 组第 4 关') !== '第 3 大关第 4 关' || [1, 5, 6, 11, 15].map(SW.gate).join() !== '1,5,1,1,5') problems.push('大关的叫法不对');
-  // 赛季表登录后才下发，没到就读，游戏会弹错误窗（try/catch 拦不住）：读它的只有 SoulAuto.cs 那两处，而且只经过流程里先看界面的那两个函数
+  // 赛季表登录后才下发，没到就读，游戏会弹错误窗（try/catch 拦不住）：读它的只有 SoulAuto.cs 那两处，而且流程里都先看过界面
   const plugin = fs.readdirSync(path.join(ROOT, 'tools')).filter(f => f.endsWith('.cs')).map(f => [f, fs.readFileSync(path.join(ROOT, 'tools', f), 'utf8')]);
   const uses = re => plugin.flatMap(([f, text]) => (text.match(re) ?? []).map(() => f)).join();
   if (uses(/\.(?:SeasonState|CurrentSeason)\(/g) !== 'SoulAuto.cs,SoulAuto.cs') problems.push(`读赛季表的地方变了：${uses(/\.(?:SeasonState|CurrentSeason)\(/g)}`);
@@ -869,7 +881,8 @@ guard('魂之盘自动打', () => {
     const head = plugin.find(([x]) => x === f)[1].split(`void ${name}()`)[1]?.split('Time.realtimeSinceStartup')[0] ?? '';
     if (!head.includes('!LoggedIn()') || !head.includes(`${reset}(); return;`)) problems.push(`${name} 要先确认登录再计时`);
   }
-  if (!/string block = game\.StartBlock\(\);\s*return block != "" \? block : game\.OffSeason\(\)/.test(flow)) problems.push('Block 要先看界面再查赛季');
+  if (!/string block = game\.StartBlock\(\);\s*if \(block != ""\) return block;\s*if \(game\.OffSeason\(\)\) return OffSeasonText;\s*Notice\(\);/.test(flow)) problems.push('Block 要先看界面再查赛季');
+  if ([...flow.matchAll(/game\.SeasonNow\(\)/g)].length !== 1 || [...flow.matchAll(/\bNotice\(\);/g)].length !== 1) problems.push('查第几季只能在 Block 看过界面之后');
   // 数据表从玩家自己的游戏里导出：登录后才读，先写临时文件再换名
   const tables = code('SoulTables.cs'), tick = tables.split('void TickSoulTables()')[1]?.split('GetTableList')[0] ?? '';
   if (!tick.includes('LoggedIn()') || !tables.includes('WriteAtomic(') || !code('GearAssistant.cs').includes('TickSoulTables')) problems.push('魂之盘数据表要登录后才导出，而且先写临时文件再换名');
