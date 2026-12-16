@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
@@ -1322,12 +1322,76 @@ guard('安装路径', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd2 路径-'));
   try {
     fs.mkdirSync(path.join(dir, 'tools')); fs.mkdirSync(path.join(dir, 'captures', 'guides'), { recursive: true });
-    fs.copyFileSync(path.join(tools, 'guide-sync.mjs'), path.join(dir, 'tools', 'guide-sync.mjs'));
+    for (const f of ['guide-sync.mjs', 'gk-fetch.mjs']) fs.copyFileSync(path.join(tools, f), path.join(dir, 'tools', f));
     fs.writeFileSync(path.join(dir, 'captures', 'guides', 'sync.lock'), '0');
     const r = spawnSync(process.execPath, [path.join(dir, 'tools', 'guide-sync.mjs')], { encoding: 'utf8', timeout: 20000, windowsHide: true });
     /已有同步在运行/.test(r.stdout) ? ok('安装在带中文和空格的文件夹里，同步脚本能找对位置') : fail(`带中文和空格的文件夹里同步脚本找错位置：${(r.stdout + r.stderr).trim().slice(0, 200)}`);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ---------- 攻略库脚本抓 GameKee：先直连，连不上改走终端中转，两条路都不通时说清原因（12-16，issue #5） ----------
+head('GameKee 连接');
+try {
+  const tools = path.join(ROOT, 'tools'), problems = [];
+  const { createGk, parseRelayLine } = await import(pathToFileURL(path.join(tools, 'gk-fetch.mjs')));
+  const W = 'https://www.gamekee.com/a', A = 'https://api-cdn.gamekee.com/b';
+  // 假网络：site(url) 是网站、relay(请求) 是终端中转，抛错 = 连不上；seen 记下每次走的哪条路
+  const net = (site, relay, opts = {}) => {
+    const seen = [], lines = []; let time = 0;
+    const timeout = () => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('Connect Timeout Error'), { code: 'UND_ERR_CONNECT_TIMEOUT' }) });
+    const fake = async (url, init) => {
+      if (!url.startsWith('http://127.0.0.1:4999/api/gk')) { seen.push('直连'); const r = site(url); if (r) return new Response(r.text ?? '{}', { status: r.status ?? 200 }); time += 10000; throw timeout(); }
+      const asked = JSON.parse(init.body); seen.push('中转'); const r = relay(asked);
+      if (r.error) time += 20000;
+      return new Response(JSON.stringify(r.error ? { ok: false, error: `GameKee 请求失败：${r.error}` } : { ok: true, status: r.status ?? 200, text: r.text ?? '{}' }));
+    };
+    return { seen, lines, gk: createGk({ port: '4999', fetch: fake, log: l => lines.push(l), now: () => time, ...opts }) };
+  };
+  const check = (name, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) problems.push(`${name}：得到 ${JSON.stringify(got)}，应为 ${JSON.stringify(want)}`); };
+  const caught = async run => { try { await run(); return null; } catch (error) { return error; } };
+  {
+    const t = net(() => ({ status: 503 }), () => ({}));
+    check('直连通时网站报错不改走中转', [(await t.gk(W)).status, t.seen, t.lines], [503, ['直连'], []]);
+  }
+  {
+    let asked; const t = net(() => null, q => { asked = q; return { status: 404, text: '没有' }; });
+    const first = await t.gk(W, { method: 'POST', body: '{"id":1}', headers: { Referer: 'https://www.gamekee.com/zsca2/' } }); await t.gk(W);
+    check('直连不通改走中转、之后不再试直连', t.seen, ['直连', '中转', '中转']);
+    check('中转的请求和结果', [asked.url, first.status, first.ok, first.text], [W, 404, false, '没有']);
+    check('改走中转只记一行', t.lines.map(l => parseRelayLine(l)?.host), ['www.gamekee.com']);
+    await t.gk(A); check('每个域名各自判断', t.seen.slice(3), ['直连', '中转']);
+  }
+  {
+    const t = net(() => null, () => ({})); await Promise.all(Array.from({ length: 6 }, () => t.gk(W)));
+    check('同时发 6 个请求只有一个去试直连', t.seen.filter(x => x === '直连').length, 1);
+  }
+  {
+    let n = 0; const t = net(() => (++n === 2 ? null : {}), () => ({}));
+    for (let i = 0; i < 3; i++) await t.gk(W);
+    check('偶尔断一次只有那一个请求走中转', [t.seen, t.lines], [['直连', '直连', '中转', '直连'], []]);
+  }
+  {
+    const t = net(() => null, () => ({ error: '操作超时' })), error = await caught(() => t.gk(W));
+    check('两条路都不通的报错', [error?.message, error?.giveUp], ['连不上 www.gamekee.com。直连：连接超时，UND_ERR_CONNECT_TIMEOUT；终端中转：操作超时', true]);
+  }
+  {
+    const t = net(() => null, () => ({}), { port: '' }), error = await caught(() => t.gk(W));
+    check('手动跑脚本只直连', [t.seen, error?.giveUp, /不是由终端启动/.test(error?.message)], [['直连'], false, true]);
+  }
+  {
+    const t = net(() => ({}), () => ({}), { relayed: { 'www.gamekee.com': '连接超时' } }); await t.gk(W);
+    check('前一步已确认直连不通就直接中转', t.seen, ['中转']);
+  }
+  for (const f of ['guide-crawl.mjs', 'guide-axes.mjs', 'panel-crawl.mjs']) {
+    const code = fs.readFileSync(path.join(tools, f), 'utf8');
+    if (!/import \{ gkFetch \} from '\.\/gk-fetch\.mjs'/.test(code) || /(?<![\w.])fetch\(/.test(code)) problems.push(`${f} 没有统一用 gk-fetch.mjs 的 gkFetch`);
+  }
+  const server = fs.readFileSync(path.join(tools, 'app', 'LocalServer.cs'), 'utf8');
+  if (!/static ProcessStartInfo NodeStartInfo[\s\S]{0,900}EnvironmentVariables\["GLUPY_PORT"\] = Port\.ToString\(\)/.test(server)) problems.push('NodeStartInfo 没把本地服务端口放进 GLUPY_PORT');
+  if (!/ServicePoint\.ConnectionLimit = ProxyConnections/.test(server)) problems.push('中转没放宽同时连接数（.NET 默认 2 条，全量扫描会排队超时）');
+  if (!/static bool GameKeeHost[\s\S]{0,200}EndsWith\("\.gamekee\.com"/.test(server) || !/!GameKeeHost\(uri\)\) \{ SendJson\(stream, 403/.test(server)) problems.push('中转没有限制只访问 gamekee.com');
+  problems.length ? fail(`GameKee 连接：${sample(problems)}`) : ok('攻略库脚本直连不通会改走终端中转，两条路都不通时说清原因');
+} catch (error) { fail(`GameKee 连接：检查没跑完：${error.message}`); }
 
 // ---------- 页面不会空转卡死：第一次读文件还没读完又重画时，读取要等同一个，不能立刻回「没读」（魂之盘页和抽卡页曾经因此整页卡死） ----------
 head('页面空转');

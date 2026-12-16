@@ -51,7 +51,8 @@
         : s?.finishedAt ? `${ago(s.finishedAt)}同步${s.changed?.length ? `，更新了 ${s.changed.length} 篇：${s.changed.slice(0, 3).map(c => esc(c.title)).join('、')}${s.changed.length > 3 ? ' 等' : ''}` : '，没有新攻略'}`
           : g?.syncedAt ? `攻略库 ${ago(g.syncedAt)}同步` : '攻略库还没同步';
     const built = globalThis.BD2Axes?.generatedAt;
-    return `<div class="toolbar"><small>${text}${built ? ` · 选轴数据 ${when(built)}生成` : ''}</small>
+    const failed = s?.state === 'done' ? (s.steps ?? []).filter(x => !x.ok).map(x => `<br><span style="color:var(--warn)">${esc(x.label)}失败：${esc(x.tail ?? '')}</span>`).join('') : '';   // 没拦住整个同步的步骤（毕业面板）
+    return `<div class="toolbar"><small>${text}${built ? ` · 选轴数据 ${when(built)}生成` : ''}${failed}</small>
       <span class="sync-slot">${syncButton()}</span></div>`;
   }
 

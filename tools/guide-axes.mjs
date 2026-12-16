@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { gkFetch } from './gk-fetch.mjs';
 
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -49,14 +50,13 @@ for (const a of index.articles) {
   let added = 0;
   for (const cid of missing) {
     try {
-      const res = await fetch(`https://www.gamekee.com/v1/content/detail/${cid}`, {
+      const res = await gkFetch(`https://www.gamekee.com/v1/content/detail/${cid}`, {
         headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', 'game-id': '50118', 'game-alias': 'zsca2' },
-        signal: AbortSignal.timeout(8000),
       });
-      const json = await res.json();
+      const json = JSON.parse(res.text);
       const title = String(json?.data?.title ?? '').trim();
       if (json?.code === 0 && title) { names[cid] = title; added++; }
-    } catch { }
+    } catch (e) { if (e.giveUp) break; }
   }
   if (added) {
     fs.writeFileSync(path.join(ROOT, 'captures', 'guides', 'cid-names.json'), JSON.stringify(names, null, 2), 'utf8');

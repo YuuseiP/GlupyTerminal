@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { gkFetch } from './gk-fetch.mjs';
 const require = createRequire(import.meta.url);
 const Guide = require('../bd2-guide.js');
 
@@ -28,11 +29,10 @@ const H = { Referer: 'https://www.gamekee.com/zsca2/', 'game-alias': 'zsca2', 'U
 async function gk(url, { method = 'GET', body = null, referer = null } = {}) {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const res = await fetch(url, { method, body, headers: { ...H, ...(referer ? { Referer: referer } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) } });
-      const text = await res.text();
-      if (res.status >= 500) throw new Error(`HTTP ${res.status}`);
-      return JSON.parse(text);
-    } catch (e) { if (attempt === 2) throw e; await new Promise(r => setTimeout(r, 800 * (attempt + 1))); }
+      const res = await gkFetch(url, { method, body, headers: { ...H, ...(referer ? { Referer: referer } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) } });
+      if (res.status >= 500) throw new Error(`${new URL(url).host} 出错（HTTP ${res.status}${res.note}）`);
+      try { return JSON.parse(res.text); } catch { throw new Error(`${new URL(url).host} 返回的不是数据（HTTP ${res.status}${res.note}）`); }
+    } catch (e) { if (attempt === 2 || e.giveUp) throw e; await new Promise(r => setTimeout(r, 800 * (attempt + 1))); }
   }
 }
 async function mapLimit(items, limit, fn) {
@@ -163,7 +163,7 @@ async function article(item, category) {
   const refs = new Map();
   if (nodes) for (const a of Guide.extractAxesFromSlate(nodes).axes) if (a.battleRef) refs.set(`${a.battleRef.version}:${a.battleRef.tempId}`, a.battleRef);
   const battles = {};
-  await mapLimit([...refs.entries()], 4, async ([k, ref]) => { try { battles[k] = await battle(ref); } catch { battles[k] = null; } });
+  await mapLimit([...refs.entries()], 4, async ([k, ref]) => { try { battles[k] = await battle(ref); } catch (e) { if (e.giveUp) throw e; battles[k] = null; } });
   const text = nodes ? toText(nodes).join('\n').replace(/\n{3,}/g, '\n\n').trim() : htmlToText(html);
   const rec = { schema: 1, id: item.id, entryId: item.entry_id, title: String(d.title || item.title).trim(), category, summary: d.summary || item.summary || '', author: d.user?.username || item.user?.username || '', createdAt: item.created_at, updatedAt: item.updated_at, views: item.view_count, fetchedAt: new Date().toISOString(), contentNodes: nodes, contentHtml: nodes ? '' : html, battles };
   fs.writeFileSync(file, JSON.stringify(rec));
@@ -190,7 +190,7 @@ if (QUICK && prevIndex?.articles?.length && recent.length && oldest <= (prevInde
       const rec = await article({ ...item, view_count: item.view_count ?? known.get(item.id)?.views ?? 0 }, tree.get(item.id) || known.get(item.id)?.category || '');
       known.set(rec.id, { ...(known.get(rec.id)?.extra ? { extra: known.get(rec.id).extra } : {}), ...indexRow(rec) });
       changed.push({ id: rec.id, title: rec.title, battles: Object.keys(rec.battles || {}).length });
-    } catch (e) { console.log('失败', item.id, item.title, e.message); }
+    } catch (e) { if (e.giveUp) throw e; console.log('失败', item.id, item.title, e.message); }
   }
   const articles = [...known.values()].sort((a, b) => b.updatedAt - a.updatedAt);
   fs.writeFileSync(path.join(LIB, 'index.json'), JSON.stringify({ schema: 1, syncedAt: new Date().toISOString(), newest: Math.max(prevIndex.newest || 0, recent[0]?.updated_at || 0), count: articles.length, articles }, null, 1));
@@ -220,15 +220,17 @@ let done = 0, fail = 0;
 const index = [];
 const changedFull = [];
 const prevAt = new Map((prevIndex?.articles || []).map(a => [a.id, a.updatedAt]));
+// 中途断网（giveUp）直接报错退出，不写只剩一半的目录；已经抓到的单篇留着，下次接着抓
 await mapLimit(list, 6, async item => {
   try {
     const rec = await article(item, tree.get(item.id) || (item._extra ? `外链文章` : ''));
     index.push({ extra: item._extra || undefined, ...indexRow(rec) });
     if (prevAt.get(rec.id) !== rec.updatedAt) changedFull.push({ id: rec.id, title: rec.title, battles: Object.keys(rec.battles || {}).length });
-  } catch (e) { fail++; console.log('失败', item.id, item.title, e.message); }
+  } catch (e) { if (e.giveUp) throw e; fail++; console.log('失败', item.id, item.title, e.message); }
   if (++done % 50 === 0) console.log(`${done}/${list.length}`);
 });
 index.sort((a, b) => b.updatedAt - a.updatedAt);
 if (!ONLY.length) fs.writeFileSync(path.join(LIB, 'index.json'), JSON.stringify({ schema: 1, syncedAt: new Date().toISOString(), newest: wiki.new_update_list?.[0]?.updated_at || 0, count: index.length, articles: index }, null, 1));
 console.log(`RESULT ${JSON.stringify({ mode: 'full', changed: changedFull })}`);
 console.log(`完成 ${index.length} 篇，失败 ${fail}，用时 ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+process.exit(0);   // 直连中途断过时，node 还会把排着队的连接一条条试完才退，不等它

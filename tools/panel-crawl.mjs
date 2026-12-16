@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { gkFetch } from './gk-fetch.mjs';
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -14,15 +15,18 @@ const API = 'https://api-cdn.gamekee.com/wiki2.0/pro/50118';
 const H = { headers: { Referer: 'https://www.gamekee.com/', 'User-Agent': 'Mozilla/5.0' } };
 const SLOTS = ['武器', '盔甲', '头盔', '饰品', '手套'];
 
+// 没有这份数据返回 null；连不上网站就抛错，免得把没抓到的角色当成「无面板」写进 panels.js
 const get = async url => {
+  let offline = null;
   for (let i = 0; i < 3; i++) {
+    offline = null;
     try {
-      const res = await fetch(url, H);
-      const text = await res.text();
-      if (res.ok && text.trim().startsWith('{')) return JSON.parse(text);
-    } catch { }
+      const res = await gkFetch(url, H);
+      if (res.ok && res.text.trim().startsWith('{')) try { return JSON.parse(res.text); } catch { }
+    } catch (e) { offline = e; if (e.giveUp) break; }
     await new Promise(r => setTimeout(r, 800));
   }
+  if (offline) throw offline;
   return null;
 };
 const parse = v => { if (!v) return null; if (typeof v === 'object') return v; try { return JSON.parse(v); } catch { return null; } };

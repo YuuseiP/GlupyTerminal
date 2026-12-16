@@ -2,12 +2,14 @@
 // 顺序：guide-crawl --quick（按 new_update_list 增量，差太多自动全量）→ 有变化才跑 gear-prefs → 总是重建选轴数据 guide-axes
 //      → 毕业面板 data/panels.js 超过 3 天才重抓 panel-crawl。
 // 进度写 captures/guides/sync-status.json：{ state: running|done|error, startedAt, finishedAt, step, stepAt, plan, changed, steps, error }
+//   直连 GameKee 不通、改走了终端中转的域名记在 relay: { 域名: 原因 }（tools/gk-fetch.mjs），并传给后面的步骤
 //   plan = 这次要跑的步骤和预计耗时 [{ label, ms }]（取上次同一步的实际耗时），选轴页「立即同步」按它画进度条
 // 用法：node tools/guide-sync.mjs [--full]（--full 强制全量扫描攻略库）
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { parseRelayLine, relayLine } from './gk-fetch.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const STATUS = path.join(ROOT, 'captures', 'guides', 'sync-status.json');
@@ -29,7 +31,7 @@ try { for (const s of JSON.parse(fs.readFileSync(STATUS, 'utf8')).steps ?? []) i
 const GUESS = { 增量同步攻略库: 1500, 全量扫描攻略库: 60000, 统计攻略作者配装: 3000, 生成选轴数据: 1500, 重抓毕业面板: 30000 };
 const planned = label => ({ label, ms: lastMs[label] ?? GUESS[label] ?? 3000 });
 
-const status = { state: 'running', startedAt: new Date().toISOString(), finishedAt: null, step: '', stepAt: null, plan: [], changed: [], steps: [], error: null };
+const status = { state: 'running', startedAt: new Date().toISOString(), finishedAt: null, step: '', stepAt: null, plan: [], changed: [], steps: [], relay: {}, error: null };
 const save = () => { try { fs.writeFileSync(STATUS, JSON.stringify(status, null, 1)); } catch { } };
 const CRAWL = FULL ? '全量扫描攻略库' : '增量同步攻略库';
 const needPrefs = () => !fs.existsSync(path.join(ROOT, 'captures', 'guides', 'gear-prefs.js'));
@@ -39,7 +41,7 @@ save();
 // 脚本崩溃时 node 最后一行总是「Node.js v…」，真正的原因是上面的「XxxError: …」（联网失败在 [cause] 里）；LocalServer.cs 的 ScriptLastLine 同一规则
 function errorLine(lines) {
   const hit = lines.map(l => l.trim()).filter(l => /^(\[cause\]: )?\w*Error\b[^:]*: /.test(l)).at(-1);
-  return hit?.replace(/^\[cause\]: /, '').replace(/ \{$/, '');
+  return hit?.replace(/^\[cause\]: /, '').replace(/^Error: /, '').replace(/ \{$/, '');
 }
 
 function run(label, script, args = []) {
@@ -51,14 +53,16 @@ function run(label, script, args = []) {
   status.step = label; status.stepAt = new Date().toISOString(); save();
   const began = Date.now();
   return new Promise(resolve => {
-    const child = spawn(process.execPath, [path.join(ROOT, 'tools', script), ...args], { cwd: ROOT, windowsHide: true });
+    const child = spawn(process.execPath, [path.join(ROOT, 'tools', script), ...args], { cwd: ROOT, windowsHide: true, env: { ...process.env, GLUPY_GK_RELAY: JSON.stringify(status.relay) } });
     let out = '';
+    child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');   // 汉字可能被切在两段数据中间
     child.stdout.on('data', d => { out += d; });
     child.stderr.on('data', d => { out += d; });
     child.on('close', code => {
       const lines = out.trim().split(/\r?\n/);
+      for (const hit of lines.map(parseRelayLine)) if (hit) status.relay[hit.host] = hit.reason;
       const tail = (code !== 0 && errorLine(lines)) || (lines.filter(l => !l.startsWith('RESULT ')).slice(-1)[0] ?? '');
-      status.steps.push({ label, ok: code === 0, ms: Date.now() - began, tail: tail.slice(0, 200) });
+      status.steps.push({ label, ok: code === 0, ms: Date.now() - began, tail: tail.slice(0, 300) });
       save();
       resolve({ code, out, lines });
     });
@@ -76,7 +80,7 @@ function panelsAge() {
 
 try {
   const crawl = await run(CRAWL, 'guide-crawl.mjs', FULL ? [] : ['--quick']);
-  if (crawl.code !== 0) throw new Error(`攻略库同步失败：${status.steps.at(-1).tail}`);
+  if (crawl.code !== 0) throw new Error(status.steps.at(-1).tail);
   const line = crawl.lines.find(l => l.startsWith('RESULT '));
   const result = line ? JSON.parse(line.slice(7)) : { mode: '?', changed: [] };
   status.mode = result.mode;
@@ -94,4 +98,7 @@ status.step = ''; status.stepAt = null;
 status.finishedAt = new Date().toISOString();
 save();
 try { fs.unlinkSync(LOCK); } catch { }
+// 终端把这里的输出整段写进 logs/guide-sync.log，最后一行显示在状态栏
+for (const [host, reason] of Object.entries(status.relay)) console.log(relayLine(host, reason));
+if (status.state === 'done') for (const s of status.steps) if (!s.ok) console.log(`${s.label}失败：${s.tail}`);   // 没拦住整个同步的步骤也写明原因
 console.log(`同步${status.state === 'done' ? '完成' : `失败：${status.error}`}，更新 ${status.changed.length} 篇，${status.steps.map(s => `${s.label}${s.ok ? '' : '✗'}`).join(' → ')}`);

@@ -219,6 +219,20 @@ public static partial class Game
         public int[] own; // 服装破度，按物品 id 查
 
         public int Own(int id) => id < own.Length ? own[id] : 0;
+
+        float avg = -1,
+            some;
+
+        // 账号整体练度：平均破度（满级算 1）、能强化的角色占比
+        public (float, float) Depth()
+        {
+            if (avg < 0)
+            {
+                some = (float)unitIds.Count(i => Own(i) > 0) / unitIds.Length;
+                avg = (float)unitIds.Average(i => Math.Min(5, Own(i))) / 5f;
+            }
+            return (avg, some);
+        }
     }
 
     public static int[] ownBase,

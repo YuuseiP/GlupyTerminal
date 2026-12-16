@@ -1,4 +1,8 @@
 # 大关 打法[@参数]；* 是其他大关。网络文件放在旁边，读不到时自动改用 sim
-2 sim
+1 brain:soul-a.net@arr=40,lockEps=0.01,near=24,far=8,beam=3,swap=2,sell=2
+2 brain:soul-a.net@arr=40,lockEps=0.01,near=24,far=8,beam=3,swap=2,sell=2
+3 brain:soul-a.net@arr=40,lockEps=0.01,near=24,far=8,beam=3,swap=2,sell=2
+4 brain:soul-a.net@arr=40,lockEps=0.01,near=24,far=8,beam=3,swap=2,sell=2
+5 brain:soul-b.net@arr=40,lockEps=0.01,near=24,far=8,beam=3,swap=2,sell=2
 11 sim
 * brain:soul.net@arr=40,lockEps=0.01

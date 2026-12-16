@@ -492,6 +492,7 @@ public sealed partial class LocalServer
         add(".NET Framework", NetFrameworkVersion());
         add("语言 / 时区", CultureInfo.CurrentUICulture.Name + " / " + TimeZoneInfo.Local.Id);
         add("本地服务端口", Port.ToString());
+        add("系统代理", SystemProxy());
         string node = NodeVersion();
         add("Node.js", node == "" ? "没找到" : node);
         if (node == "") suspects.Add("没找到 Node.js：攻略库、毕业面板和立绘都不会同步（装 Node.js LTS：https://nodejs.org/ ，装好后在「配队 · 选轴」页点「立即同步」）");
@@ -571,7 +572,7 @@ public sealed partial class LocalServer
             int errors = Regex.Matches(text, @"\[(Error|Fatal)\s*:").Count;
             if (errors > 0) suspects.Add("游戏插件日志里有 " + errors + " 条 Error / Fatal");
         }
-        if (texts.TryGetValue("guide-sync.log", out text) && text != null && Regex.IsMatch(text, "没能启动|ENOTFOUND|ETIMEDOUT|ECONNRESET|fetch failed|EACCES|EPERM"))
+        if (texts.TryGetValue("guide-sync.log", out text) && text != null && Regex.IsMatch(text, "没能启动|连不上 |ENOTFOUND|ETIMEDOUT|ECONNRESET|fetch failed|EACCES|EPERM"))
             suspects.Add("攻略库同步的输出里有网络或权限错误（看 logs/guide-sync.log）");
     }
 
@@ -650,6 +651,43 @@ public sealed partial class LocalServer
         }
         catch { }
         return "";
+    }
+
+    // ---- 系统代理：开没开、用不用 PAC。地址只有是本机时才写出来（看得出是哪个代理软件的端口），别的一律写「非本机地址」；账号密码和 PAC 路径从不写 ----
+    [StructLayout(LayoutKind.Sequential)] struct IeProxyConfig { public bool AutoDetect; public IntPtr AutoConfigUrl, Proxy, Bypass; }
+    [DllImport("winhttp.dll", SetLastError = true)] static extern bool WinHttpGetIEProxyConfigForCurrentUser(out IeProxyConfig config);
+    [DllImport("kernel32.dll")] static extern IntPtr GlobalFree(IntPtr memory);
+
+    static string SystemProxy()
+    {
+        try
+        {
+            IeProxyConfig config;
+            if (!WinHttpGetIEProxyConfigForCurrentUser(out config)) return "读不到（" + Marshal.GetLastWin32Error() + "）";
+            try { return ProxyText(config.AutoDetect, Marshal.PtrToStringUni(config.AutoConfigUrl), Marshal.PtrToStringUni(config.Proxy)); }
+            finally { foreach (var memory in new[] { config.AutoConfigUrl, config.Proxy, config.Bypass }) if (memory != IntPtr.Zero) GlobalFree(memory); }
+        }
+        catch (Exception error) { return "读不到（" + error.GetType().Name + "）"; }
+    }
+
+    // proxy 形如「127.0.0.1:7890」或「http=127.0.0.1:7890;https=…;socks=…」
+    static string ProxyText(bool autoDetect, string pac, string proxy)
+    {
+        string[] hosts = (proxy ?? "").Split(new[] { ';', ' ' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => LocalAddress(Regex.Replace(part, @"^\w+=", ""))).Distinct().ToArray();
+        return (hosts.Length == 0 ? "关" : "开，" + string.Join("、", hosts))
+            + (string.IsNullOrEmpty(pac) ? " · 没用 PAC" : " · 用 PAC，" + LocalAddress(pac)) + (autoDetect ? " · 自动检测开" : "");
+    }
+
+    // 本机地址写成「主机:端口」，其他只写「非本机地址」
+    static string LocalAddress(string address)
+    {
+        string text = Regex.Replace(address ?? "", @"^\w+://", "").Split('/', '?', '#')[0];
+        text = text.Substring(text.LastIndexOf('@') + 1);
+        string host = Regex.Replace(text, @":\d+$", "").Trim('[', ']');
+        System.Net.IPAddress ip;
+        bool local = host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || (System.Net.IPAddress.TryParse(host, out ip) && System.Net.IPAddress.IsLoopback(ip));
+        return local ? text : "非本机地址";
     }
 
     static string WindowsName()

@@ -1,5 +1,15 @@
 # 更新记录 / Changelog
 
+## 0.1.5 · 2026-12-16
+
+魂之盘自动打换上为新赛季练的打法；修复部分网络下攻略库一直同步不了。Soul Wager auto play gets a strategy trained for the new season; fixed guide sync never succeeding on some networks.
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.1.5 · 游戏内助手插件 `AccountSnapshot.dll` 0.1.10（没有变化 / unchanged）· 魂之盘决策程序（`runtime\soul\soul-decide.exe`，新打法 / new strategy）· 便携 Node.js（`runtime\node\node.exe`）· BepInEx 5.4.22 x64 官方原版（`runtime\bepinex\`）· 适配的游戏客户端与 0.0.1 相同 / same supported game client as 0.0.1。0.0.5 及以上会自动更新 / 0.0.5 and newer update themselves.
+
+- 改进：魂之盘自动打针对新赛季的 5 个大关重新练过。每一步多试打几场再决定，也会主动卖掉旧角色换更合适的。按「五星服装全 +0、三四星全满」在本地模拟器里各打 200 局，一局通关的比例从 100%、98%、62%、85%、6% 提高到 100%、100%、96.5%、100%、48%。这是模拟成绩，你的服装破度不同，实际会更高或更低；第 5 大关平均仍要重开一两次。Improved: Soul Wager auto play was retrained for the 5 gates of the new season. It simulates more battles before each decision and sells older characters for better ones when that pays off. With all 5★ costumes at +0 and all 3★ / 4★ maxed, 200 simulated runs per gate now clear gates 1–5 100%, 100%, 96.5%, 100% and 48% of the time, up from 100%, 98%, 62%, 85% and 6%. These are simulated numbers; your own costume levels will make the real rate higher or lower, and gate 5 still needs a restart or two on average.
+- 修复：有些网络下攻略库一直同步不了，显示 `ConnectTimeoutError … www.gamekee.com:443`，浏览器却能打开 gamekee（[#5](https://github.com/YuuseiP/GlupyTerminal/issues/5)）。同步脚本直接连不上时，现在改由终端通过 Windows 自己的网络连接（包括系统代理）去取；两条路都不通时会写明各自的原因。Fixed: on some networks guide sync never succeeded and showed `ConnectTimeoutError … www.gamekee.com:443` although the browser could open gamekee ([#5](https://github.com/YuuseiP/GlupyTerminal/issues/5)). When the sync script cannot connect directly, the terminal now fetches the data through Windows' own networking, including the system proxy; if both ways fail, the reason for each is shown.
+- 改进：「问题反馈」打包的环境信息里加上有没有开系统代理，方便查联网问题；代理地址不是本机时不写出来。Improved: the environment info in feedback packages now says whether a system proxy is on, which helps with network problems; a proxy address that is not on your own PC is not included.
+
 ## 0.1.4 · 2026-12-16
 
 新功能：魂之盘自动打，点一下就按顺序打当前赛季还没通关的大关；终端新增「魂之盘」页。New: Soul Wager (魂之盘) auto play clears the current season's remaining gates in order with one click, plus a new Soul Wager page in the terminal.

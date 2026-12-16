@@ -8,6 +8,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -61,6 +62,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
                 {
                     var next = new TcpListener(IPAddress.Loopback, candidate);
                     next.Start();
+                    KeepFromChildren(next.Server);
                     listener = next;
                     break;
                 }
@@ -105,12 +107,18 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
         catch { }
     }
 
+    // 不让 node 子进程继承监听端口和连接：否则终端退出（比如自动更新重开）时子进程还没跑完，端口一直被它占着，
+    // 重开的终端只能换端口，子进程发来的中转请求也会连得上却没人答，干等几分钟
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetHandleInformation(IntPtr handle, int mask, int flags);
+    static void KeepFromChildren(Socket socket) { try { SetHandleInformation(socket.Handle, 1, 0); } catch { } }
+
     void AcceptLoop()
     {
         while (true)
         {
             TcpClient client;
             try { client = listener.AcceptTcpClient(); } catch { return; }
+            KeepFromChildren(client.Client);
             ThreadPool.QueueUserWorkItem(state => Handle((TcpClient)state), client);
         }
     }
@@ -500,6 +508,27 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
         return uri.Scheme == "https" && (uri.Host == "gamekee.com" || uri.Host.EndsWith(".gamekee.com", StringComparison.OrdinalIgnoreCase));
     }
 
+    // 攻略库脚本直连不通时全部请求都走这里（tools/gk-fetch.mjs），全量扫描会同时发二十来个；.NET 默认每个网站只开 2 条连接，排队就会超时
+    const int ProxyConnections = 24;
+
+    // 「无法连接到远程服务器」这类外层说法后面带上底层原因，再说明有没有经过系统代理；代理不在本机时不写它的地址（这段会进日志和反馈包）
+    static string ProxyError(Exception error, Uri uri)
+    {
+        var inner = error.GetBaseException();
+        string text = error.Message.Trim().TrimEnd('。');
+        if (inner != error && !error.Message.Contains(inner.Message)) text += "（" + inner.Message.Trim().TrimEnd('。') + "）";
+        string via = "";
+        try
+        {
+            var proxy = WebRequest.DefaultWebProxy == null ? null : WebRequest.DefaultWebProxy.GetProxy(uri);
+            if (proxy != null && proxy.Host != uri.Host) via = LocalAddress(proxy.Authority);
+        }
+        catch { }
+        if (via == "") return text + "，没经过系统代理";
+        if (via == "非本机地址") text = Regex.Replace(text, @"(\d{1,3}(\.\d{1,3}){3}|\[[0-9A-Fa-f:.%]+\]):\d+", via);
+        return text + "，经系统代理 " + via;
+    }
+
     const string Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
     void Proxy(Stream stream, Request request)
@@ -520,6 +549,8 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             web.Method = (methodValue as string) == "POST" ? "POST" : "GET";
             web.UserAgent = Agent;
             web.Timeout = 20000;
+            web.ReadWriteTimeout = 60000;
+            if (web.ServicePoint.ConnectionLimit < ProxyConnections) web.ServicePoint.ConnectionLimit = ProxyConnections;
             web.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
             if (uri.Host == "www.gamekee.com") { web.Headers["game-id"] = "50118"; web.Headers["game-alias"] = "zsca2"; }
             if (!string.IsNullOrEmpty(refererValue as string)) web.Referer = (string)refererValue;
@@ -548,8 +579,9 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
         }
         catch (Exception error)
         {
-            Post("⚠ GameKee 请求失败：" + error.Message);
-            SendJson(stream, 200, Obj("ok", false, "error", "GameKee 请求失败：" + error.Message));
+            string reason = ProxyError(error, uri);
+            Post("⚠ GameKee 请求失败：" + reason);
+            SendJson(stream, 200, Obj("ok", false, "error", "GameKee 请求失败：" + reason));
         }
     }
 
@@ -901,7 +933,8 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
         return "";
     }
 
-    // 隐藏运行 node 脚本：node 所在目录放到子进程 PATH 最前面（脚本里再起子进程时用的也是这一个 node）
+    // 隐藏运行 node 脚本：node 所在目录放到子进程 PATH 最前面（脚本里再起子进程时用的也是这一个 node）；
+    // GLUPY_PORT = 本地服务端口，脚本直连 GameKee 不通时从 /api/gk 中转（tools/gk-fetch.mjs）
     static ProcessStartInfo NodeStartInfo(string node, string arguments)
     {
         var info = new ProcessStartInfo(node, arguments)
@@ -911,6 +944,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
         info.EnvironmentVariables["PATH"] = Path.GetDirectoryName(node) + ";" + (info.EnvironmentVariables["PATH"] ?? "");
+        info.EnvironmentVariables["GLUPY_PORT"] = Port.ToString();
         return info;
     }
 
@@ -925,7 +959,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
     {
         var lines = text.Split(new[] { '\n' }).Select(line => line.Trim()).Where(line => line != "" && !line.StartsWith("RESULT ")).ToList();
         string hit = exitCode == 0 ? null : lines.LastOrDefault(line => Regex.IsMatch(line, @"^(\[cause\]: )?\w*Error\b[^:]*: "));
-        return hit == null ? lines.LastOrDefault() ?? "" : Regex.Replace(Regex.Replace(hit, @"^\[cause\]: ", ""), @" \{$", "");
+        return hit == null ? lines.LastOrDefault() ?? "" : Regex.Replace(Regex.Replace(hit, @"^(\[cause\]: )?(Error: )?", ""), @" \{$", "");
     }
 
     public string StartGuideSync(bool full)

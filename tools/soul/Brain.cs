@@ -146,7 +146,9 @@ public sealed class Features
     public float[] lack = new float[16],
         owe = new float[16];
     public float nom,
-        topLack;
+        topLack,
+        avg,
+        some;
 } // lack 没付得起的耐力占比，owe 每秒应付耐力，nom 名义消耗（耐力 ÷ 冷却之和），topLack 全升满后末关的 lack
 
 public sealed class Brain
@@ -435,6 +437,7 @@ public sealed class Brain
         (o.tp, o.ep) = Game.ShopMix(g);
         o.disc = (float)g.cfg.disc;
         o.retry = g.cfg.retrySame ? 1 : 0;
+        (o.avg, o.some) = g.cfg.Depth();
         return o;
     }
 
@@ -509,7 +512,7 @@ public sealed class Brain
         return o;
     }
 
-    public const int DIM = 116; // 前 80 第一版；80～103 强化潜力、商店、大关；104～115 耐力收支
+    public const int DIM = 121; // 前 80 第一版；80～103 强化潜力、商店、大关；104～115 耐力收支；116～120 第 1～5 组；102、103 账号整体练度
 
     // nt = 即将看到的商店第 1 格是不是必出地块：1 是、0 不是
     public static float[] X(Features o, int s, int coin, int life, int rolls, float nt)
@@ -585,7 +588,13 @@ public sealed class Brain
         if (o.grp >= 11)
             x[85 + o.grp] = 1;
         else
+        {
             x[101] = 1;
+            if (o.grp <= 5)
+                x[115 + o.grp] = 1;
+        }
+        x[102] = o.avg;
+        x[103] = o.some;
         x[104] = o.nom / 20f;
         x[105] = Math.Max(0, o.nom - 10) / 10f;
         p = 106;
