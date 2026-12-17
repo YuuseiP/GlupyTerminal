@@ -502,10 +502,13 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
         SendJson(stream, 200, Obj("ok", true));
     }
 
-    // ---- GameKee 转发（只允许 gamekee.com 及其子域） ----
+    // ---- GameKee / BD2DB 转发（只允许 gamekee.com 及其子域，和立绘刷新要的 BD2DB 三个域名，tools/cache-gear-art.mjs） ----
+    static readonly string[] Bd2dbHosts = { "browndust2-db.souseha.com", "image-bd2db.souseha.com", "img-bd2db.souseha.com" };
+
     static bool GameKeeHost(Uri uri)
     {
-        return uri.Scheme == "https" && (uri.Host == "gamekee.com" || uri.Host.EndsWith(".gamekee.com", StringComparison.OrdinalIgnoreCase));
+        return uri.Scheme == "https" && (uri.Host == "gamekee.com" || uri.Host.EndsWith(".gamekee.com", StringComparison.OrdinalIgnoreCase)
+            || Bd2dbHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase));
     }
 
     // 攻略库脚本直连不通时全部请求都走这里（tools/gk-fetch.mjs），全量扫描会同时发二十来个；.NET 默认每个网站只开 2 条连接，排队就会超时
@@ -529,6 +532,12 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
         return text + "，经系统代理 " + via;
     }
 
+    static byte[] ReadAll(Stream input)
+    {
+        using (input)
+        using (var memory = new MemoryStream()) { input.CopyTo(memory); return memory.ToArray(); }
+    }
+
     const string Agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
     void Proxy(Stream stream, Request request)
@@ -536,13 +545,15 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
         Dictionary<string, object> args;
         try { args = Json.Deserialize<Dictionary<string, object>>(request.Text); }
         catch { SendJson(stream, 400, Obj("ok", false, "error", "JSON 无效")); return; }
-        object urlValue, methodValue, bodyValue, refererValue;
+        object urlValue, methodValue, bodyValue, refererValue, binaryValue;
+        args.TryGetValue("binary", out binaryValue);   // 图片：正文按字节原样转成 base64 传回（tools/gk-fetch.mjs 的 binary）
+        bool binary = binaryValue is bool && (bool)binaryValue;
         args.TryGetValue("url", out urlValue);
         args.TryGetValue("method", out methodValue);
         args.TryGetValue("body", out bodyValue);
         args.TryGetValue("referer", out refererValue);
         Uri uri;
-        if (!Uri.TryCreate(urlValue as string ?? "", UriKind.Absolute, out uri) || !GameKeeHost(uri)) { SendJson(stream, 403, Obj("ok", false, "error", "只允许访问 gamekee.com")); return; }
+        if (!Uri.TryCreate(urlValue as string ?? "", UriKind.Absolute, out uri) || !GameKeeHost(uri)) { SendJson(stream, 403, Obj("ok", false, "error", "只允许访问 gamekee.com 和 BD2DB 图鉴")); return; }
         try
         {
             var web = (HttpWebRequest)WebRequest.Create(uri);
@@ -562,20 +573,19 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
                 using (var output = web.GetRequestStream()) output.Write(bytes, 0, bytes.Length);
             }
             int status;
-            string text;
+            byte[] data;
             try
             {
-                using (var response = (HttpWebResponse)web.GetResponse())
-                using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
-                { status = (int)response.StatusCode; text = reader.ReadToEnd(); }
+                using (var response = (HttpWebResponse)web.GetResponse()) { status = (int)response.StatusCode; data = ReadAll(response.GetResponseStream()); }
             }
             catch (WebException error)
             {
                 var response = error.Response as HttpWebResponse;
                 if (response == null) throw;
-                using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8)) { status = (int)response.StatusCode; text = reader.ReadToEnd(); }
+                using (response) { status = (int)response.StatusCode; data = ReadAll(response.GetResponseStream()); }
             }
-            SendJson(stream, 200, Obj("ok", true, "status", status, "text", text));
+            if (binary) SendJson(stream, 200, Obj("ok", true, "status", status, "base64", Convert.ToBase64String(data)));
+            else using (var reader = new StreamReader(new MemoryStream(data), Encoding.UTF8)) SendJson(stream, 200, Obj("ok", true, "status", status, "text", reader.ReadToEnd()));   // 和原来一样去掉 BOM
         }
         catch (Exception error)
         {
@@ -954,12 +964,76 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
     DateTime syncStatusTime = DateTime.MinValue;
     Dictionary<string, object> syncStatus;
 
-    // 状态栏显示脚本输出的哪一行：正常结束取最后一行；崩溃时 node 最后一行总是「Node.js v…」，改取真正的「XxxError: …」（联网失败在 [cause] 里）
-    static string ScriptLastLine(string text, int exitCode)
+    // ---------------- 后台脚本的输出怎么报给玩家：和 tools/script-output.mjs 的 crashLine / outputTail 同一套规则（改一处两处一起改，selftest 核对正则） ----------------
+    // node 崩溃时最后一行总是「Node.js v26.15.0」，只取最后一行就只剩版本号（12-17 社区评论 #34）。
+    // 能认出的报错行：XxxError: …、XxxException: …（DOMException [TimeoutError]: …）、[TypeError: fetch failed]、[cause]: …、UnhandledPromiseRejection: …、FATAL ERROR: …；取最后一个。
+    // 都认不出时取 node 标 ^ 那行后面第一段不是调用栈的文字。「Node.js v…」这一行永远不返回。弹窗里另给完整输出的末尾（OutputTail）。
+    static readonly Regex NodeVersionLine = new Regex(@"^Node\.js v\d");
+    static readonly Regex ScriptErrorLine = new Regex(@"^(\[cause\]: )?\[?([A-Za-z0-9_]*(Error|Exception)\b[^:]*|UnhandledPromiseRejection|FATAL ERROR): \S");
+    static readonly Regex ScriptStackLine = new Regex(@"^(at |\.\.\. \d+ lines? matching|\(Use `node --trace|\d+: [0-9A-Fa-f]{8,} |\{$|\}$|\]$|[A-Za-z0-9_\[\]]+: [\[{]$)");
+    public const int OutputTailLines = 40;
+
+    static string CleanErrorLine(string line)
     {
-        var lines = text.Split(new[] { '\n' }).Select(line => line.Trim()).Where(line => line != "" && !line.StartsWith("RESULT ")).ToList();
-        string hit = exitCode == 0 ? null : lines.LastOrDefault(line => Regex.IsMatch(line, @"^(\[cause\]: )?\w*Error\b[^:]*: "));
-        return hit == null ? lines.LastOrDefault() ?? "" : Regex.Replace(Regex.Replace(hit, @"^(\[cause\]: )?(Error: )?", ""), @" \{$", "");
+        line = Regex.Replace(line, @"^\[cause\]: ", "");
+        line = Regex.Replace(line, @"^\[(.*?)\]( \{)?$", "$1");
+        line = Regex.Replace(line, @" \{$", "");
+        line = Regex.Replace(line, @"^Error: ", "");
+        return line.Trim();
+    }
+
+    // 状态栏的一句话：正常结束取最后一行；出错取真正的原因
+    public static string ScriptLastLine(string text, int exitCode)
+    {
+        var lines = (text ?? "").Split('\n').Select(line => line.Trim()).Where(line => line != "" && !line.StartsWith("RESULT ")).ToList();
+        var usable = lines.Where(line => !NodeVersionLine.IsMatch(line)).ToList();
+        if (exitCode == 0) return usable.LastOrDefault() ?? "";
+        string hit = usable.LastOrDefault(line => ScriptErrorLine.IsMatch(line));
+        if (hit != null) return CleanErrorLine(hit);
+        int caret = lines.FindLastIndex(line => Regex.IsMatch(line, @"^\^+$"));
+        if (caret >= 0)
+        {
+            var words = new List<string>();
+            foreach (string line in lines.Skip(caret + 1))
+            {
+                if (NodeVersionLine.IsMatch(line) || ScriptStackLine.IsMatch(line)) { if (words.Count > 0) break; continue; }
+                words.Add(line);
+            }
+            string said = CleanErrorLine(string.Join(" ", words));
+            if (said != "") return said;
+        }
+        return usable.LastOrDefault(line => !ScriptStackLine.IsMatch(line)) ?? usable.LastOrDefault() ?? "退出码 " + exitCode + "，没有任何输出";
+    }
+
+    // 弹窗里放的输出：太长只留末尾 max 行，前面注明省略了多少行
+    public static string OutputTail(string text, int max)
+    {
+        string[] lines = Regex.Replace(text ?? "", @"\s+$", "").Split('\n').Select(line => line.TrimEnd('\r')).ToArray();
+        if (lines.Length <= max) return string.Join("\n", lines);
+        return "（前面省略 " + (lines.Length - max) + " 行，完整输出见日志文件）\n" + string.Join("\n", lines.Skip(lines.Length - max));
+    }
+
+    string ScriptLogPath(string name) { return Path.Combine(LogDir(), name); }
+
+    // 攻略库同步脚本崩溃（退出码不为 0）或没能启动时，脚本自己来不及写结果：终端把原因、退出码、输出末尾和日志路径写进 sync-status.json，页面弹窗显示
+    void WriteSyncFailure(string error, object exitCode, string text)
+    {
+        try
+        {
+            string file = Path.Combine(guides, "sync-status.json");
+            var status = ReadJson(file) ?? new Dictionary<string, object>();
+            status["state"] = "error";
+            status["error"] = error;
+            status["exitCode"] = exitCode;
+            status["output"] = OutputTail(text, OutputTailLines);
+            status["log"] = ScriptLogPath("guide-sync.log");
+            status["step"] = "";
+            status["stepAt"] = null;
+            if (!status.ContainsKey("startedAt")) status["startedAt"] = DateTime.UtcNow.ToString("o");
+            status["finishedAt"] = DateTime.UtcNow.ToString("o");
+            lock (fileLock) { Directory.CreateDirectory(guides); WriteAtomic(file, Json.Serialize(status)); }
+        }
+        catch { }
     }
 
     public string StartGuideSync(bool full)
@@ -975,6 +1049,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
                 if (node == "")
                 {
                     SaveScriptLog("guide-sync.log", "攻略库同步没能启动", NodeMissing);
+                    WriteSyncFailure("没能启动：" + NodeMissing, null, NodeMissing);
                     Log("⚠ 攻略库同步没能启动：" + NodeMissing);
                     return NodeMissing;
                 }
@@ -988,10 +1063,14 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
                 {
                     try
                     {
+                        process.WaitForExit();   // Exited 可能比最后几行输出先到：等异步读取读完再取，不然会漏掉末尾的报错
                         string text; lock (output) text = output.ToString().Trim();
-                        string last = ScriptLastLine(text, process.ExitCode);
-                        SaveScriptLog("guide-sync.log", "攻略库同步" + (full ? "（全量）" : "") + "结束，退出码 " + process.ExitCode, text);
-                        Log((process.ExitCode == 0 ? "攻略库：" : "⚠ 攻略库同步出错：") + last);
+                        int code = process.ExitCode;
+                        string last = ScriptLastLine(text, code);
+                        SaveScriptLog("guide-sync.log", "攻略库同步" + (full ? "（全量）" : "") + "结束，退出码 " + code, text);
+                        if (code != 0) WriteSyncFailure(last, code, text);
+                        // 退出码 0 但同步失败（联网不通等，guide-sync 自己写好了原因和输出）也标 ⚠
+                        Log(code == 0 ? (last.StartsWith("同步失败") ? "⚠ 攻略库" : "攻略库：") + last : "⚠ 攻略库同步出错（退出码 " + code + "）：" + last + "。完整输出见 " + ScriptLogPath("guide-sync.log"));
                     }
                     catch { }
                 };
@@ -1005,7 +1084,8 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             catch (Exception error)
             {
                 string text = error is System.ComponentModel.Win32Exception ? "node 启动失败：" + error.Message : error.Message;
-                SaveScriptLog("guide-sync.log", "攻略库同步没能启动", text);
+                SaveScriptLog("guide-sync.log", "攻略库同步没能启动", error.ToString());
+                WriteSyncFailure("没能启动：" + text, null, error.ToString());
                 Log("⚠ 攻略库同步没能启动：" + text);
                 return text;
             }
@@ -1018,12 +1098,38 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
     Process artProcess;
     readonly object artLock = new object();
     DateTime artCheckAt = DateTime.MinValue;
+    DateTime artStatusTime = DateTime.MinValue;
+    Dictionary<string, object> artStatusCache;
 
     string ArtStatusFile() { return Path.Combine(guides, "art-status.json"); }
 
     Dictionary<string, object> ArtStatusData() { return ReadJson(ArtStatusFile()) ?? new Dictionary<string, object>(); }
 
     static string ArtMode(Dictionary<string, object> status) { return Str(status, "mode") == "manual" ? "manual" : "auto"; }
+
+    // 立绘刷新失败（退出码不为 0 或没能启动）：原因、退出码、输出末尾、日志路径写进 art-status.json；成功时清掉这几项
+    void SetArtResult(Dictionary<string, object> status, bool ok, string message, object exitCode, string text)
+    {
+        status["result"] = ok ? "ok" : "error";
+        status["message"] = message;
+        status["exitCode"] = exitCode;
+        status["output"] = ok ? null : OutputTail(text, OutputTailLines);
+        status["log"] = ok ? null : ScriptLogPath("art-refresh.log");
+        status["refreshedAt"] = DateTime.Now.ToString("o");
+    }
+
+    void ArtStartFailed(string text, string detail)
+    {
+        try
+        {
+            SaveScriptLog("art-refresh.log", "立绘刷新没能启动", detail);
+            var status = ArtStatusData();
+            SetArtResult(status, false, "没能启动：" + text, null, detail);
+            WriteArtStatus(status);
+        }
+        catch { }
+        Log("⚠ 立绘刷新没能启动：" + text);
+    }
 
     void WriteArtStatus(Dictionary<string, object> status)
     {
@@ -1079,7 +1185,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
                 string script = Path.Combine(Root, "tools", "cache-gear-art.mjs");
                 if (!File.Exists(script)) return "找不到 tools/cache-gear-art.mjs";
                 string node = NodeExe();
-                if (node == "") { Log("⚠ 立绘刷新没能启动：" + NodeMissing); return NodeMissing; }
+                if (node == "") { ArtStartFailed(NodeMissing, NodeMissing); return NodeMissing; }
                 string key = GameArtKey();
                 var info = NodeStartInfo(node, "\"" + script + "\"");
                 info.WorkingDirectory = Root;
@@ -1091,18 +1197,18 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
                 {
                     try
                     {
+                        process.WaitForExit();   // 等异步读取读完再取输出（同攻略库同步）
                         string text; lock (output) text = output.ToString().Trim();
+                        int code = process.ExitCode;
                         string[] lines = text.Split(new[] { '\n' }).Select(line => line.Trim()).Where(line => line != "").ToArray();
-                        string summary = lines.FirstOrDefault(line => line.StartsWith("本地图像")) ?? ScriptLastLine(text, process.ExitCode);
-                        bool ok = process.ExitCode == 0;
+                        bool ok = code == 0;
+                        string summary = (ok ? lines.FirstOrDefault(line => line.StartsWith("本地图像")) : null) ?? ScriptLastLine(text, code);
                         var status = ArtStatusData();
                         if (ok) status["client"] = key;   // 只有成功才记下版本：失败了下次检查还会再试
-                        status["result"] = ok ? "ok" : "error";
-                        status["message"] = summary;
-                        status["refreshedAt"] = DateTime.Now.ToString("o");
+                        SetArtResult(status, ok, summary, code, text);
                         WriteArtStatus(status);
-                        SaveScriptLog("art-refresh.log", "立绘刷新结束，退出码 " + process.ExitCode, text);
-                        Log((ok ? "立绘已刷新：" : "⚠ 立绘刷新出错：") + summary);
+                        SaveScriptLog("art-refresh.log", "立绘刷新结束，退出码 " + code, text);
+                        Log(ok ? "立绘已刷新：" + summary : "⚠ 立绘刷新出错（退出码 " + code + "）：" + summary + "。完整输出见 " + ScriptLogPath("art-refresh.log"));
                     }
                     catch { }
                 };
@@ -1116,7 +1222,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             catch (Exception error)
             {
                 string text = error is System.ComponentModel.Win32Exception ? "node 启动失败：" + error.Message : error.Message;
-                Log("⚠ 立绘刷新没能启动：" + text);
+                ArtStartFailed(text, error.ToString());
                 return text;
             }
         }
@@ -1140,6 +1246,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
         string key = GameArtKey();
         SendJson(stream, 200, Obj("mode", ArtMode(status), "gameKey", key, "client", Str(status, "client"),
             "refreshedAt", Str(status, "refreshedAt"), "result", Str(status, "result"), "message", Str(status, "message"),
+            "exitCode", status.ContainsKey("exitCode") ? status["exitCode"] : null, "output", Str(status, "output"), "log", Str(status, "log"),
             "running", running, "stale", key != "" && key != Str(status, "client")));
     }
 
@@ -1311,12 +1418,23 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
                 var time = File.GetLastWriteTime(syncFile);
                 if (time != syncStatusTime) { syncStatusTime = time; syncStatus = ReadJson(syncFile); }
             }
+            // 立绘刷新失败也放进状态：页面弹一次窗，显示退出码、输出末尾和日志路径（ui/app.js）
+            string artFile = ArtStatusFile();
+            if (File.Exists(artFile))
+            {
+                var time = File.GetLastWriteTime(artFile);
+                if (time != artStatusTime) { artStatusTime = time; artStatusCache = ReadJson(artFile); }
+            }
+            status["artError"] = artStatusCache != null && Str(artStatusCache, "result") == "error"
+                ? Obj("at", Str(artStatusCache, "refreshedAt"), "message", Str(artStatusCache, "message"), "exitCode", artStatusCache.ContainsKey("exitCode") ? artStatusCache["exitCode"] : null,
+                    "output", Str(artStatusCache, "output"), "log", Str(artStatusCache, "log"))
+                : null;
             bool syncRunning;
             lock (syncLock) syncRunning = syncProcess != null && !syncProcess.HasExited;
             if (syncStatus != null)
             {
                 var copy = new Dictionary<string, object>(syncStatus);
-                if (!syncRunning && Str(copy, "state") == "running") { copy["state"] = "error"; copy["error"] = "同步进程意外退出"; }
+                if (!syncRunning && Str(copy, "state") == "running") { copy["state"] = "error"; copy["error"] = "同步进程意外退出"; copy["log"] = ScriptLogPath("guide-sync.log"); }
                 status["guideSync"] = copy;
             }
             else status["guideSync"] = syncRunning ? Obj("state", "running") : null;

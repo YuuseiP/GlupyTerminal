@@ -666,3 +666,14 @@ table.t.lvtable tr.tiersec small { color: var(--muted); font-weight: 400; margin
 .info-text { color: var(--info); }
 .kpi[data-act] { cursor: pointer; }
 .kpi[data-act]:hover { border-color: var(--line-strong); }
+
+/* 后台脚本报错（攻略库同步 / 立绘刷新）：弹窗 + 可展开详情，显示退出码、输出末尾、日志路径（ui/app.js App.showScriptError / scriptErrorDetail） */
+#script-error { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 12px; padding: 20px 0; overflow: auto; background: rgba(0, 0, 0, .55); }
+#script-error .se-card { width: min(860px, 92vw); max-height: 70vh; flex: none; overflow: auto; background: var(--toast-bg); border: 1px solid var(--accent-line); border-radius: 12px; padding: 14px 18px; box-shadow: 0 16px 40px rgba(0, 0, 0, .55); }
+#script-error header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+#script-error .se-why { margin: 6px 0; color: var(--bad); white-space: pre-wrap; word-break: break-word; }
+#script-error pre, details.script-error pre { margin: 8px 0; padding: 8px 10px; max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: 12px; line-height: 1.45; background: rgba(0, 0, 0, .3); border-radius: 8px; }
+#script-error code, details.script-error code { user-select: all; word-break: break-all; }
+details.script-error { margin-top: 4px; }
+details.script-error summary { cursor: pointer; color: var(--muted, inherit); }
+.st[data-act="show-sync-error"], .st[data-act="show-art-error"] { cursor: pointer; }

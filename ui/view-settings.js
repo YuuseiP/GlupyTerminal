@@ -46,7 +46,7 @@
       <ul class="list">
         <li><div class="grow"><div><b>当前游戏版本</b></div><small>${esc(s.gameKey || '没找到游戏目录，先启动一次游戏')}</small></div></li>
         <li><div class="grow"><div><b>上次刷新时的版本</b></div><small>${esc(s.client || '从没刷新过')}${s.stale ? ' · <b>游戏版本已变，立绘还没刷新</b>' : ''}</small></div></li>
-        <li><div class="grow"><div><b>刷新状态</b></div><small>${state}</small></div></li>
+        <li><div class="grow"><div><b>刷新状态</b></div><small>${state}</small>${!s.running && s.result === 'error' ? App.scriptErrorDetail(s) : ''}</div></li>
       </ul>`;
   }
   async function setArtMode(mode) {
@@ -56,7 +56,7 @@
   }
   async function refreshArt() {
     const r = await artPost('/api/art-refresh', {});
-    if (!r?.ok) { App.toast(r?.error || '本地服务没有响应'); return; }
+    if (!r?.ok) { App.showScriptError('立绘刷新没能开始', { error: r?.error || '本地服务没有响应' }); loadArt(); return; }
     App.toast('开始刷新立绘（要联网）');
     await loadArt();
     let tries = 0;
@@ -64,7 +64,8 @@
       const s = await loadArt();
       if ((s && !s.running) || ++tries > 150) {
         clearInterval(timer);
-        if (s) App.toast(s.result === 'ok' ? '立绘已刷新，按 F5 刷新页面后生效' : '立绘刷新出错：' + (s.message || ''));
+        if (s?.result === 'ok') App.toast('立绘已刷新，按 F5 刷新页面后生效');
+        else if (s) App.showScriptError('立绘刷新失败', s);   // 弹出完整报错：原因、退出码、输出末尾、日志路径
       }
     }, 2000);
   }

@@ -183,7 +183,7 @@
     if (!r) return null;
     axesState().applied = { guide: guide.id, axis: result.index, at: r.createdAt, title: result.title, snapshot: App.snapshot.capturedAt };
     App.saveStore();
-    App.toast(`已按「${String(result.title).replace(/\s+/g, ' ').slice(0, 24)}」配装，计划已同步给 F10 助手${r.summary ? `：${r.summary}` : ''}。进游戏按 F10 →「穿戴」页一键穿戴，编辑队伍时「编队」页按计划上阵`);
+    App.toast(`已按「${String(result.title).replace(/\s+/g, ' ').slice(0, 24)}」配装，计划已同步给 F10 助手${r.summary ? `：${r.summary}` : ''}。进游戏按 F10 →「穿戴」页一键穿戴，编辑队伍或公会战编队时「编队」页按计划上阵`);
     App.dirty.add('axes'); App.dirty.add('home'); App.keepScroll = true; App.render();
     return r;
   };
@@ -193,7 +193,7 @@
     if (!r) return null;
     axesState().applied = { guide: guide.id, pvp: picks, at: r.createdAt, title: 'PVP 进攻 + 防守', snapshot: App.snapshot.capturedAt };
     App.saveStore();
-    App.toast(`已按进攻 + 防守两套配装，计划已同步给 F10 助手${r.summary ? `：${r.summary}` : ''}。进游戏按 F10 →「穿戴」页一键穿戴，编辑队伍时「编队」页按计划上阵`);
+    App.toast(`已按进攻 + 防守两套配装，计划已同步给 F10 助手${r.summary ? `：${r.summary}` : ''}。进游戏按 F10 →「穿戴」页一键穿戴，编辑队伍或公会战编队时「编队」页按计划上阵`);
     App.dirty.add('axes'); App.dirty.add('home'); App.keepScroll = true; App.render();
     return r;
   };
@@ -357,6 +357,45 @@
     clearTimeout(App.toastTimer);
     App.toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
   };
+
+  // ---------- 后台脚本报错（攻略库同步 / 立绘刷新）：弹窗和可展开详情都给退出码、输出末尾和完整日志路径，不只一行（12-17 社区评论 #34） ----------
+  // 数据来自 captures/guides/sync-status.json、art-status.json 的 error / message、exitCode、output、log（tools/app/LocalServer.cs、tools/guide-sync.mjs 写）
+  App.scriptErrorDetail = e => {
+    if (!e || (e.exitCode == null && !e.output && !e.log)) return '';
+    return `<details class="script-error"><summary>查看完整报错${e.exitCode != null ? `（退出码 ${esc(e.exitCode)}）` : ''}</summary>${e.output ? `<pre>${esc(e.output)}</pre>` : ''}${e.log ? `<small>完整日志：<code>${esc(e.log)}</code></small>` : ''}</details>`;
+  };
+  // 同时有几处失败（攻略库同步 + 立绘刷新）就叠几张卡，不互相盖掉；同一标题的卡换成最新的
+  App.showScriptError = (title, e) => {
+    if (!e) return;
+    let box = document.getElementById('script-error');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'script-error';
+      box.dataset.act = 'close-script-error';
+      document.body.appendChild(box);
+    }
+    [...box.querySelectorAll('.se-card')].filter(card => card.dataset.title === title).forEach(card => card.remove());
+    const card = document.createElement('div');
+    card.className = 'se-card';
+    card.dataset.title = title;
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-label', title);
+    card.innerHTML = `<header><b>${esc(title)}</b><button class="btn sm ghost" data-act="close-script-error">关闭</button></header>
+      <p class="se-why">${esc(e.error || e.message || '没有说明原因')}</p>
+      <p class="muted">${e.exitCode != null ? `退出码 ${esc(e.exitCode)}` : '脚本没能启动或没有退出码'}</p>
+      ${e.output ? `<pre>${esc(e.output)}</pre>` : ''}
+      ${e.log ? `<p class="muted">完整日志：<code>${esc(e.log)}</code>（「问题反馈」打包时会带上）</p>` : ''}`;
+    box.appendChild(card);
+  };
+  // 每次新的失败自动弹一次（按失败时间记在 App.store，重开页面不重复弹）
+  function popScriptError(title, e, at) {
+    if (!e || !at) return;
+    const seen = App.store.scriptErrorSeen ??= {};
+    if (seen[title] === at) return;
+    seen[title] = at;
+    App.saveStore();
+    App.showScriptError(title, e);
+  }
 
   // ---------- 装备详情抽屉 ----------
   App.openItem = instance => {
@@ -583,8 +622,9 @@
         : `<span class="st snap ${s.snapshot?.at ? (s.snapshot.stale ? 'warn' : 'ok') : 'warn'}" data-act="snap-now" title="${esc(snapTip)}"><i></i>${s.snapshot?.at ? `快照 ${hhmm(s.snapshot.at)}（${ago(s.snapshot.at)}）` : '还没有快照'}<b class="snap-go">⟳ 手动快照</b></span>`);
       const sync = s.guideSync;
       if (sync?.state === 'running') parts.push(st('warn', `正在同步攻略库${sync.step ? `：${esc(sync.step)}` : '…'}`));
-      else if (sync?.state === 'error') parts.push(st('bad', '攻略库同步失败', sync.error || ''));
+      else if (sync?.state === 'error') parts.push(`<span class="st bad" data-act="show-sync-error" title="${esc(`点击查看完整报错：${sync.error || ''}`)}"><i></i>攻略库同步失败</span>`);
       else parts.push(s.guides?.syncedAt ? st(Date.now() - time(s.guides.syncedAt) > 3 * 86400e3 ? 'warn' : 'ok', `攻略库 ${s.guides.count} 篇 · ${ago(s.guides.syncedAt)}同步`, sync?.changed?.length ? `本次更新：${sync.changed.map(c => c.title).join('、')}` : '打开规划器时自动增量同步') : st('warn', '攻略库未同步'));
+      if (s.artError) parts.push(`<span class="st bad" data-act="show-art-error" title="${esc(`点击查看完整报错：${s.artError.message || ''}`)}"><i></i>立绘刷新失败</span>`);
       const game = s.game?.running;
       const plugin = s.plugin?.state;
       parts.push(st(game ? 'ok' : '', game ? '游戏运行中' : '游戏未运行'));
@@ -665,6 +705,8 @@
     if (s?.game?.running) launchAt = 0; // 游戏出现了，「启动中」结束
     App.status = s;
     renderStatus(s);
+    if (s?.guideSync?.state === 'error') popScriptError('攻略库同步失败', s.guideSync, s.guideSync.finishedAt || s.guideSync.startedAt);
+    popScriptError('立绘刷新失败', s?.artError, s?.artError?.at);
     // 总览页的「助手连接」步骤和计划状态跟着服务状态变
     const key = JSON.stringify([s?.version, s?.game?.running, s?.plugin?.state, s?.snapshot?.at, s?.snapshot?.stale, s?.plan?.createdAt, s?.plan?.loaded, s?.guideSync?.state, App.launchPending()]);
     if (key !== App.statusKey) {
@@ -796,6 +838,14 @@
       if (name === 'goto') { location.hash = `#${target}`; return; }
       if (name === 'open-in-game') return App.openInGame(instance);
       if (name === 'snap-now') return App.requestSnapshot();
+      if (name === 'close-script-error') {   // 「关闭」只关这一张卡；点卡片外的暗处全部关掉
+        const box = document.getElementById('script-error');
+        if (act.tagName === 'BUTTON') { act.closest('.se-card')?.remove(); if (box && !box.querySelector('.se-card')) box.remove(); }
+        else if (event.target === act) box?.remove();
+        return;
+      }
+      if (name === 'show-sync-error') return App.showScriptError('攻略库同步失败', App.status?.guideSync);
+      if (name === 'show-art-error') return App.showScriptError('立绘刷新失败', App.status?.artError);
       if (name === 'update-apply') return App.applyUpdate();
       if (name === 'unlock') { App.unlock(instance); return App.openItem(instance); }
       if (name === 'lock-pick') { App.lock(instance, Number($('#lockWho').value)); return App.openItem(instance); }

@@ -14,7 +14,7 @@ using UnityEngine.EventSystems;
 // 游戏内配装助手（随 AccountSnapshot 插件加载，热键默认 F10，BepInEx 配置 [Assistant] Hotkey 可改）
 // 1. 读配装页同步来的 gear-plan.json，列出强化 / 精炼 / 洗练进度，洗练出结果时判断「达标停手 / 保留新的继续 / 取消继续」。
 //    洗练只做旁观：Harmony 只读取客户端发出的洗练请求与收到的结果，不改任何行为，点击仍由玩家完成。
-// 2. 按计划上阵：在游戏「编辑队伍」界面（TeamManageUI，编辑模式）里，用界面自己的移出 / 放入方法把计划阵容填进各队，不保存，由玩家点游戏的「确认」。
+// 2. 按计划上阵：在游戏「编辑队伍」界面（TeamManageUI，编辑模式；魔兽讨伐用它）或公会战「角色编队」（GuildRaidTeamSettingUI，0.1.14 起）里，用界面自己的移出 / 放入方法把计划阵容填进各队，不保存，由玩家点游戏的「确认」。
 // 3. 按队伍一键穿戴：走客户端自己的批量穿戴方法（与游戏「队伍装备」界面相同的两步：先从原主身上卸下，再整套穿上），执行前在游戏内列出全部变更并二次确认。
 // 4. 战术教材：读规划器同步的 tactic-guide.json（全部关卡），按场上角色认出是哪一关，逐回合换位、选技能 / 爆发、排出手顺序；不碰装备和配装计划。
 // 窗口（「格鲁菲终端」F10 面板）：分标签、按场景自动切页、深色主题，见 AssistantUI.cs；本文件只放各功能区块的内容。
@@ -107,6 +107,8 @@ public sealed partial class GearAssistant : MonoBehaviour
 
     // 按计划上阵状态
     TeamManageUI teamUI;
+    GuildRaidTeamSettingUI guildUI;   // 公会战「角色编队」界面（和 teamUI 二选一，公会战优先）
+    int guildPlanTeam;                // 公会战用计划里的哪一队（0 = 计划里第一支有人的队）
     bool teamEditing;
     List<string> lineupLines = new List<string>();
     int lineupChanges;
@@ -467,12 +469,8 @@ public sealed partial class GearAssistant : MonoBehaviour
         try
         {
             // 窗口隐藏时也要知道是否在编辑队伍界面
-            if (!gameReady) { teamUI = null; teamEditing = false; }
-            else if (!visible || plan == null)
-            {
-                teamUI = FindTeamUI();
-                teamEditing = teamUI != null && teamUI.ὫὨὮὫὢὯὧὯὬὪὧ;
-            }
+            if (!gameReady) { teamUI = null; guildUI = null; teamEditing = false; }
+            else if (!visible || plan == null) FindTeamScreens();
             var beat = new JObject();
             beat["at"] = DateTime.UtcNow.ToString("o");
             beat["plugin"] = "1.3.5 / 助手 " + AssistantVersion;
@@ -489,7 +487,7 @@ public sealed partial class GearAssistant : MonoBehaviour
             beat["viewError"] = viewError;
             beat["rerollHook"] = rerollHook;
             beat["visible"] = visible;
-            beat["screen"] = inBattle ? "战斗（第 " + battleTurn + " 回合）" : teamUI == null ? "" : (teamEditing ? "编辑队伍（编辑模式）" : "编辑队伍");
+            beat["screen"] = inBattle ? "战斗（第 " + battleTurn + " 回合）" : guildUI != null ? (teamEditing ? "公会战编队（编辑模式）" : "公会战编队") : teamUI == null ? "" : (teamEditing ? "编辑队伍（编辑模式）" : "编辑队伍");
             beat["battleStatus"] = battleStatus;
             beat["guideRounds"] = guideRounds.Count;
             beat["tactic"] = !inBattle || tactic == null ? (tactic == null ? "" : "已载入战术教材 " + ((JArray)tactic["stages"] ?? new JArray()).Count + " 关") : tacticStage >= 0 ? "认出战术教材第 " + tacticStage + " 关" : "场上角色对不上任何一关";
@@ -554,11 +552,10 @@ public sealed partial class GearAssistant : MonoBehaviour
         var gaps = new List<List<string>>();
         for (int i = 0; i < Teams().Count; i++) gaps.Add(Gaps(i));
         teamGaps = gaps;
-        teamUI = FindTeamUI();
-        teamEditing = teamUI != null && teamUI.ὫὨὮὫὢὯὧὯὬὪὧ;
-        if (teamUI == null) lineupStatus = "";
+        FindTeamScreens();
+        if (!TeamScreen) lineupStatus = "";
         lineupLines = new List<string>();
-        lineupChanges = teamUI == null ? 0 : LineupDiff(teamUI, lineupLines);
+        lineupChanges = guildUI != null ? GuildDiff(guildUI, lineupLines) : teamUI != null ? LineupDiff(teamUI, lineupLines) : 0;
         try { RefreshBattle(); } catch (Exception error) { battleLines = new List<string> { "读取战斗数据失败：" + error.Message }; Guard("RefreshBattle", error); }
         try { RefreshPvp(); } catch (Exception error) { pvpLines = new List<string> { "读取 PVP 阵形失败：" + error.Message }; Guard("RefreshPvp", error); }
     }
@@ -574,6 +571,15 @@ public sealed partial class GearAssistant : MonoBehaviour
         bool found = ui != null && ui.gameObject.activeInHierarchy;
         if (found != loggedTeamUI) { loggedTeamUI = found; log.LogInfo(found ? "检测到编辑队伍界面（编辑模式：" + ui.ὫὨὮὫὢὯὧὯὬὪὧ + "）" : "编辑队伍界面已关闭"); }
         return found ? ui : null;
+    }
+
+    // 公会战编队开着就只认它（它是另一套界面类，TeamManageUI 不会同时在用）；teamEditing 两种界面共用
+    bool TeamScreen { get { return teamUI != null || guildUI != null; } }
+    void FindTeamScreens()
+    {
+        guildUI = FindGuildUI();
+        teamUI = guildUI != null ? null : FindTeamUI();
+        teamEditing = guildUI != null ? guildUI.ὯὢὥὭὯὬὧὫὭὮὫ : teamUI != null && teamUI.ὫὨὮὫὢὯὧὯὬὪὧ;
     }
 
     JArray Lineups() { return plan == null ? new JArray() : (plan["lineups"] as JArray ?? new JArray()); }
@@ -634,8 +640,10 @@ public sealed partial class GearAssistant : MonoBehaviour
     {
         try
         {
+            var guild = FindGuildUI();
+            if (guild != null) { ApplyGuildLineup(guild); return; }
             var ui = FindTeamUI();
-            if (ui == null) { lineupStatus = "没有找到「编辑队伍」界面"; return; }
+            if (ui == null) { lineupStatus = "没有找到「编辑队伍」或公会战「角色编队」界面"; return; }
             if (!ui.ὫὨὮὫὢὯὧὯὬὪὧ) { lineupStatus = "请先在游戏里进入队伍编辑模式（出现「恢复 / 取消 / 确认」按钮时）再点"; return; }
             var decks = ui.ὧὫὢὡὩὪὡὧὭὥὠ;
             var planned = PlannedLineups(null);
@@ -680,6 +688,218 @@ public sealed partial class GearAssistant : MonoBehaviour
             lineupStatus = "上阵失败：" + (error.InnerException ?? error).Message;
             log.LogError(error);
         }
+    }
+
+    // ---------- 按计划上阵：公会战「角色编队」（GuildRaidTeamSettingUI） ----------
+    // 公会战只有一支队：自己的角色，加上打首领时最多 2 个支援角色，合计最多 7 人（ὯὭὬὡὦὫὠὦὬὣὡ.ὠὯὧὤὦὩὫὭὦὦὧ），同一角色（UniqueCharId）只能上一个。
+    // 计划阵容按队伍号分，这里取一支（默认计划里第一支有人的队，F10 里可切换）。
+    // 放入走界面自己的 OnSelected（和点左下角色列表相同，界面自己挑第一个空格），移出走 OnUnselected（和编辑模式下点队伍格子相同），
+    // 都不发包、不保存，由玩家点游戏的「确认」。OnSelected 遇到满员、同一角色、服装被禁用会弹窗或不接受，这里先按同样的条件判断，放不进的写原因。
+    bool loggedGuildUI;
+    GuildRaidTeamSettingUI FindGuildUI()
+    {
+        // 公会战编队由界面管理器打开（GuildRaidTab_Battle 等），管理器查得到就不再全场景查找，免得每次刷新多扫一遍场景
+        GuildRaidTeamSettingUI ui = null;
+        bool managerOk = true;
+        try { ui = ὨὡὨὩὪὩὦὯὣὩὣ.ὦὠὫὦὫὢὮὬὥὤὭ<GuildRaidTeamSettingUI>(); } catch { managerOk = false; }
+        if (!managerOk) ui = UnityEngine.Object.FindObjectOfType<GuildRaidTeamSettingUI>();
+        bool found = ui != null && ui.gameObject.activeInHierarchy;
+        if (found != loggedGuildUI) { loggedGuildUI = found; log.LogInfo(found ? "检测到公会战角色编队界面（编辑模式：" + ui.ὯὢὥὭὯὬὧὫὭὮὫ + "）" : "公会战角色编队界面已关闭"); }
+        return found ? ui : null;
+    }
+
+    // 计划里有人的队伍号（从小到大）
+    List<int> GuildTeams()
+    {
+        var teams = new List<int>();
+        foreach (var token in Lineups())
+        {
+            var lineup = token as JObject;
+            var chars = lineup == null ? null : lineup["chars"] as JArray;
+            int team = lineup == null ? 0 : IntOr(lineup["team"], 0);
+            if (team > 0 && chars != null && chars.Count > 0 && !teams.Contains(team)) teams.Add(team);
+        }
+        teams.Sort();
+        return teams;
+    }
+
+    int GuildTeamNow()
+    {
+        var teams = GuildTeams();
+        if (teams.Count == 0) return 0;
+        return teams.Contains(guildPlanTeam) ? guildPlanTeam : teams[0];
+    }
+
+    static int GuildUnique(ὫὡὢὠὤὢὧὪὩὯὫ data)
+    {
+        try { CharTable table = data.ὡὤὭὭὫὪὫὨὩὮὢ(); return table == null ? 0 : table.UniqueCharId; } catch { return 0; }
+    }
+
+    static int UniqueOf(long who)
+    {
+        try
+        {
+            CharDBInfo character;
+            if (!Roster().TryGetValue(who, out character)) return 0;
+            var table = (CharTable)AccountSnapshot.Call("ὫὡὩὤὭὠὦὯὦὤὠ", "ὩὠὩὢὫὠὡὠὥὨὦ", character.Id);
+            return table == null ? 0 : table.UniqueCharId;
+        }
+        catch { return 0; }
+    }
+
+    static string GuildName(ὫὡὢὠὤὢὧὪὩὯὫ data)
+    {
+        var mine = data as ὥὨὤὢὩὭὧὦὨὡὫ;
+        if (mine != null) return CharName(mine.ὨὥὤὦὩὣὢὦὨὣὢ);
+        try { CharTable table = data.ὡὤὭὭὫὪὫὨὩὮὢ(); return AccountSnapshot.Label(table.CharNameTextId) + "（支援）"; } catch { return "支援角色"; }
+    }
+
+    // 公会战首领禁用的服装（和角色列表上的「禁用」标记同一个判断）：当前服装被禁用、又没有可换的服装时，游戏不让选
+    static bool GuildBanned(CharDBInfo character, out bool replaceable)
+    {
+        replaceable = false;
+        try
+        {
+            var info = ὯὭὬὡὦὫὠὦὬὣὡ.ὦὩὯὪὦὡὨὦὭὢὭ;
+            HashSet<int> set = info == null ? null : info.ὢὭὩὨὠὡὣὭὣὦὬ;
+            if (set == null || set.Count == 0) return false;
+            // 这个函数返回值元组，C# 5 接不住，用反射调用再取 Item1 / Item2
+            object result = typeof(ὡὨὧὩὫὡὣὮὪὡὭ).GetMethod("ὨὡὭὮὬὩὨὡὫὢὭ", Any).Invoke(null, new object[] { character, set });
+            bool banned = (bool)result.GetType().GetField("Item1").GetValue(result);
+            replaceable = result.GetType().GetField("Item2").GetValue(result) != null;
+            return banned;
+        }
+        catch { return false; }
+    }
+
+    sealed class GuildPick
+    {
+        public int Team;
+        public List<long> Want = new List<long>();
+        public List<ὫὡὢὠὤὢὧὪὩὯὫ> Drop = new List<ὫὡὢὠὤὢὧὪὩὯὫ>();
+        public List<long> Add = new List<long>();
+        public List<string> Notes = new List<string>();
+    }
+
+    // 算公会战这一队要移出谁、放入谁：不在计划里的自己的角色移出；支援角色和计划里的角色是同一人时移出，人数超过上限时从后往前让出
+    GuildPick GuildPlan(GuildRaidTeamSettingUI ui)
+    {
+        var pick = new GuildPick { Team = GuildTeamNow() };
+        if (pick.Team == 0) return pick;
+        var roster = Roster();
+        foreach (var token in Lineups())
+        {
+            var lineup = token as JObject;
+            if (lineup == null || IntOr(lineup["team"], 0) != pick.Team) continue;
+            foreach (var entry in (lineup["chars"] as JArray ?? new JArray()))
+            {
+                long who;
+                if (!(entry is JObject) || !long.TryParse((string)entry["char"], out who)) continue;
+                CharDBInfo character;
+                if (!roster.TryGetValue(who, out character)) { pick.Notes.Add((string)entry["name"] + "：角色不在当前账号，跳过"); continue; }
+                if (!pick.Want.Contains(who)) pick.Want.Add(who);
+            }
+        }
+        var wantUnique = new HashSet<int>(pick.Want.Select(UniqueOf).Where(id => id != 0));
+        var keep = new List<ὫὡὢὠὤὢὧὪὩὯὫ>();
+        foreach (var data in ui.ὩὭὡὧὧὠὡὯὯὠὦ.ToList())
+        {
+            var mine = data as ὥὨὤὢὩὭὧὦὨὡὫ;
+            if (mine != null) { if (pick.Want.Contains(mine.ὨὥὤὦὩὣὢὦὨὣὢ)) keep.Add(data); else pick.Drop.Add(data); continue; }
+            int unique = GuildUnique(data);
+            if (unique != 0 && wantUnique.Contains(unique)) { pick.Drop.Add(data); pick.Notes.Add(GuildName(data) + "：和计划里的角色是同一人，要移出"); continue; }
+            keep.Add(data);
+        }
+        pick.Add = pick.Want.Where(who => !keep.Any(data => { var mine = data as ὥὨὤὢὩὭὧὦὨὡὫ; return mine != null && mine.ὨὥὤὦὩὣὢὦὨὣὢ == who; })).ToList();
+        int cap = ὯὭὬὡὦὫὠὦὬὣὡ.ὠὯὧὤὦὩὫὭὦὦὧ();
+        int over = keep.Count + pick.Add.Count - cap;
+        for (int i = keep.Count - 1; i >= 0 && over > 0; i--)
+        {
+            if (keep[i] is ὥὨὤὢὩὭὧὦὨὡὫ) continue;
+            pick.Drop.Add(keep[i]);
+            pick.Notes.Add(GuildName(keep[i]) + "：给计划里的角色让出位置（公会战最多 " + cap + " 人）");
+            keep.RemoveAt(i);
+            over--;
+        }
+        if (over > 0)
+        {
+            pick.Notes.Add("计划 " + pick.Want.Count + " 人，超过公会战 " + cap + " 人上限，最后 " + over + " 人放不进");
+            pick.Add = pick.Add.Take(Math.Max(0, pick.Add.Count - over)).ToList();
+        }
+        foreach (long who in pick.Add.ToList())
+        {
+            bool replaceable;
+            if (!GuildBanned(roster[who], out replaceable)) continue;
+            if (replaceable) { pick.Notes.Add(CharName(who) + "：当前服装本期首领禁用，放入后保存时游戏会要求换成可用的服装"); continue; }
+            pick.Notes.Add(CharName(who) + "：本期首领禁用了这个角色的服装（没有可换的），游戏不让上阵，跳过");
+            pick.Add.Remove(who);
+        }
+        return pick;
+    }
+
+    int GuildDiff(GuildRaidTeamSettingUI ui, List<string> lines)
+    {
+        var teams = GuildTeams();
+        if (teams.Count == 0) return 0;
+        var pick = GuildPlan(ui);
+        lines.Add("公会战只有一支队，用计划队伍 " + pick.Team + (teams.Count > 1 ? "（计划里有 " + teams.Count + " 队，可在上面切换）" : ""));
+        lines.AddRange(pick.Notes);
+        int changes = pick.Drop.Count + pick.Add.Count;
+        var now = ui.ὩὭὡὧὧὠὡὯὯὠὦ.Select(GuildName).ToArray();
+        var want = pick.Want.Select(CharName).ToArray();
+        if (changes == 0) lines.Add("队伍：已与计划一致");
+        else lines.Add("队伍：" + (now.Length == 0 ? "空" : string.Join("、", now)) + " → " + (want.Length == 0 ? "空" : string.Join("、", want)));
+        return changes;
+    }
+
+    // 游戏角色列表里现成的那一项（服装为 0 或就是当前穿的服装，选中时不会触发换装）；列表还没建好就按游戏自己的写法新建一项
+    static ὥὨὤὢὩὭὧὦὨὡὫ GuildCandidate(GuildRaidTeamSettingUI ui, long who, CharDBInfo character)
+    {
+        try
+        {
+            var field = typeof(GuildRaidTeamSettingUI).GetField("ὦὪὢὠὬὬὧὦὣὠὢ", BindingFlags.NonPublic | BindingFlags.Instance);
+            var lists = field == null ? null : field.GetValue(ui) as Dictionary<ὣὡὢὡὩὡὨὥὣὣὭ, List<ὫὡὢὠὤὢὧὪὩὯὫ>>;
+            List<ὫὡὢὠὤὢὧὪὩὯὫ> list;
+            if (lists != null && lists.TryGetValue(ὣὡὢὡὩὡὨὥὣὣὭ.MY_CHAR, out list) && list != null)
+                foreach (var data in list)
+                {
+                    var mine = data as ὥὨὤὢὩὭὧὦὨὡὫ;
+                    if (mine != null && !mine.ὠὧὧὬὧὫὢὠὡὬὥ && mine.ὨὥὤὦὩὣὢὦὨὣὢ == who && (mine.ὢὥὨὧὦὠὭὫὧὯὦ == 0L || mine.ὢὥὨὧὦὠὭὫὧὯὦ == character.UseCostume)) return mine;
+                }
+        }
+        catch { }
+        return new ὥὨὤὢὩὭὧὦὨὡὫ(ὣὡὢὡὩὡὨὥὣὣὭ.MY_CHAR, false, 0, 0, who, 0L);
+    }
+
+    void ApplyGuildLineup(GuildRaidTeamSettingUI ui)
+    {
+        if (!ui.ὯὢὥὭὯὬὧὫὭὮὫ) { lineupStatus = "请先在公会战「角色编队」里进入编辑模式（出现「恢复 / 取消 / 确认」按钮时）再点"; return; }
+        var pick = GuildPlan(ui);
+        if (pick.Team == 0) { lineupStatus = "计划里没有阵容：在格鲁菲终端「配队」页重新同步一次"; return; }
+        log.LogInfo("按计划上阵（公会战）：计划队伍 " + pick.Team + "，移出 " + pick.Drop.Count + " 人，放入 " + pick.Add.Count + " 人");
+        // 第一步：移出（OnUnselected 只改界面的已选列表，格子统一由 UpdateGrid 按已选列表重画）
+        foreach (var data in pick.Drop) ui.OnUnselected(data);
+        if (pick.Drop.Count > 0) ui.UpdateGrid(true);
+        // 第二步：按计划顺序放入，界面自己挑第一个空格
+        var roster = Roster();
+        int cap = ὯὭὬὡὦὫὠὦὬὣὡ.ὠὯὧὤὦὩὫὭὦὦὧ();
+        int added = 0;
+        var failed = new List<string>();
+        foreach (long who in pick.Add)
+        {
+            var selected = ui.ὩὭὡὧὧὠὡὯὯὠὦ;
+            if (selected.Count >= cap) { failed.Add(CharName(who) + "（已满 " + cap + " 人）"); continue; }
+            int unique = UniqueOf(who);
+            if (unique != 0 && selected.Any(data => GuildUnique(data) == unique)) { failed.Add(CharName(who) + "（队里已有同一角色）"); continue; }
+            int before = selected.Count;
+            ui.OnSelected(GuildCandidate(ui, who, roster[who]));
+            if (ui.ὩὭὡὧὧὠὡὯὯὠὦ.Count > before) added++;
+            else failed.Add(CharName(who) + "（界面没有接受）");
+        }
+        nextView = 0f;
+        lineupStatus = "公会战：移出 " + pick.Drop.Count + " 人，放入 " + added + " 人" + (failed.Count > 0 ? "；没放进：" + string.Join("、", failed.ToArray()) : "")
+            + "。检查站位后点游戏右下角「确认」保存；不满意点「恢复」或「取消」。";
+        log.LogInfo(lineupStatus);
     }
 
     JArray Teams() { return plan == null ? new JArray() : (plan["teams"] as JArray ?? new JArray()); }

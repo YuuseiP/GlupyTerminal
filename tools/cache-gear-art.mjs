@@ -1,27 +1,44 @@
+// 立绘索引：从 BD2DB 公开图鉴抓角色 / 服装 / 装备图，只补还没有的，写 assets/gear/index.js。终端「立即刷新立绘」和游戏版本变了时自动跑（tools/app/LocalServer.cs StartArtRefresh）。
+// 联网走 gk-fetch.mjs：先直连，连不上（node 不读 Windows 系统代理）改走终端本地中转；图片按二进制原样传。
+// 出错时打出完整原因再以退出码 1 结束：12-17 玩家只看到「Node.js v26.15.0」，就是这里 fetch 超时没接住（社区评论 #34）。
 import { writeFile, mkdir, stat, rename } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { gkFetch, reasonOf } from './gk-fetch.mjs';
 
-if (process.argv.length !== 2) throw Error('图鉴缓存只接受公开索引，无需账号文件');
 const output = resolve('assets', 'gear');
 const site = 'https://browndust2-db.souseha.com';
 const images = 'https://image-bd2db.souseha.com';
 const thumbnails = 'https://img-bd2db.souseha.com/images';
-const sourceCode = await (await request(`${site}/cn/weapons`)).text();
+
+// 抓一个网址，失败再试一次（404 和「很久都连不上」不再试）；报错写明域名和原因，原始错误留在 cause
+async function request(url, { binary = false } = {}) {
+  const host = new URL(url).host;
+  let last;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await gkFetch(url, { binary });
+      if (!res.ok) throw Object.assign(new Error(`${host} 返回 HTTP ${res.status}${res.note ?? ''}：${url}`), { status: res.status });
+      return res;
+    } catch (error) {
+      last = error.status || error.message.includes(host) ? error : new Error(`${host}：${reasonOf(error)}`, { cause: error });
+      if (error.status === 404 || error.giveUp) break;
+      if (attempt === 0) await new Promise(done => setTimeout(done, 1000));
+    }
+  }
+  throw last;
+}
+
+try {
+if (process.argv.length !== 2) throw Error('图鉴缓存只接受公开索引，无需账号文件');
+const sourceCode = (await request(`${site}/cn/weapons`)).text;
 const mainPath = sourceCode.match(/\bsrc="(\/assets\/main-[\w-]+\.js)"/)?.[1];
 if (!mainPath) throw Error('找不到 BD2DB 公开数据入口');
-const main = await (await request(site + mainPath)).text();
-
-async function request(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
-  if (!response.ok) throw Error(`${response.status} ${url}`);
-  return response;
-}
+const main = (await request(site + mainPath)).text;
 
 async function publicData(prefix) {
   const path = main.match(new RegExp(`assets/${prefix}-[\\w-]+\\.js`))?.[0];
   if (!path) throw Error(`找不到公开索引 ${prefix}`);
-  const source = await (await request(`${site}/${path}`)).text();
-  return source;
+  return (await request(`${site}/${path}`)).text;
 }
 
 const [characters, equipment] = await Promise.all([publicData('db-characters'), publicData('db-weapons')]);
@@ -73,7 +90,7 @@ await Promise.all(Array.from({ length: 10 }, async () => {
     let found = false;
     for (const url of jobs.get(key)) {
       try {
-        const bytes = Buffer.from(await (await request(url)).arrayBuffer());
+        const bytes = (await request(url, { binary: true })).bytes;
         if (bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WEBP') continue;
         await writeFile(`${destination}.tmp`, bytes);
         await rename(`${destination}.tmp`, destination);
@@ -93,3 +110,11 @@ await writeFile(join(output, 'index.js.tmp'), `globalThis.BD2Art = ${JSON.string
 await rename(join(output, 'index.js.tmp'), join(output, 'index.js'));
 console.log(`本地图像 ${used.size - missing.size}/${used.size}，失败 ${missing.size}`);
 if (missing.size) console.log([...missing].join('\n'));
+} catch (error) {
+  // 完整原因（含调用栈和 cause）进日志 captures/logs/art-refresh.log；最后一行是给状态栏的一句话
+  console.error(error?.stack ?? String(error));
+  for (let cause = error?.cause; cause; cause = cause.cause) console.error(`原因：${cause?.stack ?? cause}`);
+  console.error(`立绘刷新失败：${error?.message ?? error}`);
+  process.exitCode = 1;   // 不立刻 process.exit：让上面的输出写完；排着队的连接还拖着进程时，2 秒后强制退出
+  setTimeout(() => process.exit(1), 2000).unref();
+}

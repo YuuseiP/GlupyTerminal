@@ -1,5 +1,15 @@
 # 更新记录 / Changelog
 
+## 0.1.9 · 2026-12-17
+
+公会战编队可以按计划一键放入角色；后台脚本出错时弹出完整报错。Guild raid lineups can be filled from the plan in one click; background script errors now show the full output.
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.1.9 · 游戏内助手插件 `AccountSnapshot.dll` 0.1.14（关掉游戏后终端会自动换上 / the terminal installs it once the game is closed）· 魂之盘决策程序（`runtime\soul\soul-decide.exe`，没有变化 / unchanged）· 便携 Node.js（`runtime\node\node.exe`）· BepInEx 5.4.22 x64 官方原版（`runtime\bepinex\`）· 适配的游戏客户端与 0.1.8 相同（2.41.12）/ same supported game client as 0.1.8 (2.41.12)。0.0.5 及以上会自动更新 / 0.0.5 and newer update themselves.
+
+- 新功能：公会战「角色编队」也能用 F10「编队」页的「按计划放入角色」。照游戏自己的规则放：一支队最多 7 人、支援最多 2 个、同一角色只上一个、本期首领禁用且没有可换服装的跳过；放不进的写明原因。只放人不保存，检查后点游戏右下角「确认」；站位是游戏挑的第一个空格，需要自己拖。计划里有多支队时可以切换用哪一队。New: the "按计划放入角色" button on the F10 "编队" page now works in the guild raid lineup screen too. It follows the game's own rules (one team of up to 7, at most 2 supporters, no duplicate characters, characters banned for this boss without another outfit are skipped) and explains anything it could not place. Nothing is saved until you press the game's "确认"; positions are the first free slots the game picks, so drag them where you want. If the plan has several teams, you can choose which one to use.
+- 修复：立绘刷新连 BD2DB 超时时，终端只显示「立绘刷新出错：Node.js v26.15.0」。原因是脚本没处理超时就崩溃了，终端又只取了输出的最后一行（Node 的版本号）。现在超时会重试一次，直连不通就和攻略库同步一样改走终端中转（跟随系统代理），报错写明连不上哪个网站、为什么。Fixed: when the artwork refresh timed out reaching BD2DB, the terminal only showed "立绘刷新出错：Node.js v26.15.0": the script crashed on the timeout and the terminal kept only the last line of output (Node's version). Timeouts are now retried once, a failed direct connection falls back to the terminal relay (which follows the system proxy) like the guide sync, and the error names the site and the reason.
+- 改进：攻略库同步、立绘刷新失败时自动弹出报错窗口，写出原因、退出码、输出末尾和完整日志的位置；状态栏的失败提示点开也能看。错误提示永远不会只剩一个 Node 版本号。Improved: when the guide sync or artwork refresh fails, a popup shows the reason, exit code, the end of the output and where the full log is; the failure badge in the status bar opens it too. An error message is never just a Node version any more.
+- 已知情况：公会战编队只过了离线测试，还没在真游戏里放过。Good to know: the guild raid lineup has only passed offline tests and has not been tried in the live game yet.
 ## 0.1.8 · 2026-12-17
 
 适配更新后的游戏客户端 2.41.12。Support for the updated game client 2.41.12.

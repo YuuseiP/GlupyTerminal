@@ -31,7 +31,21 @@ public sealed class SoulDecider
     Process process;
     string tablesSeen = "";   // 正开着的进程读的是哪一份数据表
     DateTime usedAt;
-    string lastError = "", failed = "";
+    string failed = "";
+    // 决策程序 stderr 的最后 40 行（以前只留第一行，崩溃时看不到真正的原因）：它退出时整段写进报错
+    readonly Queue<string> errorLines = new Queue<string>();
+    const int ErrorTailLines = 40;
+
+    string ErrorTail()
+    {
+        lock (errorLines) return string.Join("\n", errorLines.ToArray());
+    }
+
+    string WithErrorTail(string text)
+    {
+        string tail = ErrorTail();
+        return tail == "" ? text : text + "，它最后的输出：\n" + tail;
+    }
     readonly object policyLock = new object();
     readonly Dictionary<string, object> used = new Dictionary<string, object>(), broken = new Dictionary<string, object>();   // 大关 → 这个进程实际用的打法；大关（或 *）→ 网络加载失败的原因
     int lastD, lastS, lastLife, lastReload;
@@ -196,7 +210,7 @@ public sealed class SoulDecider
             process.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
             process.StandardInput.BaseStream.Flush();
         }
-        catch (IOException) { throw new InvalidOperationException("决策程序已经退出" + (lastError == "" ? "" : "：" + lastError)); }
+        catch (IOException) { throw new InvalidOperationException(WithErrorTail("决策程序已经退出")); }
         var output = process.StandardOutput;
         var read = Task.Factory.StartNew(() => output.ReadLine());
         if (!read.Wait(AnswerSeconds * 1000)) throw new TimeoutException("决策程序 " + AnswerSeconds + " 秒没有回答");
@@ -205,7 +219,7 @@ public sealed class SoulDecider
         {
             string code = "";
             try { if (process.WaitForExit(3000)) code = "，退出码 " + process.ExitCode; } catch { }
-            throw new InvalidOperationException("决策程序中途退出了" + code + (lastError == "" ? "" : "：" + lastError));
+            throw new InvalidOperationException(WithErrorTail("决策程序中途退出了" + code));
         }
         if (line[0] != '{' || line[line.Length - 1] != '}') throw new InvalidDataException("决策程序的回答不是 JSON：" + line.Substring(0, Math.Min(80, line.Length)));
         return line;
@@ -243,7 +257,7 @@ public sealed class SoulDecider
         info.EnvironmentVariables["SOUL_THREADS"] = threads.ToString();
         info.EnvironmentVariables["DOTNET_PROCESSOR_COUNT"] = threads.ToString();
         info.EnvironmentVariables["DOTNET_GCgen0size"] = "0x10000000";
-        lastError = "";
+        lock (errorLines) errorLines.Clear();
         lock (policyLock) { used.Clear(); broken.Clear(); }
         process = new Process { StartInfo = info };
         process.ErrorDataReceived += (sender, e) =>
@@ -251,7 +265,7 @@ public sealed class SoulDecider
             if (string.IsNullOrWhiteSpace(e.Data)) return;
             var fallback = Regex.Match(e.Data, "加载失败，第 (\\d+|\\*) 组改用 sim：(.*)$");
             if (fallback.Success) { lock (policyLock) broken[fallback.Groups[1].Value] = fallback.Groups[2].Value.Trim(); log("⚠ 魂之盘" + Regex.Replace(e.Data.Trim(), "^[\\d:]+ ", "")); }
-            else if (lastError == "") lastError = e.Data.Trim();
+            else lock (errorLines) { errorLines.Enqueue(e.Data.TrimEnd()); while (errorLines.Count > ErrorTailLines) errorLines.Dequeue(); }
         };
         try { process.Start(); }
         catch (Exception error) { process = null; throw new FileLoadException("决策程序打不开（可能被杀毒软件拦了）：" + error.Message); }

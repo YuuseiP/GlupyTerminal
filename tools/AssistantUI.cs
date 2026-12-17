@@ -18,7 +18,7 @@ public sealed partial class GearAssistant
     const int TabHome = 0, TabDaily = 1, TabGrow = 2, TabWear = 3, TabTeam = 4, TabBattle = 5, TabFish = 6;
     static readonly string[] TabNames = { "总览", "日常", "养成", "穿戴", "编队", "战斗", "钓鱼" };
     const int WindowId = 0x47524C46;
-    internal const string AssistantVersion = "0.1.13";   // 页脚、心跳、版本守卫弹窗都用这个（0.0.1 = 首个公开版，内部开发版号到 0.6.12 为止）
+    internal const string AssistantVersion = "0.1.14";   // 页脚、心跳、版本守卫弹窗都用这个（0.0.1 = 首个公开版，内部开发版号到 0.6.12 为止）
     const float TitleHeight = 38f, FooterHeight = 18f, MinWidth = 420f, MinHeight = 320f;
 
     int tab = TabHome;
@@ -538,7 +538,7 @@ public sealed partial class GearAssistant
                 if (confirmTeam >= 0 || doomConfirm || sendQueue != null || doomQueue != null || verifyKind != 0) return Dot(HexWarn);
                 return "";
             case TabTeam:
-                if ((teamUI != null && teamEditing && lineupChanges > 0) || (pvpMode && pvpDeck && pvpChanges > 0)) return Dot(HexWarn);
+                if ((TeamScreen && teamEditing && lineupChanges > 0) || (pvpMode && pvpDeck && pvpChanges > 0)) return Dot(HexWarn);
                 return "";
             case TabBattle:
                 if (inBattle && !pvpMode && guideTeam >= 0 && guideRounds.Count > 0) return Dot(HexWarn);
@@ -636,7 +636,7 @@ public sealed partial class GearAssistant
         switch (where)
         {
             case "battle": case "pvp": return TabBattle;
-            case "team": case "pvpdeck": return TabTeam;
+            case "team": case "guild": case "pvpdeck": return TabTeam;
             case "fish": return TabFish;
         }
         return -1;
@@ -655,6 +655,7 @@ public sealed partial class GearAssistant
             if (pvp) return pvpDeck ? "pvpdeck" : "pvp";
             return "battle";
         }
+        if (guildUI != null) return "guild";
         if (teamUI != null) return "team";
         return "lobby";
     }
@@ -668,6 +669,7 @@ public sealed partial class GearAssistant
             case "pvp": return "镜中之战（战斗）";
             case "pvpdeck": return "镜中之战 · 阵形编辑";
             case "team": return editing ? "编辑队伍（编辑模式）" : "编辑队伍";
+            case "guild": return editing ? "公会战编队（编辑模式）" : "公会战编队";
             case "lobby": return "大厅 / 其他界面";
         }
         return "—";
@@ -779,8 +781,8 @@ public sealed partial class GearAssistant
 
             string team; Color teamColor = Color.white;
             if (pvpMode && pvpDeck) { team = "镜中之战" + (pvpDefense ? "防守" : "进攻") + "阵形编辑中" + (pvpChanges > 0 ? "，和攻略差 " + pvpChanges + " 处" : ""); if (pvpChanges > 0) teamColor = CWarn; }
-            else if (teamUI != null) { team = !teamEditing ? "编辑队伍界面已打开（先进编辑模式）" : lineupChanges > 0 ? "编辑队伍：和计划差 " + lineupChanges + " 处" : "编辑队伍：和计划一致"; if (teamEditing && lineupChanges > 0) teamColor = CWarn; }
-            else if (Lineups().Count > 0) team = "计划 " + Lineups().Count + " 队阵容，打开编辑队伍界面即可一键放入";
+            else if (TeamScreen) { string where = guildUI != null ? "公会战编队" : "编辑队伍"; team = !teamEditing ? where + "界面已打开（先进编辑模式）" : lineupChanges > 0 ? where + "：和计划差 " + lineupChanges + " 处" : where + "：和计划一致"; if (teamEditing && lineupChanges > 0) teamColor = CWarn; }
+            else if (Lineups().Count > 0) team = "计划 " + Lineups().Count + " 队阵容，打开编辑队伍或公会战「角色编队」界面即可一键放入";
             else { team = "计划里没有阵容"; teamColor = CMuted; }
             GoRow("编队", team, teamColor, TabTeam);
 
@@ -876,14 +878,32 @@ public sealed partial class GearAssistant
     {
         bool deck = pvpMode && pvpDeck;
         if (deck) Card(pvpChanges > 0 ? sFocus : sCard, "镜中之战", () => DrawPvp(CGood, CWarn, CBad, CMuted));
-        if (teamUI != null) Card(teamEditing && lineupChanges > 0 ? sFocus : sCard, "按计划上阵", DrawLineup);
+        if (TeamScreen) Card(teamEditing && lineupChanges > 0 ? sFocus : sCard, "按计划上阵", DrawLineup);
         else if (!deck) Card(sCard, "按计划上阵", DrawLineupIdle);
     }
 
     // 按计划上阵：游戏「编辑队伍」界面开着时
     void DrawLineup()
     {
-        Heading("按计划上阵（编辑队伍界面）");
+        Heading(guildUI != null ? "按计划上阵（公会战角色编队）" : "按计划上阵（编辑队伍界面）");
+        if (guildUI != null)
+        {
+            // 公会战只有一支队：计划里有多支队时选用哪一支
+            var teams = GuildTeams();
+            if (teams.Count > 1)
+            {
+                int now = GuildTeamNow();
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("用计划里的", Colored(Color.white, false), GUILayout.ExpandWidth(false));
+                foreach (int team in teams)
+                {
+                    GUI.enabled = team != now;
+                    if (GUILayout.Button("队伍 " + team, GUILayout.ExpandWidth(false))) { guildPlanTeam = team; lineupStatus = ""; nextView = 0f; }
+                }
+                GUI.enabled = true;
+                GUILayout.EndHorizontal();
+            }
+        }
         GUI.enabled = teamEditing && lineupChanges > 0;
         if (GUILayout.Button(lineupChanges > 0 ? "按计划放入角色（不保存，需点游戏「确认」）" : "阵容已与计划一致", PrimaryButton())) ApplyLineup();
         GUI.enabled = true;
@@ -899,7 +919,7 @@ public sealed partial class GearAssistant
     void DrawLineupIdle()
     {
         Heading("按计划上阵");
-        GUILayout.Label("打开游戏的「编辑队伍」界面并进入编辑模式，这里会自动切过来，出现「按计划放入角色」按钮（不保存，需点游戏「确认」）。", Colored(Color.white, false));
+        GUILayout.Label("打开游戏的「编辑队伍」界面（魔兽讨伐）或公会战的「角色编队」界面并进入编辑模式，这里会自动切过来，出现「按计划放入角色」按钮（不保存，需点游戏「确认」）。公会战只有一支队，默认用计划里的第一队，可在这一页切换。", Colored(Color.white, false));
         if (plan == null) { GUILayout.Label("还没有配装计划：打开「格鲁菲终端.exe」，在「配队」页选一条轴同步过来。", Colored(CMuted, false)); return; }
         var lineups = Lineups();
         if (lineups.Count == 0) GUILayout.Label("计划里没有阵容：在格鲁菲终端「配队」页重新同步一次。", Colored(CMuted, false));

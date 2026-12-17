@@ -1335,7 +1335,7 @@ guard('安装路径', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd2 路径-'));
   try {
     fs.mkdirSync(path.join(dir, 'tools')); fs.mkdirSync(path.join(dir, 'captures', 'guides'), { recursive: true });
-    for (const f of ['guide-sync.mjs', 'gk-fetch.mjs']) fs.copyFileSync(path.join(tools, f), path.join(dir, 'tools', f));
+    for (const f of ['guide-sync.mjs', 'gk-fetch.mjs', 'script-output.mjs']) fs.copyFileSync(path.join(tools, f), path.join(dir, 'tools', f));
     fs.writeFileSync(path.join(dir, 'captures', 'guides', 'sync.lock'), '0');
     const r = spawnSync(process.execPath, [path.join(dir, 'tools', 'guide-sync.mjs')], { encoding: 'utf8', timeout: 20000, windowsHide: true });
     /已有同步在运行/.test(r.stdout) ? ok('安装在带中文和空格的文件夹里，同步脚本能找对位置') : fail(`带中文和空格的文件夹里同步脚本找错位置：${(r.stdout + r.stderr).trim().slice(0, 200)}`);
@@ -1405,6 +1405,61 @@ try {
   if (!/static bool GameKeeHost[\s\S]{0,200}EndsWith\("\.gamekee\.com"/.test(server) || !/!GameKeeHost\(uri\)\) \{ SendJson\(stream, 403/.test(server)) problems.push('中转没有限制只访问 gamekee.com');
   problems.length ? fail(`GameKee 连接：${sample(problems)}`) : ok('攻略库脚本直连不通会改走终端中转，两条路都不通时说清原因');
 } catch (error) { fail(`GameKee 连接：检查没跑完：${error.message}`); }
+
+// ---------- 后台脚本崩溃时报出真正的原因，不是「Node.js v26.15.0」；弹窗有退出码、输出末尾和日志路径（12-17，社区评论 #34：立绘刷新 fetch 超时没接住） ----------
+head('脚本报错');
+try {
+  const tools = path.join(ROOT, 'tools'), problems = [];
+  const { crashLine, outputTail, PATTERNS } = await import(pathToFileURL(path.join(tools, 'script-output.mjs')));
+  // 真的让 node 以各种方式崩溃，拿它的原始输出来认
+  const crash = code => { const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 20000, windowsHide: true }); return { text: `${r.stdout}\n${r.stderr}`, code: r.status ?? 1 }; };
+  const cases = [
+    ['抛出字符串', `throw '炸了'`, '炸了'],
+    ['等待超时 DOMException', `await new Promise((_, no) => setTimeout(() => no(new DOMException('The operation was aborted due to timeout', 'TimeoutError')), 1))`, 'TimeoutError'],
+    ['拒绝的不是 Error', `Promise.reject({ a: 1 })`, 'UnhandledPromiseRejection'],
+    ['空信息的 Error', `throw new Error('')`, 'Error'],
+    ['信息以换行开头', `throw new Error('\\n第二行原因')`, '第二行原因'],
+    ['联网失败带 cause', `throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:9'), { code: 'ECONNREFUSED' }) })`, 'connect ECONNREFUSED 127.0.0.1:9'],
+    ['普通 Error', `throw new Error('找不到公开索引')`, '找不到公开索引'],
+  ];
+  for (const [name, code, want] of cases) {
+    const r = crash(code), got = crashLine(r.text, r.code);
+    if (r.code === 0) problems.push(`${name}：node 没有崩溃`);
+    else if (/^Node\.js v/.test(got) || !got.includes(want)) problems.push(`${name}：得到「${got}」，应含「${want}」`);
+  }
+  if (crashLine('同步完成，更新 0 篇\n', 0) !== '同步完成，更新 0 篇') problems.push('正常结束没取最后一行');
+  const tail = outputTail(Array.from({ length: 50 }, (_, i) => `第 ${i + 1} 行`).join('\n'), 40).split('\n');
+  if (tail.length !== 41 || !/省略 10 行/.test(tail[0]) || tail.at(-1) !== '第 50 行') problems.push(`outputTail 截末尾不对：${tail[0]} … ${tail.at(-1)}`);
+  // LocalServer.cs 是同一套规则：三条正则逐字相同，Exited 里先 WaitForExit 再取输出，失败时写 exitCode / output / log
+  const server = fs.readFileSync(path.join(tools, 'app', 'LocalServer.cs'), 'utf8');
+  for (const [name, cs] of [['VERSION', 'NodeVersionLine'], ['ERROR', 'ScriptErrorLine'], ['STACK', 'ScriptStackLine']])
+    if (!server.includes(`Regex ${cs} = new Regex(@"${PATTERNS[name].source.replace(/"/g, '""')}")`)) problems.push(`LocalServer.cs 的 ${cs} 和 script-output.mjs 的 ${name} 不一样`);
+  const exited = [...server.matchAll(/process\.Exited \+= \(sender, e\) =>\s*\{\s*try\s*\{\s*([^\n]*)/g)].map(m => m[1]);
+  if (exited.length < 2 || exited.some(line => !line.startsWith('process.WaitForExit();'))) problems.push('脚本的 Exited 回调没有先 WaitForExit() 再取输出（会漏掉末尾的报错）');
+  if (!/WriteSyncFailure\(last, code, text\)/.test(server) || !/SetArtResult\(status, ok, summary, code, text\)/.test(server)) problems.push('攻略库同步 / 立绘刷新失败时没把退出码和输出写进状态文件');
+  if (!/"exitCode", status\.ContainsKey\("exitCode"\)[^\n]*"output", Str\(status, "output"\), "log", Str\(status, "log"\)/.test(server)) problems.push('/api/art-status 没给 exitCode / output / log');
+  if (!/status\["artError"\]/.test(server)) problems.push('状态里没有立绘刷新失败（artError），页面弹不了窗');
+  // guide-sync 用同一套规则，失败步骤带 exitCode / output；页面有弹窗和可展开详情
+  const sync = fs.readFileSync(path.join(tools, 'guide-sync.mjs'), 'utf8');
+  if (!/from '\.\/script-output\.mjs'/.test(sync) || !/exitCode: code, output: outputTail\(out, 40\)/.test(sync)) problems.push('guide-sync.mjs 没用 script-output.mjs / 失败步骤没带退出码和输出');
+  const appJs = fs.readFileSync(path.join(ROOT, 'ui', 'app.js'), 'utf8');
+  if (!/App\.showScriptError = /.test(appJs) || !/popScriptError\('攻略库同步失败'/.test(appJs) || !/popScriptError\('立绘刷新失败'/.test(appJs)) problems.push('app.js 没有自动弹出脚本报错');
+  for (const f of ['view-axes.js', 'view-settings.js']) if (!/App\.scriptErrorDetail\(/.test(fs.readFileSync(path.join(ROOT, 'ui', f), 'utf8'))) problems.push(`${f} 没显示完整报错（App.scriptErrorDetail）`);
+  // 立绘刷新也走 gk-fetch（直连不通改走终端中转），中转放行 BD2DB 三个域名、图片按 base64 原样传
+  const art = fs.readFileSync(path.join(tools, 'cache-gear-art.mjs'), 'utf8');
+  if (!/import \{ gkFetch, reasonOf \} from '\.\/gk-fetch\.mjs'/.test(art) || /(?<![\w.])fetch\(/.test(art)) problems.push('cache-gear-art.mjs 没有统一用 gk-fetch.mjs');
+  for (const host of ['browndust2-db.souseha.com', 'image-bd2db.souseha.com', 'img-bd2db.souseha.com']) if (!server.includes(`"${host}"`)) problems.push(`中转没放行 ${host}`);
+  if (!/"base64", Convert\.ToBase64String\(data\)/.test(server)) problems.push('中转不能原样传图片（binary → base64）');
+  // 立绘刷新连不上时：退出码 1，最后报出「连不上 …」而不是版本号（假 fetch，不联网；在临时目录跑，不碰 assets/gear）
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd2 立绘-'));
+  try {
+    const fake = `data:text/javascript,${encodeURIComponent("globalThis.fetch = async () => { throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect ECONNREFUSED 1.2.3.4:443'), { code: 'ECONNREFUSED' }) }); };")}`;
+    const r = spawnSync(process.execPath, ['--import', fake, path.join(tools, 'cache-gear-art.mjs')], { cwd: dir, encoding: 'utf8', timeout: 30000, windowsHide: true, env: { ...process.env, GLUPY_PORT: '', GLUPY_GK_RELAY: '' } });
+    const got = crashLine(`${r.stdout}\n${r.stderr}`, r.status ?? 1);
+    if (r.status !== 1 || !/连不上 browndust2-db\.souseha\.com/.test(got)) problems.push(`立绘刷新连不上时报错不对：退出码 ${r.status}，「${got}」`);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  problems.length ? fail(`脚本报错：${sample(problems)}`) : ok(`脚本报错：${cases.length} 种 node 崩溃都报出真正原因（不是 Node.js 版本号），终端同一规则，页面弹窗带退出码和输出，立绘刷新走中转`);
+} catch (error) { fail(`脚本报错：检查没跑完：${error.message}`); }
 
 // ---------- 页面不会空转卡死：第一次读文件还没读完又重画时，读取要等同一个，不能立刻回「没读」（魂之盘页和抽卡页曾经因此整页卡死） ----------
 head('页面空转');

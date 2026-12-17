@@ -47,11 +47,11 @@
     const s = App.status?.guideSync, g = App.status?.guides;
     const run = s?.state === 'running';
     const text = run ? `正在同步攻略库…${s.step ? `（${esc(s.step)}）` : ''}`
-      : s?.state === 'error' ? `<span style="color:var(--bad)">上次同步失败：${esc(s.error ?? '')}</span>`
+      : s?.state === 'error' ? `<span style="color:var(--bad)">上次同步失败：${esc(s.error ?? '')}</span>${App.scriptErrorDetail(s)}`
         : s?.finishedAt ? `${ago(s.finishedAt)}同步${s.changed?.length ? `，更新了 ${s.changed.length} 篇：${s.changed.slice(0, 3).map(c => esc(c.title)).join('、')}${s.changed.length > 3 ? ' 等' : ''}` : '，没有新攻略'}`
           : g?.syncedAt ? `攻略库 ${ago(g.syncedAt)}同步` : '攻略库还没同步';
     const built = globalThis.BD2Axes?.generatedAt;
-    const failed = s?.state === 'done' ? (s.steps ?? []).filter(x => !x.ok).map(x => `<br><span style="color:var(--warn)">${esc(x.label)}失败：${esc(x.tail ?? '')}</span>`).join('') : '';   // 没拦住整个同步的步骤（毕业面板）
+    const failed = s?.state === 'done' ? (s.steps ?? []).filter(x => !x.ok).map(x => `<br><span style="color:var(--warn)">${esc(x.label)}失败：${esc(x.tail ?? '')}</span>${App.scriptErrorDetail({ ...x, log: s.log })}`).join('') : '';   // 没拦住整个同步的步骤（毕业面板）；展开看退出码和输出
     return `<div class="toolbar"><small>${text}${built ? ` · 选轴数据 ${when(built)}生成` : ''}${failed}</small>
       <span class="sync-slot">${syncButton()}</span></div>`;
   }
@@ -133,6 +133,7 @@
     const s = sync.file, n = s?.changed?.length ?? 0;
     sync.doneStarted = Date.parse(s?.startedAt) || Date.now();
     sync.result = s?.state === 'done' ? { ok: true, text: n ? `更新了 ${n} 篇` : '已是最新' } : { ok: false, text: s?.error || '同步失败' };
+    if (!sync.result.ok) App.showScriptError('攻略库同步失败', s?.state === 'error' ? s : { error: sync.result.text });   // 手动点「立即同步」失败：当场弹出完整报错
     if (sync.result.ok && s.finishedAt) { lastSync = s.finishedAt; reloadAxes(n ? `攻略库更新了 ${n} 篇，选轴已重算` : ''); }
     syncEnd();
   }
@@ -592,6 +593,7 @@
           if (r.ok) return;
           if (/已经在同步/.test(r.error ?? '')) { sync.since = Date.now() - 10 * 60 * 1000; return; }   // 已有一轮在跑：跟着它的进度
           sync.result = { ok: false, text: r.error || '没能开始同步' }; syncEnd();
+          App.showScriptError('攻略库同步没能开始', { error: sync.result.text, log: App.status?.guideSync?.log });
         }).catch(() => { sync.result = { ok: false, text: '本地服务没有响应' }; syncEnd(); });
         return;
       }
