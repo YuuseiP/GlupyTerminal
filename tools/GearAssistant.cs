@@ -2116,6 +2116,9 @@ public sealed partial class GearAssistant : MonoBehaviour
             ReselectFromSequence(ui);
             string burstNote = ApplyTacticBursts(bpm, acts, grid);
             ApplyOrder(bpm, acts);
+            // 兰斯洛特放在重选技能之后，免得被「按顺序自动选」盖掉
+            var planGuide = activeGuide ?? GuidePlan();
+            burstNote += ApplyGolem(bpm, planGuide, planGuide == null ? null : planGuide["teams"] as JArray, r, ui);
             RefreshBattleUI(ui);
             battleStatus = "第 " + (r + 1) + " 回合：换位 " + swaps + " 次，按攻略选了 " + set + " 人的行动" + burstNote + (noRepel.Count > 0 ? "（" + string.Join("、", noRepel.ToArray()) + " 这套服装没有击退，改成普攻）" : "") + "。请核对后自己点「开始」；SP 不够的技能游戏会改成普攻。";
         }
@@ -2130,11 +2133,180 @@ public sealed partial class GearAssistant : MonoBehaviour
         }
     }
 
+    // 本队的兰斯洛特行动表（计划 teams[].lancelot = [{ skill, level, idle }]），攻略整队没写或旧计划时为 null
+    JArray LancelotList(JArray teamsJson)
+    {
+        var team = teamsJson != null && guideTeam >= 0 && guideTeam < teamsJson.Count ? teamsJson[guideTeam] as JObject : null;
+        return team == null ? null : team["lancelot"] as JArray;
+    }
+
+    // 攻略第 r 回合兰斯洛特的行动，没有这一项返回 null
+    JObject LancelotItem(JArray teamsJson, int r)
+    {
+        var list = LancelotList(teamsJson);
+        return list != null && r >= 0 && r < list.Count ? list[r] as JObject : null;
+    }
+
+    // 「辉煌武技」或「辉煌武技 Lv5」；不出手 / 待命返回 ""
+    string LancelotText(JArray teamsJson, int r)
+    {
+        var item = LancelotItem(teamsJson, r);
+        string skill = item == null ? "" : ((string)item["skill"] ?? "").Trim();
+        if (skill == "") return "";
+        int level = IntOr(item["level"], 0);
+        return skill + (level > 0 ? " Lv" + level : "");
+    }
+
+    // 攻略这回合对兰斯洛特的安排。计划没有 lancelot 版本标记 = 助手 0.1.15 之前生成的旧计划，要重新同步；
+    // 有标记但本队没有 lancelot = 攻略本身没写兰斯洛特行动。
+    string LancelotGuideLine(JObject guide, JArray teamsJson, int r)
+    {
+        string text = LancelotText(teamsJson, r);
+        if (text != "") return "本回合兰斯洛特用「" + text + "」";
+        if (LancelotList(teamsJson) == null)
+        {
+            if (guide != null && IntOr(guide["lancelot"], 0) >= 1) return "这条攻略没写兰斯洛特行动";
+            return "计划里没有兰斯洛特数据（计划生成于 " + PlanTime() + "，早于助手 0.1.15），请在配队页重新点「按此轴配装并同步助手」";
+        }
+        var item = LancelotItem(teamsJson, r);
+        return item != null && item["idle"] != null && item["idle"].Type == JTokenType.Boolean && (bool)item["idle"] ? "本回合兰斯洛特待命" : "本回合攻略没安排兰斯洛特";
+    }
+
+    // 配装计划的生成时间（本地时间 MM-dd HH:mm），读不出时写「未知时间」
+    string PlanTime()
+    {
+        var token = plan == null ? null : plan["createdAt"];
+        if (token == null) return "未知时间";
+        DateTime at;
+        if (token.Type == JTokenType.Date) at = (DateTime)token;
+        else if (!DateTime.TryParse((string)token, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out at)) return "未知时间";
+        if (at.Kind != DateTimeKind.Local) at = DateTime.SpecifyKind(at, DateTimeKind.Utc).ToLocalTime();
+        return at.ToString("MM-dd HH:mm");
+    }
+
+    // 场上兰斯洛特的状态（能量槽 / 是否启用 / 剩余回合 / 当前预约）；不是公会战首领战或没有兰斯洛特返回 ""
+    static string GolemState(BattlePlayManager bpm)
+    {
+        try
+        {
+            if (bpm == null || !bpm.IsGuildRaidBoss()) return "";
+            var gc = bpm.ὠὡὨὦὦὡὠὦὪὯὩ;
+            var golem = gc == null ? null : gc.ὥὨὨὦὮὯὫὫὨὯὦ;
+            if (golem == null) return "";
+            int remain = gc.ὯὩὣὥὯὪὯὢὨὮὩ;
+            string state;
+            if (remain < 0) state = "本场已经用过";
+            else if (remain > 0) state = "已启用，还剩 " + remain + " 回合";
+            else if (gc.IsPossibleActive()) state = "能量已满，可以启用";
+            else
+            {
+                var table = ὧὭὩὨὡὯὤὨὪὨὣ.ὫὪὣὦὪὫὫὠὬὮὧ();
+                state = "能量 " + Math.Floor(gc.GetGolemGaugeValue()) + (table == null ? "" : " / " + table.MaxGolemGauge) + "，还不能启用";
+            }
+            int reserved = golem.ὥὣὭὫὪὠὤὦὠὮὧ;
+            string skill = remain > 0 ? (reserved > 0 ? "，预约了「" + GolemSkillName(reserved) + "」" : "，没有预约技能") : "";
+            return "兰斯洛特：" + state + skill;
+        }
+        catch (Exception error) { return "兰斯洛特：读状态出错（" + (error.InnerException ?? error).Message + "）"; }
+    }
+
+    // ---------- 公会战兰斯洛特（游戏里是 Golem：BattlePlayManager.ὠὡὨὦὦὡὠὦὪὯὩ 的 ὥὨὨὦὮὯὫὫὨὯὦ） ----------
+    // 四个技能是四套「服装」，列表在 ὬὡὥὠὢὧὭὯὣὪὪ（第 0 项是启用开关）。能量槽满后可以启用一次，持续 GolemRemainTurn 回合。
+    // 选择只改本地数据：启用照抄游戏开关按钮（GolemToggleButton），换技能照抄游戏每回合的自动预约（AutoSkillReserve），
+    // 都不发包，玩家点「开始」时才随本回合一起提交。
+
+    // 技能名：CostumeTable → SkillGroupId → SkillTable.SkillNameSkillTextId（同游戏的兰斯洛特技能预览）
+    static readonly Dictionary<int, string> golemSkillNames = new Dictionary<int, string>();
+    static string GolemSkillName(int costumeId)
+    {
+        string cached;
+        if (golemSkillNames.TryGetValue(costumeId, out cached)) return cached;
+        string name = "";
+        try
+        {
+            var costume = ὠὥὪὩὭὪὩὧὧὨὬ.ὣὮὬὪὨὮὣὧὢὪὢ(costumeId);
+            var skill = costume == null ? null : ὦὩὣὦὨὢὡὥὪὯὣ.ὤὢὧὣὢὥὤὬὣὬὯ(costume.SkillGroupId, 0);
+            name = skill == null ? "" : (ὦὠὢὥὥὣὪὫὡὡὮ.ὯὪὦὫὬὨὢὡὢὪὮ(skill.SkillNameSkillTextId) ?? "").Trim();
+        }
+        catch { return "#" + costumeId; }
+        if (name != "") golemSkillNames[costumeId] = name;
+        return name == "" ? "#" + costumeId : name;
+    }
+
+    // 冷却判断照抄 AutoSkillReserve：「上次使用回合 + 冷却 > 当前回合」
+    static bool GolemCooling(ὥὨὨὦὮὯὫὫὨὯὦ golem, ὣὤὭὨὡὫὯὡὦὧὥ item)
+    {
+        int costumeId = item.ὦὫὩὫὢὩὧὨὥὪὯ;
+        SkillTable skill = ὦὩὣὦὨὢὡὥὪὯὣ.ὤὢὧὣὢὥὤὬὣὬὯ(ὠὥὪὩὭὪὩὧὧὨὬ.ὣὭὦὡὢὤὢὧὫὧὫ(costumeId).ὡὠὨὦὪὮὧὣὮὡὯ, item.ὧὡὨὤὦὥὡὦὠὢὩ);
+        return golem.ὪὤὤὡὮὤὡὮὣὭὣ(costumeId, ὦὩὣὦὨὢὡὥὪὯὣ.ὣὫὣὡὢὤὠὥὫὣὧ(skill, costumeId, null, null, 0, golem.ὥὪὫὩὠὣὢὤὨὯὤ(costumeId)));
+    }
+
+    // 按攻略给兰斯洛特选本回合技能，返回写进状态行的说明（"" = 攻略这回合不要兰斯洛特出手）
+    string ApplyGolem(BattlePlayManager bpm, JObject guide, JArray teamsJson, int r, BattleUIBase ui)
+    {
+        var want = LancelotItem(teamsJson, r);
+        string name = want == null ? "" : ((string)want["skill"] ?? "").Trim();
+        if (name == "")
+        {
+            // 攻略这回合不要兰斯洛特出手（待命 / 没写 / 旧计划）：不动兰斯洛特，场上有兰斯洛特时把原因写进状态行
+            return GolemState(bpm) == "" ? "" : "；" + LancelotGuideLine(guide, teamsJson, r) + "，兰斯洛特没动";
+        }
+        int wantLevel = IntOr(want["level"], 0);
+        try
+        {
+            if (!bpm.IsGuildRaidBoss()) return "；攻略要兰斯洛特用「" + name + "」，但这场不是公会战首领战，没操作";
+            var gc = bpm.ὠὡὨὦὦὡὠὦὪὯὩ;
+            var golem = gc == null ? null : gc.ὥὨὨὦὮὯὫὫὨὯὦ;
+            var actions = golem == null ? null : golem.ὬὡὥὠὢὧὭὯὣὪὪ;
+            if (actions == null) return "；没找到兰斯洛特（攻略要用「" + name + "」），没操作";
+            int hitIndex = -1;
+            var names = new List<string>();
+            for (int i = 1; i < actions.Count; i++)
+            {
+                var item = actions[i];
+                if (item.ὦὫὩὫὢὩὧὨὥὪὯ <= 0) continue;
+                string skillName = GolemSkillName(item.ὦὫὩὫὢὩὧὨὥὪὯ);
+                names.Add(skillName == "" ? "#" + item.ὦὫὩὫὢὩὧὨὥὪὯ : skillName);
+                if (hitIndex < 0 && skillName == name) hitIndex = i;
+            }
+            int level = 0;
+            try { level = ὯὭὬὡὦὫὠὦὬὣὡ.ὢὯὤὣὤὨὯὥὫὡὥ; } catch { }
+            string levelNote = wantLevel > 0 && level > 0 && level != wantLevel ? "（攻略写的是 Lv" + wantLevel + "，现在 Lv" + level + "）" : "";
+            if (hitIndex < 0) return "；兰斯洛特现在的技能里没有「" + name + "」" + levelNote + "（有：" + string.Join("、", names.ToArray()) + "），没操作";
+            var hit = actions[hitIndex];
+            int costumeId = hit.ὦὫὩὫὢὩὧὨὥὪὯ;
+            if (gc.ὠὩὬὨὠὢὯὧὨὨὢ) return "；兰斯洛特本场已经用过（每场只能启用一次），没选「" + name + "」";
+            bool active = gc.ὫὣὮὫὧὮὧὢὧὨὦ;
+            if (!active && !gc.IsPossibleActive()) return "；兰斯洛特能量槽还没满，现在不能启用「" + name + "」";
+            if (golem.ὨὩὯὯὮὤὣὢὡὮὢ && golem.ὥὣὭὫὪὠὤὦὠὮὧ == costumeId) return "；兰斯洛特已是「" + name + "」";
+            if (GolemCooling(golem, hit)) return "；兰斯洛特的「" + name + "」还在冷却，没换";
+            if (golem.ὣὠὭὯὠὥὬὤὣὫὥ != costumeId)
+            {
+                golem.ὡὮὤὬὨὣὮὣὬὤὦ(costumeId, active ? hit.ὭὤὩὩὠὭὨὤὭὫὪ : 0);
+                golem.ὥὣὥὩὧὫὥὡὣὩὫ.ὤὠὠὣὭὢὤὣὥὢὨ.SetBattleCharData(golem);
+            }
+            golem.ὩὡὯὪὧὠὮὦὢὤὦ(costumeId);
+            if (!active) gc.ὯὩὣὥὯὪὯὢὨὮὩ = ὧὭὩὨὡὯὤὨὪὨὣ.ὫὪὣὦὪὫὫὠὬὮὧ().GolemRemainTurn;
+            if (ui != null) { try { ui.RefreshMyGolemInfo(); } catch { } }
+            bool done = golem.ὨὩὯὯὮὤὣὢὡὮὢ && golem.ὥὣὭὫὪὠὤὦὠὮὧ == costumeId && gc.ὯὩὣὥὯὪὯὢὨὮὩ > 0;
+            log.LogInfo("兰斯洛特：攻略第 " + (r + 1) + " 回合「" + name + "」= 服装 " + costumeId + "，" + (active ? "换技能" : "启用") + "，剩余回合 " + gc.ὯὩὣὥὯὪὯὢὨὮὩ + (done ? "" : "，游戏没接受"));
+            return done ? "；兰斯洛特已" + (active ? "换成" : "启用并选") + "「" + name + "」" + levelNote : "；兰斯洛特「" + name + "」游戏没接受，请手动点兰斯洛特的技能";
+        }
+        catch (Exception error)
+        {
+            log.LogError(error);
+            return "；兰斯洛特「" + name + "」没选上：" + (error.InnerException ?? error).Message;
+        }
+    }
+
     void DrawBattle(Color good, Color warn, Color bad, Color muted)
     {
         var guide = activeGuide ?? GuidePlan();
         string title = guide == null ? "" : (string)guide["title"];
         Heading("按攻略排轴" + (string.IsNullOrEmpty(title) ? "" : " · " + title));
+        // 公会战首领战里场上有兰斯洛特就一直显示它的状态（不管有没有攻略、攻略对不对得上）
+        string golemState = GolemState(Bpm());
+        if (golemState != "") GUILayout.Label(golemState, Colored(golemState.Contains("出错") ? bad : Color.white, false));
         if (tacticError != "") GUILayout.Label(tacticError, Colored(bad, false));
         if (tacticNote != "") GUILayout.Label(tacticNote, Colored(tacticStage >= 0 ? warn : muted, tacticStage >= 0));
         if (guide == null) { GUILayout.Label("还没有攻略轴：在格鲁菲终端「配队」页选一条轴同步过来；官方固定角色的关卡在「配队 → 战术教材」同步。", Colored(warn, false)); return; }
@@ -2157,9 +2329,17 @@ public sealed partial class GearAssistant : MonoBehaviour
             if (r + 1 < hints.Count) GUILayout.Label("下回合预告：" + (string)hints[r + 1], Colored(((string)hints[r + 1]).Contains("⚠") ? bad : warn, ((string)hints[r + 1]).Contains("⚠")));
             else GUILayout.Label("下回合：攻略排轴已到最后一回合。", Colored(muted, false));
         }
+        // 公会战兰斯洛特：场上有兰斯洛特就一直显示它的状态和攻略本回合的安排（计划 teams[].lancelot[r]，配队页从攻略排轴带过来）
+        string lance = LancelotText(teamsJson, r);
+        if (golemState != "")
+        {
+            string line = LancelotGuideLine(guide, teamsJson, r);
+            GUILayout.Label(line, Colored(line.StartsWith("计划里没有") ? bad : lance != "" ? warn : muted, lance != "" || line.StartsWith("计划里没有")));
+        }
+        else if (lance != "") GUILayout.Label("本回合兰斯洛特用「" + lance + "」", Colored(warn, true));
         GUILayout.Label(Standard() ? "「第几行第几列」与攻略图一致（最右列 = 前排）。" : "此模式格子不是 3×4，按原下标放置，请核对。", Colored(muted, false));
         if (battleStatus != "") GUILayout.Label(battleStatus, Colored(battleStatus.Contains("失败") || battleStatus.Contains("拒绝") ? bad : good, false));
-        if (GUILayout.Button("按攻略调整本回合（站位 + 技能服装 + 行动顺序）", PrimaryButton())) { ApplyRoundA(); nextView = 0f; }
+        if (GUILayout.Button("按攻略调整本回合（站位 + 技能服装 + 行动顺序" + (lance != "" ? " + 兰斯洛特" : "") + "）", PrimaryButton())) { ApplyRoundA(); nextView = 0f; }
     }
 
     // ---------- 镜中之战：按攻略摆进攻 / 防守阵形 ----------

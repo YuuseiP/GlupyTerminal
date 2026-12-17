@@ -168,16 +168,20 @@ try { names = JSON.parse(fs.readFileSync(path.join(ROOT, 'captures', 'guides', '
   const files = fs.readdirSync(LIB).filter(f => /^a-\d+\.json$/.test(f));
   let battles = 0, axes = 0;
   const thrown = [], unnamed = new Set(), noCode = [];
+  const kept = new Map(); // 兰斯洛特用例要用的两篇会战攻略
+  let unionRounds = 0;
   for (const f of files) {
     let rec;
     try { rec = JSON.parse(fs.readFileSync(path.join(LIB, f), 'utf8')); } catch (e) { thrown.push(`${f} 读不出：${e.message}`); continue; }
     if (!rec.battles || !Object.keys(rec.battles).length) continue;
     try {
       const g = Guide.assembleGuide({ id: rec.id, url: '', title: rec.title, summary: rec.summary, updatedAt: rec.updatedAt, contentNodes: rec.contentNodes, contentHtml: rec.contentHtml, battlesByRef: rec.battles, bdRows: BD, extraNames: names });
+      if (rec.id === 704262 || rec.id === 740879) kept.set(rec.id, g);
       for (const a of g.axes) {
         axes++;
         if (!a.battle) continue;
         battles++;
+        for (const t of a.battle.teams ?? []) unionRounds += (t.union ?? []).filter(u => u?.skill).length;
         for (const t of a.battle.teams ?? []) for (const m of t.members ?? []) {
           if (/^角色#/.test(m.name)) unnamed.add(m.name);
           if (!m.code && !m.pet) noCode.push(`${rec.id} ${m.name}`);
@@ -189,6 +193,32 @@ try { names = JSON.parse(fs.readFileSync(path.join(ROOT, 'captures', 'guides', '
   thrown.length ? fail(`解析失败：${sample(thrown)}`) : ok('全部文章解析无异常');
   unnamed.size ? warn(`全库有 ${unnamed.size} 名角色没有名字（选轴数据只取近期文章，生成时会自动补）：${sample([...unnamed])}`) : ok('全部角色都有名字');
   noCode.length ? warn(`成员没有服装代码：${sample(noCode)}`) : ok('成员都有服装代码');
+
+  // 公会战「兰斯洛特行动」：旧版排轴 unionSetting（battle 出手 / dead 不出手），新版排轴 bossAction（技能名 / 待命）
+  const unionKey = u => u ? (u.idle ? '待命' : `${u.skill}|${u.level ?? ''}`) : '';
+  const unitBad = [
+    [{ unionSetting: { actionType: 'battle', skill: '辉煌武技', level: 5 } }, '辉煌武技|5'],
+    [{ unionSetting: { actionType: 'dead', skill: '救赎之击', level: 1 } }, ''],
+    [{ bossAction: '湖畔庇佑' }, '湖畔庇佑|'],
+    [{ bossAction: '待命' }, '待命'],
+    [{ spRemaining: 3 }, ''],
+  ].filter(([round, want]) => unionKey(Guide.unionOf(round)) !== want).map(([round, want]) => `${JSON.stringify(round)} 应为「${want}」`);
+  unitBad.length ? fail(`兰斯洛特行动解析：${sample(unitBad)}`) : ok('兰斯洛特行动解析：battle / 技能名记出手，待命单独标出，dead / 没写都不出手');
+  const teamOf = (id, ref) => kept.get(id)?.axes.find(a => a.battleRef && `${a.battleRef.version}:${a.battleRef.tempId}` === ref)?.battle?.teams?.[0];
+  const lancelotCase = (id, ref, round, want) => {
+    const t = teamOf(id, ref);
+    if (!t) return info(`攻略库里没有 ${id} 的排轴 ${ref}，跳过兰斯洛特用例`);
+    const got = (t.union ?? []).map((u, r) => u ? `${r + 1}:${unionKey(u)}` : '').filter(Boolean);
+    const hints = require(path.join(ROOT, 'bd2-axis.js')).roundHints({ teams: [{ rounds: t.rounds, union: t.union, spRows: [], problems: [] }] }, null)[0] ?? [];
+    const wantHint = `兰斯洛特：${want.split('|')[0]}${want.split('|')[1] ? ` Lv${want.split('|')[1]}` : ''}`;
+    const quiet = hints.filter((h, r) => !t.union?.[r] && /兰斯洛特/.test(h));
+    got.includes(`${round}:${want}`) && hints[round - 1]?.includes(wantHint) && !quiet.length && (t.union ?? []).length === (t.rounds ?? []).length
+      ? ok(`兰斯洛特：${id} ${ref} 第 ${round} 回合「${wantHint}」，不出手的回合不写（全队 ${got.join('、')}）`)
+      : fail(`兰斯洛特解析不对（${id} ${ref}）：要第 ${round} 回合 ${want}，实际 ${got.join('、') || '无'}；提示「${hints[round - 1] ?? ''}」${quiet.length ? `；不出手的回合也写了兰斯洛特：${sample(quiet)}` : ''}`);
+  };
+  lancelotCase(704262, '2:2111', 4, '辉煌武技|5');   // 旧版 unionSetting
+  lancelotCase(740879, '3:904', 6, '辉煌武技|');      // 新版 bossAction（没有等级）
+  info(`全库排轴里兰斯洛特出手 ${unionRounds} 回合次`);
 }
 
 // ---------- 6. 选轴判定 ----------
@@ -266,7 +296,9 @@ else if (snap) {
     const allAxes = Object.entries(AX.modes).flatMap(([mode, gs]) => gs.flatMap(g => g.axes.map(a => ({ mode, g, a }))));
     const base = allAxes.find(x => x.mode !== 'pvp' && x.a.battle?.teams?.[0]?.members?.some(m => ctx.chars.has(String(m.cid)) && String(m.name).length >= 2))?.a;
     const member = base?.battle.teams[0].members.find(m => ctx.chars.has(String(m.cid)) && String(m.name).length >= 2);
-    const reqsOf = (text, globalText = '') => Axis.check({ ...base, text, foldText: '' }, ctx, { mode: 'other', globalText }).reqs;
+    // 只解析用例这一句：轴自带的文字（text / foldText / 排轴说明 battle.desc）都清空，否则会混进原攻略的要求
+    // （12-17 攻略库同步后，用作底的 740834 排轴说明写了「斐杰双皮+0有专，64c，绑原皮，双皮3火」，曾被当成「火种」用例的误报）
+    const reqsOf = (text, globalText = '') => Axis.check({ ...base, text, foldText: '', battle: { ...base.battle, desc: '' } }, ctx, { mode: 'other', globalText }).reqs;
     if (!base) warn('找不到能做「N 火」解析用例的轴（第 1 队没有我拥有的角色）');
     else {
       const need = reqsOf(`${member.name}刚需3火`).find(q => q.kind === 'burst' && q.n === 3 && q.codes?.length);
@@ -367,16 +399,54 @@ if (AX) {
     bad.length ? fail(`战术教材 ${g.id}：${sample(bad)}`) : ok(`战术教材 ${g.id}：${stages.length} 关，逐回合动作完整`);
     if (unresolved.length) warn(`战术教材注释没认出人（页面标「要手动」）：${sample(unresolved)}`);
     if (g.id === 697611) {
-      const at = (no, r, name) => stages.find(x => x.no === no)?.rounds[r]?.find(a => a.name === name)?.burst;
-      const want = [[1, 1, '神圣悠丝缇亚', 3], [6, 5, '莱维亚', 3], [6, 5, '罗安', 3], [7, 0, '提尔', 3], [11, 0, '拉德尔', 2], [11, 5, '莎赫拉查德', 3], [15, 0, '达丽安', 1], [16, 0, '露比雅', 1], [16, 1, '西利亚', 3]];
-      const miss = want.filter(([no, r, name, lv]) => at(no, r, name) !== lv).map(([no, r, name, lv]) => `第 ${no} 关第 ${r + 1} 回合 ${name} 应爆 ${lv}，实为 ${at(no, r, name)}`);
-      const pre = stages.find(x => x.no === 14)?.notes.preempt.map(p => p.name).join('、');
-      miss.length ? fail(`697611 爆发解析：${sample(miss)}`) : ok('697611 注释爆发解析（别名、号位、回合换算）正确');
-      pre === '格兰希特' ? ok('697611 第 14 关先发制人：格兰希特') : fail(`697611 第 14 关先发制人解析为「${pre}」`);
-      // 用户实测：第 1 关第 1 回合神圣悠丝缇亚是「击退」（GameKee actionType repel），不是普攻
-      const act1 = stages.find(x => x.no === 1)?.rounds[0]?.find(a => a.name === '神圣悠丝缇亚')?.act;
-      act1 === 'repel' ? ok('697611 第 1 关第 1 回合神圣悠丝缇亚 = 击退') : fail(`697611 第 1 关第 1 回合神圣悠丝缇亚动作为「${act1}」，应为击退`);
+      // 作者每赛季把整篇换成新一季：12-17 17:52 起第十赛季（Ⅹ战术教材1～16）换成第十一赛季（Ⅺ战术教材1～9，12-17～1-14），
+      // 抽查点按关卡标题前的赛季号挑；都是攻略原文（排轴说明 battle.desc / GameKee actionType）里写的，换季后按新原文补一组
+      const season = stages[0]?.title.match(/^\s*([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ]+)/)?.[1] ?? '';
+      const SEASONS = {
+        // 第十赛季（12-14 tactic-guide.json 缓存）：Ⅹ1「3回合，开神ut 3级爆发」、Ⅹ6「第11回合，开莱维娅3级，罗安3级」、Ⅹ7「1回合，小狗（3号位）开3级爆发」、
+        // Ⅹ11「第1回合，开铁面具（1号位）2级爆发」「第11回合，开莎拉（2号位）3级爆发」、Ⅹ14「开格兰希特的先发制人」；Ⅹ1 第 1 回合神圣悠丝缇亚击退为用户实测
+        'Ⅹ': { bursts: [[1, 1, '神圣悠丝缇亚', 3], [6, 5, '莱维亚', 3], [6, 5, '罗安', 3], [7, 0, '提尔', 3], [11, 0, '拉德尔', 2], [11, 5, '莎赫拉查德', 3], [15, 0, '达丽安', 1], [16, 0, '露比雅', 1], [16, 1, '西利亚', 3]], preempt: [14, '格兰希特'], act: [1, 0, '神圣悠丝缇亚', 'repel'] },
+        // 第十一赛季：Ⅺ2「3回合，开威廉（1号位）1级爆发，兔女郎大公主（2号位）2级爆发」、Ⅺ5「1回合 / 5回合，开摩托（2号位）3级爆发，注意墨菲亚击退」、
+        // Ⅺ8「1回合 / 5回合，开白雪公主（2号位）1级爆发」、Ⅺ9「第3回合，开斐杰（3号位）3级爆发」；Ⅺ1/3/4/7 写「不开爆发 / 无爆发」；本季没有先发制人；
+        // Ⅺ4 第 1 回合神圣悠丝缇亚 actionType = repel
+        'Ⅺ': { bursts: [[2, 1, '威廉明娜', 1], [2, 1, '达丽安', 2], [5, 0, '卢班希亚', 3], [5, 2, '卢班希亚', 3], [8, 0, '班塔纳', 1], [8, 2, '班塔纳', 1], [9, 1, '斐杰', 3]], preempt: null, act: [4, 0, '神圣悠丝缇亚', 'repel'], note: [5, 0, '注意墨菲亚击退'] },
+      };
+      const S = SEASONS[season];
+      if (!S) warn(`697611 换到了没登记的赛季「${season || '认不出'}」（${stages.length} 关）：按新原文给 selftest 的 SEASONS 补一组抽查点`);
+      else {
+        const at = (no, r, name) => stages.find(x => x.no === no)?.rounds[r]?.find(a => a.name === name)?.burst;
+        const miss = S.bursts.filter(([no, r, name, lv]) => at(no, r, name) !== lv).map(([no, r, name, lv]) => `第 ${no} 关第 ${r + 1} 回合 ${name} 应爆 ${lv}，实为 ${at(no, r, name)}`);
+        // 作者写了「不开爆发 / 无爆发」、又没写任何「N级」的关，不能凭空出爆发
+        const noBurst = stages.filter(x => /不开爆发|无爆发/.test(x.desc) && !/\d\s*级/.test(x.desc)).flatMap(x => x.rounds.flatMap((acts, r) => acts.filter(a => a.burst > 0).map(a => `第 ${x.no} 关写了不开爆发，第 ${r + 1} 回合 ${a.name} 却爆 ${a.burst}`)));
+        miss.length || noBurst.length ? fail(`697611 爆发解析（${season}）：${sample([...miss, ...noBurst])}`) : ok(`697611 注释爆发解析（${season}，别名、号位、回合换算）正确，写了不开爆发的关没有爆发`);
+        const allPre = stages.flatMap(x => x.notes.preempt.map(p => `第 ${x.no} 关 ${p.name}`)).join('、');
+        if (S.preempt) {
+          const pre = stages.find(x => x.no === S.preempt[0])?.notes.preempt.map(p => p.name).join('、');
+          pre === S.preempt[1] ? ok(`697611 第 ${S.preempt[0]} 关先发制人：${pre}`) : fail(`697611 第 ${S.preempt[0]} 关先发制人解析为「${pre}」，应为${S.preempt[1]}`);
+        } else allPre ? fail(`697611（${season}）原文没写先发制人，却解析出：${allPre}`) : ok(`697611（${season}）原文没写先发制人，也没解析出`);
+        const [ano, ar, aname, awant] = S.act;
+        const act1 = stages.find(x => x.no === ano)?.rounds[ar]?.find(a => a.name === aname)?.act;
+        act1 === awant ? ok(`697611 第 ${ano} 关第 ${ar + 1} 回合${aname} = 击退`) : fail(`697611 第 ${ano} 关第 ${ar + 1} 回合${aname}动作为「${act1}」，应为击退`);
+        if (S.note) {
+          const [nno, nr, ntext] = S.note;
+          const notes = stages.find(x => x.no === nno)?.notes.rounds[nr]?.notes ?? [];
+          notes.some(t => t.includes(ntext)) ? ok(`697611 第 ${nno} 关第 ${nr + 1} 回合注里有「${ntext}」`) : fail(`697611 第 ${nno} 关第 ${nr + 1} 回合注里没有「${ntext}」：${notes.join('；') || '无'}`);
+        }
+      }
     }
+  }
+  // 注释写法固定用例（不随攻略换季）：原文取自第十赛季 697611（12-14 tactic-guide.json 缓存），覆盖先发制人、别名（神ut / 莎拉）、号位（小狗 / 铁面具）、游戏回合换算
+  {
+    const mk = (names, nRounds, acts) => ({ members: names.map((name, i) => ({ cid: String(i + 1), name })), rounds: Array.from({ length: nRounds }, (_, r) => names.map((_, i) => ({ cid: String(i + 1), order: i, act: acts?.[r]?.[i] ?? 'skill' }))) });
+    const cases = [
+      ['开格兰希特的先发制人', mk(['格兰希特', '泰瑞丝', '悠丝缇亚'], 3), o => o.preempt.map(p => p.name).join('、'), '格兰希特'],
+      ['3回合，开神ut 3级爆发', mk(['神圣悠丝缇亚', '黎维塔', '布莱德'], 2), o => o.rounds[1].bursts.map(b => `${b.name}${b.level}`).join('、'), '神圣悠丝缇亚3'],
+      ['第11回合，开莱维娅3级，罗安3级；剩0sp', mk(['拉菲娜', '莱维亚', '罗安'], 6), o => o.rounds[5].bursts.map(b => `${b.name}${b.level}`).join('、'), '莱维亚3、罗安3'],
+      ['1回合，小狗（3号位）开3级爆发；剩2sp', mk(['马莫尼勒', '布莱德', '提尔'], 3), o => o.rounds[0].bursts.map(b => `${b.name}${b.level}`).join('、'), '提尔3'],
+      ['第1回合，开铁面具（1号位）2级爆发，剩3sp\n第11回合，开莎拉（2号位）3级爆发，剩0sp', mk(['拉德尔', '莎赫拉查德', '格雷'], 6), o => [0, 5].map(r => o.rounds[r].bursts.map(b => `${b.name}${b.level}`).join('、')).join(' / '), '拉德尔2 / 莎赫拉查德3'],
+    ];
+    const bad = cases.map(([desc, { members, rounds }, get, want]) => [desc, guard(`tacticNotes ${desc}`, () => get(Axis.tacticNotes(desc, members, rounds))), want]).filter(([, got, want]) => got !== want).map(([desc, got, want]) => `「${desc.replace(/\n/g, ' ')}」应为 ${want}，实为 ${got}`);
+    bad.length ? fail(`战术教材注释写法：${sample(bad)}`) : ok(`战术教材注释写法 ${cases.length} 句（先发制人、别名、号位、回合换算）解析正确`);
   }
 }
 
@@ -581,7 +651,8 @@ if (AX && snap) {
   const tctx = Team.prepare(snap, BD);
   const bad = [], noData = [], missingSkin = new Set(), differ = new Set();
   const pickCtx = Axis.prepare(snap, BD, Outfit);
-  let applied = 0, pvpN = 0, petPlan = null;
+  let applied = 0, pvpN = 0, petPlan = null, lancelotSeen = 0;
+  const lancelotBad = [];
   const t0 = Date.now();
   // 默认抽样（每种玩法前 2 篇、每篇前 4 条，PVP 3 组），约 10 秒；--full 全量（约 90 秒）
   const full = process.argv.includes('--full');
@@ -608,8 +679,18 @@ if (AX && snap) {
           if (want && a.costume !== '0' && String(a.costume) !== want) differ.add(`${label} ${a.name} ${s.code}：配装用「${a.costumeName}」，选轴认的是「${pickCtx.costumes.get(s.code)?.skin ?? '?'}」`);
         }));
       }
+      // 公会战兰斯洛特行动要原样带进计划（plan.guide.teams[].lancelot[回合]），F10 战斗页据此显示和选技能
+      for (const [ti, t] of (src?.battle?.teams ?? []).entries()) {
+        if (!t.union) continue;
+        lancelotSeen++;
+        const want = (t.rounds ?? []).map((_, ri) => t.union[ri]?.skill || '').join('|');
+        const got = ((r.plan.guide?.teams ?? []).find(x => x.team === ti + 1)?.lancelot ?? []).map(x => x.skill).join('|');
+        if (r.plan.guide?.lancelot !== 1) lancelotBad.push(`${label}：计划没有 lancelot 版本标记`);
+        if (want !== got) lancelotBad.push(`${label} 第 ${ti + 1} 队：攻略 ${want}，计划 ${got || '无'}`);
+      }
     }
   }
+  lancelotBad.length ? fail(`兰斯洛特行动没带进计划：${sample(lancelotBad)}`) : lancelotSeen ? ok(`兰斯洛特行动带进计划（${lancelotSeen} 队，逐回合一致）`) : info('抽样的轴里没有兰斯洛特行动');
   differ.size ? fail(`配装用的技能服装和选轴判定认的不是同一套：${sample([...differ], 6)}`) : ok('配装用的技能服装和选轴判定认的是同一套');
   info(`${full ? '全量' : '抽样（--full 全量）'}配装 ${applied} 次（其中 PVP ${pvpN} 次），用时 ${((Date.now() - t0) / 1000).toFixed(1)} 秒`);
   bad.length ? fail(`按轴配装的计划有问题：${sample(bad, 6)}`) : ok('每条轴生成的计划：装备存在、部位对、专武没给错人、同组不重复、站位和服装都对');

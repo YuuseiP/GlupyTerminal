@@ -610,7 +610,7 @@
         problems.push({ kind: 'sp', round: t.firstShort.round, lack: t.firstShort.lack, text: `第 ${team.index + 1} 队第 ${t.firstShort.round + 1} 回合差 ${t.firstShort.lack} SP${t.missingSp ? '（攻略没记全剩余 SP，按累计多花估算）' : ''}`, advice: top.map(([code]) => spAdvice(ctx, team, code)).filter(Boolean) });
       }
       for (const c of t.cdIssues) problems.push({ kind: 'cd', round: c.round, lack: c.need, text: `第 ${team.index + 1} 队第 ${c.round + 1} 回合 ${skinLabel(ctx, c.code)} 技能还没转好（我 CD ${c.mine}，攻略 ${c.author}）`, advice: [cdAdvice(ctx, c.code)] });
-      return { index: team.index, members: team.members, rounds: team.rounds, spRows: t.spRows, problems, guess: t.guess, cap: t.cap };
+      return { index: team.index, members: team.members, rounds: team.rounds, ...(team.union ? { union: team.union } : {}), spRows: t.spRows, problems, guess: t.guess, cap: t.cap };
     });
     const { reqs, unknown } = parseHard(axis, ctx, globalText);
     // wiki 没收录的技能服装（adopt 直接对快照认的）：SP / CD 没法核对，页面上要说明；
@@ -657,6 +657,8 @@
   // 给 F10 助手的逐回合提示：hints[队][回合]，助手在第 r 回合显示第 r + 1 回合这一行（配队页「按此轴配装」带上）。
   // 召唤物（魔法增幅器等）不是队员，助手按攻略的出手顺序把「场上不属于攻略角色的那个单位」排进去（GearAssistant ApplyOrder），
   // 这里在第 1 回合和顺序变了的回合写出来，方便对照。
+  // 公会战兰斯洛特行动（BD2Guide.unionOf 的结果）→「兰斯洛特：辉煌武技 Lv5」/「兰斯洛特待命」，没写返回 ''
+  const unionText = u => u?.skill ? `兰斯洛特：${u.skill}${u.level ? ` Lv${u.level}` : ''}` : u?.idle ? '兰斯洛特待命' : '';
   function roundHints(result, ctx) {
     return (result.teams ?? []).map(t => {
       let petOrder = null;
@@ -670,6 +672,8 @@
         if (pets.length && key !== petOrder) parts.push(`召唤物${pets.map(p => `${p.name && p.name !== '召唤物' ? `「${p.name}」` : ''}第 ${p.order + 1} 个出手`).join('、')}`);
         petOrder = key;
         const low = acts.filter(a => !a.pet && a.act === 'skill' && a.burst > 0 && (ctx?.costumes?.get(a.code)?.burst ?? a.burst) < a.burst);
+        const lancelot = unionText(t.union?.[r]);
+        if (lancelot) parts.push(lancelot);
         if (low.length) parts.push(`爆发不够：${low.map(a => `${skinLabel(ctx, a.code)} 攻略爆 ${a.burst}、我只到 ${ctx.costumes.get(a.code).burst}`).join('、')}`);
         for (const p of (t.problems ?? []).filter(p => p.round === r)) parts.push(`⚠ ${p.kind === 'sp' ? `SP 差 ${p.lack}` : p.text.replace(/^第 \d+ 队第 \d+ 回合 /, '')}`);
         return parts.join(' · ');
@@ -850,7 +854,8 @@
       }
       if (!used) (head && r < n ? out.rounds[r].notes : out.general).push((head ? body || line : line).replace(/[，,；;。]+$/, ''));
       else if (head && r < n) {
-        const extra = body.split(/[，,；;。]/).map(s => s.trim()).filter(c => /空过|剩\s*\d+\s*sp/i.test(c) && !/\d\s*级/.test(c));
+        // 和爆发写在同一行的「空过」「剩 N sp」「注意墨菲亚击退」（第十一赛季 Ⅺ5）照样进这回合的注
+        const extra = body.split(/[，,；;。]/).map(s => s.trim()).filter(c => /空过|剩\s*\d+\s*sp|^注意/i.test(c) && !/\d\s*级/.test(c));
         if (extra.length) out.rounds[r].notes.push(extra.join('，'));
       }
     }
@@ -884,7 +889,7 @@
     });
   }
 
-  const api = { STATUS_TEXT, MODES, MODE_BY_KEY, TIERS, modeOf, scoreOf, tierOf, difficultyOf, prepare, costOf, check, rank, analyze, parseHard, chainReq, roundHints, doomPlan, towerStart, supportResist, RULES, liveStat, tacticNotes, tacticStages, foldName };
+  const api = { STATUS_TEXT, MODES, MODE_BY_KEY, TIERS, modeOf, scoreOf, tierOf, difficultyOf, prepare, costOf, check, rank, analyze, parseHard, chainReq, roundHints, unionText, doomPlan, towerStart, supportResist, RULES, liveStat, tacticNotes, tacticStages, foldName };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BD2Axis = api;
 })(globalThis);

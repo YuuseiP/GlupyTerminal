@@ -356,7 +356,9 @@
         })));
       // sp[r]：作者第 r 回合行动后的剩余 SP（GameKee 排轴 spRemaining）
       const sp = (roundObj?.memberRoundInfos || []).map(round => Number.isFinite(round.spRemaining) ? round.spRemaining : null);
-      return { index: ti, members, rounds, sp };
+      // union[r]：公会战第 r 回合兰斯洛特的行动（见 unionOf），整队都没有就不带这个字段
+      const union = (roundObj?.memberRoundInfos || []).map(unionOf);
+      return { index: ti, members, rounds, sp, ...(union.some(Boolean) ? { union } : {}) };
     }).filter(t => t.members.length > 0);
 
     const maxSize = teams.reduce((m, t) => Math.max(m, t.members.length), 0);
@@ -372,6 +374,21 @@
       // 作者面板（tools/guide-crawl.mjs 已裁剪）：只留数值与服装潜能，选轴页拿来和我的面板对比
       panel: compactPanel(data.panel)
     };
+  }
+
+  // 公会战「兰斯洛特行动」（GameKee 排轴每回合一项）：新版排轴是 bossAction = 技能名或「待命」，
+  // 旧版是 unionSetting = { actionType: 'battle' | 'dead', skill, level }，dead 表示这回合不出手（默认值「dead 救赎之击 1」）。
+  // 出手时返回 { skill, level }（新版没有等级，level = null）；新版写「待命」返回 { skill: '', level: null, idle: true }；没写 / dead 返回 null。
+  function unionOf(round) {
+    const u = round?.unionSetting;
+    if (u && typeof u === 'object') {
+      if (u.actionType !== 'battle' || !u.skill) return null;
+      const level = Number(u.level);
+      return { skill: String(u.skill).trim(), level: Number.isFinite(level) && level > 0 ? level : null };
+    }
+    const skill = typeof round?.bossAction === 'string' ? round.bossAction.trim() : '';
+    if (skill === '待命') return { skill: '', level: null, idle: true };
+    return skill ? { skill, level: null } : null;
   }
 
   // GameKee 排轴的 actionType：skills = 技能，repel = 击退（游戏 BCA_KNOCKBACK，只有部分服装有），dead = 阵亡，damage / 其他 = 普攻
@@ -446,12 +463,13 @@
       const sig = members.map(m => m.name).sort().join('|');
       if (members.length && !seenSigs.has(sig)) {
         seenSigs.add(sig);
-        teams.push({ index: teams.length, members, rounds: acts.length ? [acts] : [], sp: [] });
+        teams.push({ index: teams.length, members, rounds: acts.length ? [acts] : [], sp: [], union: acts.length ? [unionOf(round)] : [] });
       } else if (members.length && acts.length) {
         const team = teams.find(t => t.members.map(m => m.name).sort().join('|') === sig);
-        if (team) team.rounds.push(acts);
+        if (team) { team.rounds.push(acts); team.union.push(unionOf(round)); }
       }
     }
+    for (const team of teams) if (!team.union.some(Boolean)) delete team.union;
     const maxSize = teams.reduce((m, t) => Math.max(m, t.members.length), 0);
     return {
       id: data.id,
@@ -904,6 +922,7 @@
     extractAxesFromSlate,
     buildCatalog,
     normalizeBattleV3,
+    unionOf,
     normalizeBattleV2,
     parseRequirements,
     resolveBindingId,

@@ -240,14 +240,17 @@
     const members = t.members;
     const auto = Axis.MODE_BY_KEY.get(st.mode)?.auto;
     const pets = petsOf(t.rounds);
+    // 公会战「兰斯洛特行动」：攻略里有出手的回合才多这一列
+    const lancelot = t.union?.some(Boolean);
+    const lancelotTd = u => `<td class="nowrap">${u?.skill ? `${esc(u.skill)}${u.level ? ` <small class="faint">Lv${u.level}</small>` : ''}` : u?.idle ? '<span class="muted">待命</span>' : '<span class="faint">—</span>'}</td>`;
     const rows = (t.rounds ?? []).map((acts, i) => {
       const sp = t.spRows[i];
       const bad = t.problems.some(p => p.round === i);
       const spText = !sp ? '' : sp.author != null ? `${sp.author} → <b style="color:var(${sp.short ? '--bad' : sp.mine !== sp.author ? '--warn' : '--good'})">${sp.mine}</b>` : sp.extra > 0 ? `<span style="color:var(--warn)">多花 ${sp.extra}</span>` : '<span class="faint">—</span>';
-      return `<tr data-act="round" data-key="${key}" data-round="${i}" class="${pick === i ? 'on' : ''} ${bad ? 'bad' : ''}"><td class="nowrap">${i + 1}</td>${members.map(m => cell(acts, m)).join('')}${pets.map(n => petTd(acts, n)).join('')}${auto ? '' : `<td class="nowrap">${spText}</td>`}</tr>`;
+      return `<tr data-act="round" data-key="${key}" data-round="${i}" class="${pick === i ? 'on' : ''} ${bad ? 'bad' : ''}"><td class="nowrap">${i + 1}</td>${members.map(m => cell(acts, m)).join('')}${pets.map(n => petTd(acts, n)).join('')}${lancelot ? lancelotTd(t.union[i]) : ''}${auto ? '' : `<td class="nowrap">${spText}</td>`}</tr>`;
     }).join('');
     return `<div class="section-title"><h2>第 ${t.index + 1} 队</h2><span class="muted">${(t.rounds ?? []).length} 回合${r.axis.rules?.skipTeams?.includes(t.index) ? ' · 垫队，不用配装' : ''}${t.guess ? ' · 作者部分服装只点了 1–2 个技能潜能，按已点减费推测' : ''}</span></div>
-      <div class="table-wrap"><table class="t timeline"><thead><tr><th>回合</th>${members.map(memberHead).join('')}${pets.map(n => `<th><small>召唤物</small><br>${esc(n)}</th>`).join('')}${auto ? '' : '<th>攻略 SP → 我的 SP</th>'}</tr></thead><tbody>${rows || `<tr><td colspan="${members.length + pets.length + 2}" class="muted">没有逐回合数据</td></tr>`}</tbody></table></div>
+      <div class="table-wrap"><table class="t timeline"><thead><tr><th>回合</th>${members.map(memberHead).join('')}${pets.map(n => `<th><small>召唤物</small><br>${esc(n)}</th>`).join('')}${lancelot ? '<th><small>公会战</small><br>兰斯洛特</th>' : ''}${auto ? '' : '<th>攻略 SP → 我的 SP</th>'}</tr></thead><tbody>${rows || `<tr><td colspan="${members.length + pets.length + (lancelot ? 3 : 2)}" class="muted">没有逐回合数据</td></tr>`}</tbody></table></div>
       ${pick >= 0 && t.rounds?.[pick] ? `<div class="card" style="margin-top:8px"><header><h2>第 ${pick + 1} 回合站位</h2></header>${grid(t.rounds[pick], members)}</div>` : ''}`;
   }
   function reqList(r) {

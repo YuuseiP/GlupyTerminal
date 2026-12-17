@@ -1,5 +1,17 @@
 # 更新记录 / Changelog
 
+## 0.1.10 · 2026-12-18
+
+公会战里的兰斯洛特也按攻略出手。Lancelot in guild raids now follows the guide too.
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.1.10 · 游戏内助手插件 `AccountSnapshot.dll` 0.1.16（关掉游戏后终端会自动换上 / the terminal installs it once the game is closed）· 魂之盘决策程序（`runtime\soul\soul-decide.exe`，没有变化 / unchanged）· 便携 Node.js（`runtime\node\node.exe`）· BepInEx 5.4.22 x64 官方原版（`runtime\bepinex\`）· 适配的游戏客户端与 0.1.8 相同（2.41.12）/ same supported game client as 0.1.8 (2.41.12)。0.0.5 及以上会自动更新 / 0.0.5 and newer update themselves.
+
+- 新功能：读出公会战攻略里每回合的「兰斯洛特行动」（新旧两种排轴写法都认）。配队页的排轴表多一列「兰斯洛特」，F10 逐回合提示写上「本回合兰斯洛特用「技能」」。New: the "Lancelot action" of each round in guild raid guides is read (both guide formats). The timeline on the team page gets a Lancelot column and the F10 round hints name the skill.
+- 新功能：公会战首领战里，F10「战斗」页的「按攻略调整本回合」会照游戏自己的做法启用兰斯洛特、选上攻略要的技能，已启用的就换技能；不发包，点游戏「开始」才算数。能量槽没满、本场已经用过、技能在冷却或游戏里没有这个技能时不操作，并写明原因。New: in guild raid boss battles, "按攻略调整本回合" on the F10 battle page switches Lancelot on and picks the guide's skill the way the game itself does (or changes the skill if already on); nothing is sent until you press the game's start button. If the gauge is not full, it was already used, the skill is on cooldown or missing, it does nothing and says why.
+- 公会战首领战里，F10「战斗」页最上面一直显示兰斯洛特的状态（能量、能否启用、剩余回合、预约的技能、本场是否已用），下面写明攻略这一回合的安排：用某技能、待命、没安排，或者这条攻略没写兰斯洛特。In guild raid boss battles, the top of the F10 battle page always shows Lancelot's state (gauge, whether it can be switched on, turns left, reserved skill, already used) and what the guide wants this round.
+- 0.1.10 以前同步的配装计划里没有兰斯洛特的数据，F10 会用红字提醒到配队页重新点「按此轴配装」。Plans synced before 0.1.10 have no Lancelot data; F10 shows a red reminder to sync the axis again on the team page.
+- 战术教材第十一赛季攻略里和爆发写在同一行的「注意××击退」这类提醒，现在也会出现在 F10 那一回合的提示里。Notes like "watch out for the knockback" written next to a burst in the season 11 tactical guide now show up in the F10 round hint.
+- 已知情况：兰斯洛特的自动出手只过了离线测试，还没在真游戏里点过；游戏当前版本里兰斯洛特的等级都是 1，攻略写的 Lv5 是旧赛季的。公会战编队的一键放入已在真游戏里放入 7 人成功。Good to know: Lancelot auto play has only passed offline tests so far; in the current game Lancelot is level 1, the Lv5 in guides is from older seasons. The guild raid lineup fill has worked in the live game (7 characters placed).
 ## 0.1.9 · 2026-12-17
 
 公会战编队可以按计划一键放入角色；后台脚本出错时弹出完整报错。Guild raid lineups can be filled from the plan in one click; background script errors now show the full output.

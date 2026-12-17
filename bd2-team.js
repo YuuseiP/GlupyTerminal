@@ -150,7 +150,7 @@
     return team;
   }
   const axisOf = (guide, index) => guide?.axes?.find(a => a.index === index) ?? guide?.axes?.[index];
-  const roundsOf = team => ({ members: team.members.map(m => ({ cid: m.cid, name: m.name, skins: (m.skins || []).map(s => ({ code: s.code, name: s.name })) })), rounds: team.rounds || [] });
+  const roundsOf = team => ({ members: team.members.map(m => ({ cid: m.cid, name: m.name, skins: (m.skins || []).map(s => ({ code: s.code, name: s.name })) })), rounds: team.rounds || [], ...(team.union ? { union: team.union } : {}) });
 
   // 普通轴：会战 7 人 / 1 队 5 人 / 2 队 10 人 / 3 队 15 人
   function fromAxis(ctx, guide, axisIndex, extra = {}) {
@@ -322,9 +322,13 @@
         return { char: ch ? ch.instance : '', name: m?.name || `#${a.cid}`, costume, costumeName, burst: a.burst || 0, order: a.order, pos: a.pos, act: a.act, note };
       }));
       // 选轴页给的逐回合 SP / CD 提示（hints[队][回合]），助手在第 r 回合预告第 r + 1 回合
-      return { team: ti + 1, rounds, hints: meta.hints?.[ti] ?? [] };
+      // lancelot[r]：公会战第 r 回合兰斯洛特要用的技能（攻略「兰斯洛特行动」，skill '' = 没写），idle = 攻略写了「待命」，
+      // level 是攻略写的等级（新版排轴没有，为 0）。攻略整队都没写兰斯洛特时不带这一项。
+      const lancelot = rounds.map((_, r) => ({ skill: t.union?.[r]?.skill || '', level: t.union?.[r]?.level || 0, idle: Boolean(t.union?.[r]?.idle) }));
+      return { team: ti + 1, rounds, hints: meta.hints?.[ti] ?? [], ...(lancelot.some(x => x.skill || x.idle) ? { lancelot } : {}) };
     }).filter(t => t.rounds.length);
-    return { title, teams };
+    // lancelot: 1 = 计划按支持兰斯洛特行动的版本生成（助手据此区分「旧计划没这项数据」和「攻略本身没写」）
+    return { title, teams, lancelot: 1 };
   }
   // PVP 摆阵：每边每人目标格子（GameKee 3×4 下标，已按翻转换成「最右列前排」）、出手顺序、技能服装顺序
   function pvpPlan(ctx, meta) {
