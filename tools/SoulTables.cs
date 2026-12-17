@@ -103,7 +103,7 @@ public sealed partial class GearAssistant
     // 用列表函数，不用按编号取的字典函数：有的表编号会重复（同一编号的几行是不同等级）
     static IEnumerator SoulTableRows(string name)
     {
-        var manager = gamfs.Singleton<RawDataManager>.ὥὤὫὥὫὦὩὮὬὬὬ;
+        var manager = gamfs.Singleton<RawDataManager>.ὦὣὨὬὯὭὭὦὧὢὡ;
         if (soulTableGetter == null)
             foreach (var method in typeof(RawDataManager).GetMethods())
                 if (method.Name == "GetTableList" && method.IsGenericMethodDefinition && method.GetParameters().Length == 4 && method.GetParameters()[2].ParameterType == typeof(string)) soulTableGetter = method;

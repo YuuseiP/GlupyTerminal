@@ -14,7 +14,7 @@ using Proto.Net;
 using UnityEngine;
 
 // 魂之盘记录（助手 0.1.4）：只旁观，把玩家自己打的魂之盘（游戏内部名 InventoryBattle）逐条追加写进 captures/account/soul-wager.jsonl，
-// 终端「魂之盘」页（ui/view-soul.js、bd2-soul.js）读它显示对局。混淆名对应客户端 1F4C8DDE…。
+// 终端「魂之盘」页（ui/view-soul.js、bd2-soul.js）读它显示对局。混淆名对应客户端 B709BFE5…。
 // - 只读：不发任何请求、不改结算、不自动点击。三处 Harmony postfix 都在游戏自己的代码跑完之后只看一眼，全部 try/catch：
 //   ① NetworkManager 判断回应错误码那一步（和 GearVerify.cs 同一个方法）：拿到请求对象和解好的回应数据；
 //   ② InventoryBattleSystem.PrepareBattle：开战时的关卡和随机种子；
@@ -92,12 +92,12 @@ public sealed partial class GearAssistant
     }
 
     // ---------- 旁观网络回应 ----------
-    static void OnSoulNet(bool __result, ὪὨὪὣὢὤὫὪὤὡὫ __1, ResponseData __2, byte[] __3)
+    static void OnSoulNet(bool __result, ὫὩὯὨὩὭὦὢὫὧὡ __1, ResponseData __2, byte[] __3)
     {
         try
         {
             if (!__result || __1 == null || __2 == null) return;
-            var message = __1.ὡὨὬὧὩὬὡὩὩὤὮ;
+            var message = __1.ὯὧὦὧὭὧὩὠὭὫὬ;
             if (message == null) return;
             string kind = message.GetType().Name;
             if (!kind.StartsWith("Ib", StringComparison.Ordinal)) return;
@@ -245,20 +245,20 @@ public sealed partial class GearAssistant
         try
         {
             fight.Ticks++;
-            bool over = !__instance.ὠὠὯὣὧὠὮὨὦὣὯ;
+            bool over = !__instance.ὥὫὮὭὢὣὠὦὣὡὥ;
             if (!over && fight.Ticks % 100 != 0) return;
-            var blue = __instance.ὣὭὠὠὩὥὡὮὤὭὮ;
-            var red = __instance.ὦὭὫὩὫὦὨὣὩὣὮ;
-            fight.Hp.Add(new JArray(blue.ὯὬὭὩὧὯὥὭὤὦὢ, red.ὯὬὭὩὧὯὥὭὤὦὢ));
+            var blue = __instance.ὮὠὢὧὨὦὠὠὬὡὢ;
+            var red = __instance.ὡὧὧὩὢὮὫὣὠὤὬ;
+            fight.Hp.Add(new JArray(blue.ὢὮὮὮὭὡὮὪὩὭὫ, red.ὢὮὮὮὭὡὮὪὩὭὫ));
             if (!over) return;
             fight.Done = true;
-            bool win = red.ὯὬὭὩὧὯὥὭὤὦὢ <= 0;      // 同归于尽也算我方赢
+            bool win = red.ὢὮὮὮὭὡὮὪὩὭὫ <= 0;      // 同归于尽也算我方赢
             soulFights++;
             soulSession++;
             if (win) soulWins++;
-            soulLast = "第 " + fight.Group + " 组第 " + fight.Stage + " 关" + (win ? "胜" : "败") + "（" + (fight.Ticks / 100f).ToString("0.0") + " 秒，我方剩 " + Math.Max(0, blue.ὯὬὭὩὧὯὥὭὤὦὢ) + "，敌方剩 " + Math.Max(0, red.ὯὬὭὩὧὯὥὭὤὦὢ) + "）";
-            SoulAdd("fight", "group", fight.Group, "stage", fight.Stage, "seed", fight.Seed, "win", win, "ticks", fight.Ticks, "time", __instance.ὦὩὥὧὯὪὧὮὮὫὡ,
-                "blue", new JArray(blue.ὯὬὭὩὧὯὥὭὤὦὢ, blue.ὯὮὯὧὫὪὡὭὨὫὠ), "red", new JArray(red.ὯὬὭὩὧὯὥὭὤὦὢ, red.ὯὮὯὧὫὪὡὭὨὫὠ), "rng", blue.ὫὤὯὦὧὦὠὠὩὦὦ.ὨὩὨὤὡὧὮὮὫὭὭ, "hp", fight.Hp);
+            soulLast = "第 " + fight.Group + " 组第 " + fight.Stage + " 关" + (win ? "胜" : "败") + "（" + (fight.Ticks / 100f).ToString("0.0") + " 秒，我方剩 " + Math.Max(0, blue.ὢὮὮὮὭὡὮὪὩὭὫ) + "，敌方剩 " + Math.Max(0, red.ὢὮὮὮὭὡὮὪὩὭὫ) + "）";
+            SoulAdd("fight", "group", fight.Group, "stage", fight.Stage, "seed", fight.Seed, "win", win, "ticks", fight.Ticks, "time", __instance.ὢὩὤὯὯὡὤὦὤὤὮ,
+                "blue", new JArray(blue.ὢὮὮὮὭὡὮὪὩὭὫ, blue.ὠὯὫὭὧὠὦὢὭὬὧ), "red", new JArray(red.ὢὮὮὮὭὡὮὪὩὭὫ, red.ὠὯὫὭὧὠὦὢὭὬὧ), "rng", blue.ὭὩὩὢὥὨὩὯὤὭὮ.ὤὥὨὩὮὭὣὡὭὡὩ, "hp", fight.Hp);
         }
         catch (Exception error) { fight.Done = true; SoulFail(error); }
     }

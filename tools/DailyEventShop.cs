@@ -7,7 +7,7 @@ using Proto.Net;
 using UnityEngine;
 
 // 一键日常：活动兑换（箱子）与活动商店免费商品。
-// 混淆名对应客户端 1F4C8DDE（tools/snapshot.ps1 锁定的版本），游戏更新后要重新核对。
+// 混淆名对应客户端 B709BFE5（tools/snapshot.ps1 锁定的版本），游戏更新后要重新核对。
 // 安全线：
 //   · 只调用游戏自己的函数（和玩家在界面上点按钮时游戏调用的同一个），不自造网络包。
 //   · 活动商店绝不花钻石 / 付费货币 / 真钱：只拿标价 0（免费）且还有剩余购买次数的商品；
@@ -22,20 +22,20 @@ public sealed partial class GearAssistant
 {
     // ================= 活动兑换（箱子） =================
     // 游戏界面：活动 → 兑换（EventExchangeUI）。做法与界面一致：
-    //   · 开放中的兑换活动 = ὣὧὥὨὪὨὤὥὦὤὨ.ὠὯὭὬὪὭὧὢὪὩὨ(Define_EventType.EventExchange)（按活动时间筛过）
-    //   · 本页兑换项 = ὭὤὨὮὫὤὪὫὬὪὪ.ὢὤὦὭὪὭὫὡὣὬὤ(活动编号, 页)，页 = EventExchangeDBInfo.Page（超过 EndPageId 按 EndPageId）
+    //   · 开放中的兑换活动 = ὫὯὥὧὡὢὠὯὤὢὤ.ὪὧὤὣὪὮὨὢὠὪὨ(Define_EventType.EventExchange)（按活动时间筛过）
+    //   · 本页兑换项 = ὣὨὬὩὣὪὧὣὥὢὫ.ὦὪὤὮὯὨὦὬὬὭὣ(活动编号, 页)，页 = EventExchangeDBInfo.Page（超过 EndPageId 按 EndPageId）
     //   · 本页剩余 = Σ EventCoinExchangeTable.SetCount − Σ 已兑 EventExchangeRewardDBInfo.Count（EventExchangeUI 543–587）
     //   · 一次兑几次 = min(本页剩余, SecondButtonCount, 持有 ÷ ItemCount)（EventExchangeUI 678–723「最大」按钮）
-    //   · 兑换 = ὣὧὥὨὪὨὤὥὦὤὨ.ὪὦὨὣὡὮὫὡὭὣὯ（EventExchangeUI 1011 确认弹窗点「确定」后调用的同一个）
-    //   · 本页兑空且 IsRepeatableReward > 0 → ὣὧὥὨὪὨὤὥὦὤὨ.ὯὯὦὯὫὨὦὦὭὠὭ 翻下一页（EventExchangeUI 1113–1125）
+    //   · 兑换 = ὫὯὥὧὡὢὠὯὤὢὤ.ὪὬὪὮὦὪὫὦὠὢὠ（EventExchangeUI 1011 确认弹窗点「确定」后调用的同一个）
+    //   · 本页兑空且 IsRepeatableReward > 0 → ὫὯὥὧὡὢὠὯὤὢὤ.ὪὥὣὯὠὦὫὡὩὭὬ 翻下一页（EventExchangeUI 1113–1125）
 
-    // 兑换花费（EventCoinExchangeGroupTable.ItemType，取值是物品类型 ὥὢὩὬὬὣὦὮὢὫὪ）黑名单：碰到就整个兑换跳过。
+    // 兑换花费（EventCoinExchangeGroupTable.ItemType，取值是物品类型 ὪὧὥὭὪὪὠὥὡὯὪ）黑名单：碰到就整个兑换跳过。
     //   0 Free（花费类型异常）、1 Cash（真钱）、2 Jewelry（付费钻）、3 FreeJewelry（免费钻）、20 Mileage（充值里程）、
     //   24 PayPVPTicket（付费竞技场券）、31 StackEventAP（可购买的活动 AP）、38 RoguelikeTicketPaid（付费救赎之塔券）、
     //   53 ColosseumTicketPaid（付费斗技场券）、64 LocalMileage（地区里程）
     static readonly int[] EventExchangeBannedCost = { 0, 1, 2, 3, 20, 24, 31, 38, 53, 64 };
 
-    // 游戏单个兑换请求最多兑 10 次（ὣὧὥὨὪὨὤὥὦὤὨ 静态字段 ὢὤὯὩὯὧὪὠὪὥὩ = 10）；超过 10 次游戏会在回应里自己接着发，
+    // 游戏单个兑换请求最多兑 10 次（ὫὯὥὧὡὢὠὯὤὢὤ 静态字段 ὣὧὩὪὣὯὤὮὩὦὯ = 10）；超过 10 次游戏会在回应里自己接着发，
     // 一键日常没法逐个等回应，所以这里每次最多 10 次、自己循环。
     const int EventExchangePerRequest = 10;
 
@@ -70,12 +70,36 @@ public sealed partial class GearAssistant
         return name != "" ? name : "道具 " + type + "-" + id;
     }
 
+    // 跳过原因里的活动称呼：「活动 25（名字，到 12-31 07:59）」；名字、日期都查不到时只写「活动 25」。
+    // 名字依次取 EventTable.EventNameTextId → 兑换组表 EventNameLocalTextId → 横幅文字。幸运抽奖这几个活动 EventNameTextId 是 0、
+    // 横幅都叫「皮肤幸运抽抽乐」分不出是哪个，兑换组表里的才是完整的活动名。日期是服务器活动日程的结束时间，按本机时区显示（同终端「活动一览」）。
+    static string ExchangeEventLabel(int eventId, EventTable row, EventCoinExchangeGroupTable group, EventScheduleDBInfo schedule)
+    {
+        string name = "";
+        try
+        {
+            if (row != null) name = EventText(row.EventNameTextId, false);
+            if (name == "" && group != null) name = EventText(group.EventNameLocalTextId, true);
+            if (name == "" && row != null) name = EventText(row.BannerFontLocalTextId, true);
+        }
+        catch { name = ""; }
+        string ends = "";
+        try
+        {
+            if (schedule != null && schedule.EndDate > 0)
+                ends = "到 " + new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(schedule.EndDate).ToLocalTime().ToString("MM-dd HH:mm");
+        }
+        catch { ends = ""; }
+        string inner = name != "" && ends != "" ? name + "，" + ends : name + ends;
+        return "活动 " + eventId + (inner != "" ? "（" + inner + "）" : "");
+    }
+
     // 读出现在能自动兑换的活动兑换；跳过的写进 Skipped（理由），出错写 Error
     static ExchangeScan ReadExchangeBoxes()
     {
         var scan = new ExchangeScan();
         List<EventScheduleDBInfo> schedules = null;
-        try { schedules = ὣὧὥὨὪὨὤὥὦὤὨ.ὠὯὭὬὪὭὧὢὪὩὨ(Define_EventType.EventExchange); }
+        try { schedules = ὫὯὥὧὡὢὠὯὤὢὤ.ὪὧὤὣὪὮὨὢὠὪὨ(Define_EventType.EventExchange); }
         catch (Exception error) { scan.Error = error.Message; return scan; }
         if (schedules == null) return scan;
         var seen = new HashSet<int>();
@@ -86,25 +110,27 @@ public sealed partial class GearAssistant
             {
                 if (schedule == null || !seen.Add(schedule.Id)) continue;
                 eventId = schedule.EventId;
-                if (!ὣὧὥὨὪὨὤὥὦὤὨ.ὫὨὥὯὧὮὤὯὬὠὨ(schedule)) continue;   // 不在开放时间内
+                if (!ὫὯὥὧὡὢὠὯὤὢὤ.ὫὡὮὪὢὥὤὠὨὩὬ(schedule)) continue;   // 不在开放时间内
                 // EventTable.EventSubType：0 = 普通代币兑换（只做这种）；1 / 2 = 幸运抽奖（代币来自付费礼包）；3 = 钻石兑换；其他未知一律不碰
-                EventTable eventTable = ὮὦὡὡὡὮὭὩὣὥὫ.ὪὤὨὫὠὢὥὡὮὢὮ(Define_EventType.EventExchange, eventId);
+                EventTable eventTable = ὮὤὭὣὬὤὦὪὯὩὬ.ὡὦὢὪὩὫὪὠὭὢὧ(Define_EventType.EventExchange, eventId);
                 if (eventTable == null) { scan.Skipped.Add("活动 " + eventId + " 查不到活动表"); continue; }
+                EventCoinExchangeGroupTable group = null;
+                try { group = ὣὨὬὩὣὪὧὣὥὢὫ.ὬὩὢὢὩὠὦὧὪὢὣ(eventId); } catch { }
+                string label = ExchangeEventLabel(eventId, eventTable, group, schedule);
                 if (eventTable.EventSubType != 0)
                 {
                     string kind = eventTable.IsExchangeTypeLuckyDraw() ? "幸运抽奖" : eventTable.IsDiaExchange() ? "钻石兑换" : "未知类型 " + eventTable.EventSubType;
-                    scan.Skipped.Add("活动 " + eventId + " 是" + kind + "，不自动兑");
+                    scan.Skipped.Add(label + " 是" + kind + "，不自动兑");
                     continue;
                 }
-                EventCoinExchangeGroupTable group = ὭὤὨὮὫὤὪὫὬὪὪ.ὯὣὫὢὯὥὤὤὡὢὫ(eventId);
-                if (group == null) { scan.Skipped.Add("活动 " + eventId + " 查不到兑换表"); continue; }
+                if (group == null) { scan.Skipped.Add(label + " 查不到兑换表"); continue; }
                 string costName = EventItemName(group.ItemType, group.ItemId);
                 if (Array.IndexOf(EventExchangeBannedCost, group.ItemType) >= 0)
                 {
-                    scan.Skipped.Add("活动 " + eventId + " 兑换要花「" + costName + "」（付费 / 钻石类，物品类型 " + group.ItemType + "），不兑");
+                    scan.Skipped.Add(label + " 兑换要花「" + costName + "」（付费 / 钻石类，物品类型 " + group.ItemType + "），不兑");
                     continue;
                 }
-                if (group.ItemCount <= 0) { scan.Skipped.Add("活动 " + eventId + " 单次消耗是 " + group.ItemCount + "，表数据异常，不兑"); continue; }
+                if (group.ItemCount <= 0) { scan.Skipped.Add(label + " 单次消耗是 " + group.ItemCount + "，表数据异常，不兑"); continue; }
                 int cap = group.SecondButtonCount > 0 ? group.SecondButtonCount : group.FirstButtonCount > 0 ? group.FirstButtonCount : 1;
                 scan.Boxes.Add(new ExchangeBox
                 {
@@ -130,24 +156,24 @@ public sealed partial class GearAssistant
         var page = new ExchangePage();
         try
         {
-            EventExchangeDBInfo info = ὣὧὥὨὪὨὤὥὦὤὨ.ὩὭὯὢὬὮὥὯὮὠὭ(box.ScheduleId, box.EventId);
+            EventExchangeDBInfo info = ὫὯὥὧὡὢὠὯὤὢὤ.ὦὮὥὦὭὡὧὨὩὧὢ(box.ScheduleId, box.EventId);
             page.Page = info != null ? info.Page : 1;
             page.ItemPage = page.Page > box.EndPageId ? box.EndPageId : page.Page;
-            List<int> ids = ὭὤὨὮὫὤὪὫὬὪὪ.ὢὤὦὭὪὭὫὡὣὬὤ(box.EventId, page.ItemPage);
+            List<int> ids = ὣὨὬὩὣὪὧὣὥὢὫ.ὦὪὤὮὯὨὦὬὬὭὣ(box.EventId, page.ItemPage);
             if (ids != null)
             {
                 foreach (int id in ids)
                 {
-                    EventCoinExchangeTable row = ὭὤὨὮὫὤὪὫὬὪὪ.ὫὫὩὢὡὫὧὥὣὠὮ(box.EventId, id);
+                    EventCoinExchangeTable row = ὣὨὬὩὣὪὧὣὥὢὫ.ὩὦὡὮὫὡὣὡὫὦὢ(box.EventId, id);
                     if (row == null) continue;
-                    EventExchangeRewardDBInfo got = ὣὧὥὨὪὨὤὥὦὤὨ.ὮὦὧὤὣὤὬὮὫὪὭ(box.ScheduleId, box.EventId, id);
+                    EventExchangeRewardDBInfo got = ὫὯὥὧὡὢὠὯὤὢὤ.ὫὮὤὢὭὠὪὦὠὩὫ(box.ScheduleId, box.EventId, id);
                     page.Items++;
                     page.Total += row.SetCount;
                     page.Used += got != null ? got.Count : 0;
                 }
             }
             page.Remain = page.Total - page.Used;
-            page.Have = ὩὣὦὮὡὬὦὮὦὭὢ.ὭὣὭὫὤὦὡὭὠὤὮ((ὥὢὩὬὬὣὦὮὢὫὪ)box.CostType, box.CostId);
+            page.Have = ὬὥὥὫὢὣὮὢὡὨὭ.ὤὮὡὫὦὦὮὫὡὭὮ((ὪὧὥὭὪὪὠὥὡὯὪ)box.CostType, box.CostId);
         }
         catch (Exception error) { page.Error = error.Message; }
         return page;
@@ -158,23 +184,41 @@ public sealed partial class GearAssistant
     // 只看游戏缓存的商品列表（登录时 / 买东西后游戏自己更新），不额外发请求。
     sealed class ShopReserve { public long Coins; public int Items; public string First = ""; }
 
+    // 开放中的活动商店各自的商品组编号（EventShopTable.ProductGroupId）。
+    // 客户端 2.41.12 删掉了「按商品组反查活动商店」的函数，改成先按商店编号（= 活动编号）取 EventShopTable 再比商品组，这里照做。
+    static HashSet<int> EventShopGroups()
+    {
+        var groups = new HashSet<int>();
+        var schedules = ὫὯὥὧὡὢὠὯὤὢὤ.ὪὧὤὣὪὮὨὢὠὪὨ(Define_EventType.EventShop);
+        if (schedules == null) return groups;
+        foreach (var schedule in schedules)
+        {
+            if (schedule == null || !ὫὯὥὧὡὢὠὯὤὢὤ.ὫὡὮὪὢὥὤὠὨὩὬ(schedule)) continue;   // 不在开放时间内
+            EventShopTable shop = ὧὤὨὤὬὥὠὭὦὮὢ.ὡὠὡὮὠὩὩὯὬὥὤ(schedule.EventId);
+            if (shop != null) groups.Add(shop.ProductGroupId);
+        }
+        return groups;
+    }
+
     static ShopReserve EventShopReserve(ExchangeBox box)
     {
         var reserve = new ShopReserve();
         try
         {
-            var all = new List<CashProductDBInfo>(ὡὭὡὤὥὬὧὮὡὤὧ.ὩὢὭὥὣὩὣὬὤὤὬ);
+            HashSet<int> shopGroups = EventShopGroups();
+            if (shopGroups.Count == 0) return reserve;
+            var all = new List<CashProductDBInfo>(ὥὬὥὤὣὥὥὪὩὨὨ.ὦὢὦὮὫὦὠὥὥὫὣ);
             foreach (var product in all)
             {
                 try
                 {
                     if (product == null) continue;
-                    if (ὥὠὦὡὬὪὨὭὨὪὤ.ὥὯὣὩὩὥὢὧὮὦὬ(product.GroupId) == null) continue;   // 不是活动商店的商品
-                    CashProductTable row = ὢὠὫὪὤὣὢὡὯὥὢ.ὧὤὤὠὫὯὨὦὫὪὠ(product.GroupId, product.Id, product.SaleGroup);
+                    if (!shopGroups.Contains(product.GroupId)) continue;   // 不是活动商店的商品
+                    CashProductTable row = ὧὣὬὠὨὯὩὭὨὨὪ.ὤὠὧὫὠὦὭὬὩὦὮ(product.GroupId, product.Id, product.SaleGroup);
                     if (row == null || row.PriceType != box.CostType || row.PriceId != box.CostId || row.PriceCount <= 0) continue;
                     if (row.PurchaseLimitCount <= 0) continue;
-                    if (!ὡὭὡὤὥὬὧὮὡὤὧ.ὥὣὤὠὦὡὡὫὪὠὪ(row, product) || !ShopStepShown(product, row)) continue;
-                    PurchaseCountDBInfo bought = ὡὭὡὤὥὬὧὮὡὤὧ.ὤὭὦὬὨὠὪὢὬὮὡ(product.GroupId, product.Id, product.SaleGroup);
+                    if (!ὥὬὥὤὣὥὥὪὩὨὨ.ὮὥὥὯὩὧὭὮὤὥὭ(row, product) || !ShopStepShown(product, row)) continue;
+                    PurchaseCountDBInfo bought = ὥὬὥὤὣὥὥὪὩὨὨ.ὢὥὤὦὥὥὦὫὣὢὦ(product.GroupId, product.Id, product.SaleGroup);
                     int left = row.PurchaseLimitCount - (bought != null ? bought.Count : 0);
                     if (left <= 0) continue;
                     reserve.Coins += (long)row.PriceCount * left;
@@ -192,7 +236,7 @@ public sealed partial class GearAssistant
     sealed class ExchangeRun
     {
         public int Total, Pages;
-        public List<ὢὭὪὪὦὠὪὧὨὪὠ> Rewards = new List<ὢὭὪὪὦὠὪὧὨὪὠ>();
+        public List<ὢὣὠὣὪὦὯὬὯὬὨ> Rewards = new List<ὢὣὠὣὪὦὯὬὯὬὨ>();
         public List<string> Endings = new List<string>();     // 每个兑换停下的原因（没兑到东西时拼进结果）
         public List<string> Skipped = new List<string>();
         public bool Failed;
@@ -210,9 +254,9 @@ public sealed partial class GearAssistant
     {
         try
         {
-            EventScheduleDBInfo schedule = ὣὧὥὨὪὨὤὥὦὤὨ.ὭὭὯὦὯὠὠὪὣὮὠ(box.ScheduleId);
+            EventScheduleDBInfo schedule = ὫὯὥὧὡὢὠὯὤὢὤ.ὧὤὧὭὪὧὬὧὪὭὯ(box.ScheduleId);
             if (schedule == null) return double.MaxValue;
-            return (ὧὥὪὬὥὩὫὦὫὨὧ.ὤὮὩὯὥὧὠὦὠὫὨ.UnixTimeStampToDateTime(schedule.EndDate) - ὧὥὪὬὥὩὫὦὫὨὧ.ὤὮὩὯὥὧὠὦὠὫὨ.Now()).TotalHours;
+            return (ὭὩὪὮὧὢὡὫὯὩὬ.ὢὥὤὤὣὥὭὫὬὫὣ.UnixTimeStampToDateTime(schedule.EndDate) - ὭὩὪὮὧὢὡὫὯὩὬ.ὢὥὤὤὣὥὭὫὬὫὣ.Now()).TotalHours;
         }
         catch { return double.MaxValue; }
     }
@@ -226,12 +270,12 @@ public sealed partial class GearAssistant
         {
             double hours = ExchangeHoursLeft(box);
             if (hours > EventLastDayHours) return false;
-            EventScheduleDBInfo schedule = ὣὧὥὨὪὨὤὥὦὤὨ.ὭὭὯὦὯὠὠὪὣὮὠ(box.ScheduleId);
+            EventScheduleDBInfo schedule = ὫὯὥὧὡὢὠὯὤὢὤ.ὧὤὧὭὪὧὬὧὪὭὯ(box.ScheduleId);
             if (schedule == null) return false;
             long shopEnd = 0;
-            if (ὤὭὦὠὪὠὪὮὢὠὡ.ὣὮὪὢὭὭὧὬὤὡὣ(ὥὩὦὤὥὯὨὪὣὬὮ.EventShop))
+            if (ὨὧὮὫὣὮὯὫὨὬὭ.ὮὢὧὨὥὡὬὡὤὢὭ(ὮὡὯὯὡὮὢὨὭὪὭ.EventShop))
             {
-                EventScheduleDBInfo shop = ὣὧὥὨὪὨὤὥὦὤὨ.ὭὭὯὦὯὠὠὪὣὮὠ(ὤὭὦὠὪὠὪὮὢὠὡ.ὩὮὣὡὡὭὠὦὦὦὨ(ὥὩὦὤὥὯὨὪὣὬὮ.EventShop));
+                EventScheduleDBInfo shop = ὫὯὥὧὡὢὠὯὤὢὤ.ὧὤὧὭὪὧὬὧὪὭὯ(ὨὧὮὫὣὮὯὫὨὬὭ.ὩὣὥὬὮὧὭὢὫὡὬ(ὮὡὯὯὡὮὢὨὭὪὭ.EventShop));
                 if (shop != null) shopEnd = shop.EndDate;
             }
             if (shopEnd > schedule.EndDate) return false;
@@ -321,7 +365,7 @@ public sealed partial class GearAssistant
             {
                 try
                 {
-                    ὣὧὥὨὪὨὤὥὦὤὨ.ὬὩὡὠὦὩὢὬὥὨὨ(delegate(bool ok)
+                    ὫὯὥὧὡὢὠὯὤὢὤ.ὬὨὫὢὥὭὤὣὡὠὣ(delegate(bool ok)
                     {
                         try { infoOk = ok; } catch { }
                         infoBack = true;
@@ -382,7 +426,7 @@ public sealed partial class GearAssistant
                     {
                         try
                         {
-                            ὣὧὥὨὪὨὤὥὦὤὨ.ὯὯὦὯὫὨὦὦὭὠὭ(nsid, neid, delegate(bool ok)
+                            ὫὯὥὧὡὢὠὯὤὢὤ.ὪὥὣὯὠὦὫὡὩὭὬ(nsid, neid, delegate(bool ok)
                             {
                                 try { nextOk = ok; } catch { }
                                 nextBack = true;
@@ -403,18 +447,18 @@ public sealed partial class GearAssistant
                 int count = (int)Math.Min((long)Math.Min(page.Remain, box.StepCap), canPay);
                 int sid = box.ScheduleId, eid = box.EventId, n = count;
                 bool back = false, backOk = false;
-                List<ὢὭὪὪὦὠὪὧὨὪὠ> got = null;
+                List<ὢὣὠὣὪὦὯὬὯὬὨ> got = null;
                 callError = null;
                 yield return DailySend(t, label + " 第 " + page.Page + " 页兑换 " + n + " 次（花 " + (long)n * box.CostEach + "，本页剩 " + page.Remain + "）", () =>
                 {
                     try
                     {
-                        ὣὧὥὨὪὨὤὥὦὤὨ.ὪὦὨὣὡὮὫὡὭὣὯ(sid, n, eid, delegate(bool ok, List<ὢὭὪὪὦὠὪὧὨὪὠ> list)
+                        ὫὯὥὧὡὢὠὯὤὢὤ.ὪὬὪὮὦὪὫὦὠὢὠ(sid, n, eid, delegate(bool ok, List<ὢὣὠὣὪὦὯὬὯὬὨ> list)
                         {
                             try
                             {
                                 backOk = ok;
-                                if (list != null) got = new List<ὢὭὪὪὦὠὪὧὨὪὠ>(list);   // 游戏会在下一次兑换时清空这份清单，先复制
+                                if (list != null) got = new List<ὢὣὠὣὪὦὯὬὯὬὨ>(list);   // 游戏会在下一次兑换时清空这份清单，先复制
                             }
                             catch { }
                             back = true;
@@ -444,12 +488,12 @@ public sealed partial class GearAssistant
 
     // ================= 活动商店免费商品 =================
     // 游戏界面：活动 → 兑换 → 商店页（EventCoinExchangeShopUI / EventCoinExchangeShopChargeScrollItem）。做法与界面一致：
-    //   · 当期活动商店 = ὤὭὦὠὪὠὪὮὢὠὡ.ὢὬὣὥὢὦὮὫὡὪὦ / ὩὮὣὡὡὭὠὦὦὦὨ(ὥὩὦὤὥὯὨὪὣὬὮ.EventShop)（EventCoinExchangeUI.OpenCurrentSeason）
-    //   · 商品 = ὡὭὡὤὥὬὧὮὡὤὧ.ὩὢὭὥὣὩὣὬὤὤὬ 里 EventShopTable.Id == 当期商店编号、在售卖时间内、阶梯商品按界面规则显示的
-    //   · 购买 = ὡὭὡὤὥὬὧὮὡὤὧ.ὢὦὭὯὮὥὭὢὧὬὡ（EventCoinExchangeShopChargeScrollItem 1046 购买弹窗点「购买」后调用的同一个）
+    //   · 当期活动商店 = ὨὧὮὫὣὮὯὫὨὬὭ.ὠὩὡὧὨὬὬὦὧὯὭ / ὩὣὥὬὮὧὭὢὫὡὬ(ὮὡὯὯὡὮὢὨὭὪὭ.EventShop)（EventCoinExchangeUI.OpenCurrentSeason）
+    //   · 商品 = ὥὬὥὤὣὥὥὪὩὨὨ.ὦὢὦὮὫὦὠὥὥὫὣ 里 EventShopTable.Id == 当期商店编号、在售卖时间内、阶梯商品按界面规则显示的
+    //   · 购买 = ὥὬὥὤὣὥὥὪὩὨὨ.ὢὬὠὤὣὯὪὢὧὠὩ（EventCoinExchangeShopChargeScrollItem 1046 购买弹窗点「购买」后调用的同一个）
     // 往期商店（OpenPreviousSeason）不碰。
 
-    // 价格类型（CashProductTable.PriceType，取值是物品类型 ὥὢὩὬὬὣὦὮὢὫὪ）黑名单：
+    // 价格类型（CashProductTable.PriceType，取值是物品类型 ὪὧὥὭὪὪὠὥὡὯὪ）黑名单：
     //   1 Cash（真钱）、2 Jewelry（付费钻）、3 FreeJewelry（免费钻）、20 Mileage、24 PayPVPTicket、38 RoguelikeTicketPaid、
     //   53 ColosseumTicketPaid、64 LocalMileage
     static readonly int[] EventShopBannedPrice = { 1, 2, 3, 20, 24, 38, 53, 64 };
@@ -471,17 +515,17 @@ public sealed partial class GearAssistant
     static bool ShopStepShown(CashProductDBInfo product, CashProductTable row)
     {
         if (row.SaleGroup <= 0) return true;
-        PurchaseCountDBInfo bought = ὡὭὡὤὥὬὧὮὡὤὧ.ὤὭὦὬὨὠὪὢὬὮὡ(product.GroupId, product.Id, product.SaleGroup);
+        PurchaseCountDBInfo bought = ὥὬὥὤὣὥὥὪὩὨὨ.ὢὥὤὦὥὥὦὫὣὢὦ(product.GroupId, product.Id, product.SaleGroup);
         if (bought == null) return true;
         if (bought.Count < row.PurchaseLimitCount || row.PurchaseLimitType == 0)
         {
-            List<CashProductTable> steps = ὢὠὫὪὤὣὢὡὯὥὢ.ὦὦὥὡὯὤὡὪὡὧὯ(product.GroupId, product.SaleGroup);
+            List<CashProductTable> steps = ὧὣὬὠὨὯὩὭὨὨὪ.ὯὥὭὫὢὬὭὤὭὤὨ(product.GroupId, product.SaleGroup);
             CashProductTable previous = null;
             if (steps != null)
                 foreach (var step in steps)
                     if (step != null && step.Id == row.Id - 1) { previous = step; break; }
             if (previous == null) return true;
-            PurchaseCountDBInfo previousBought = ὡὭὡὤὥὬὧὮὡὤὧ.ὤὭὦὬὨὠὪὢὬὮὡ(previous.GroupId, previous.Id, previous.SaleGroup);
+            PurchaseCountDBInfo previousBought = ὥὬὥὤὣὥὥὪὩὨὨ.ὢὥὤὦὥὥὦὫὣὢὦ(previous.GroupId, previous.Id, previous.SaleGroup);
             return previousBought != null && previousBought.Count >= previous.PurchaseLimitCount;
         }
         return false;
@@ -500,18 +544,21 @@ public sealed partial class GearAssistant
     {
         var scan = new FreeShopScan();
         List<CashProductDBInfo> all;
-        try { all = new List<CashProductDBInfo>(ὡὭὡὤὥὬὧὮὡὤὧ.ὩὢὭὥὣὩὣὬὤὤὬ); }
+        EventShopTable shop;
+        try { shop = ὧὤὨὤὬὥὠὭὦὮὢ.ὡὠὡὮὠὩὩὯὬὥὤ(shopEventId); }
+        catch (Exception error) { scan.Error = error.Message; return scan; }
+        if (shop == null) return scan;   // 界面（EventCoinExchangeShopUI）查不到商店行时也不列商品
+        try { all = new List<CashProductDBInfo>(ὥὬὥὤὣὥὥὪὩὨὨ.ὦὢὦὮὫὦὠὥὥὫὣ); }
         catch (Exception error) { scan.Error = error.Message; return scan; }
         foreach (var product in all)
         {
             try
             {
                 if (product == null) continue;
-                EventShopTable shop = ὥὠὦὡὬὪὨὭὨὪὤ.ὥὯὣὩὩὥὢὧὮὦὬ(product.GroupId);
-                if (shop == null || shop.Id != shopEventId) continue;
-                CashProductTable row = ὢὠὫὪὤὣὢὡὯὥὢ.ὧὤὤὠὫὯὨὦὫὪὠ(product.GroupId, product.Id, product.SaleGroup);
+                if (product.GroupId != shop.ProductGroupId) continue;   // 不是这个活动商店的商品
+                CashProductTable row = ὧὣὬὠὨὯὩὭὨὨὪ.ὤὠὧὫὠὦὭὬὩὦὮ(product.GroupId, product.Id, product.SaleGroup);
                 if (row == null) continue;
-                if (!ὡὭὡὤὥὬὧὮὡὤὧ.ὥὣὤὠὦὡὡὫὪὠὪ(row, product)) continue;   // 不在售卖时间内
+                if (!ὥὬὥὤὣὥὥὪὩὨὨ.ὮὥὥὯὩὧὭὮὤὥὭ(row, product)) continue;   // 不在售卖时间内
                 if (!ShopStepShown(product, row)) continue;
                 if (!IsFreeShopPrice(row))
                 {
@@ -520,7 +567,7 @@ public sealed partial class GearAssistant
                 }
                 scan.Free++;
                 if (row.PurchaseLimitCount <= 0) { scan.Unlimited++; continue; }   // 不限购的免费商品：不知道该拿几次，不拿
-                PurchaseCountDBInfo bought = ὡὭὡὤὥὬὧὮὡὤὧ.ὤὭὦὬὨὠὪὢὬὮὡ(product.GroupId, product.Id, product.SaleGroup);
+                PurchaseCountDBInfo bought = ὥὬὥὤὣὥὥὪὩὨὨ.ὢὥὤὦὥὥὦὫὣὢὦ(product.GroupId, product.Id, product.SaleGroup);
                 int left = row.PurchaseLimitCount - (bought != null ? bought.Count : 0);
                 if (left <= 0) { scan.SoldOut++; continue; }
                 scan.Picks.Add(new FreePick { GroupId = product.GroupId, Id = product.Id, SaleGroup = product.SaleGroup, Left = left });
@@ -536,13 +583,13 @@ public sealed partial class GearAssistant
         try
         {
             CashProductDBInfo product = null;
-            foreach (var item in ὡὭὡὤὥὬὧὮὡὤὧ.ὩὢὭὥὣὩὣὬὤὤὬ)
+            foreach (var item in ὥὬὥὤὣὥὥὪὩὨὨ.ὦὢὦὮὫὦὠὥὥὫὣ)
                 if (item != null && item.GroupId == pick.GroupId && item.Id == pick.Id && item.SaleGroup == pick.SaleGroup) { product = item; break; }
             if (product == null) return 0;
-            CashProductTable row = ὢὠὫὪὤὣὢὡὯὥὢ.ὧὤὤὠὫὯὨὦὫὪὠ(pick.GroupId, pick.Id, pick.SaleGroup);
+            CashProductTable row = ὧὣὬὠὨὯὩὭὨὨὪ.ὤὠὧὫὠὦὭὬὩὦὮ(pick.GroupId, pick.Id, pick.SaleGroup);
             if (!IsFreeShopPrice(row) || row.PurchaseLimitCount <= 0) return 0;
-            if (!ὡὭὡὤὥὬὧὮὡὤὧ.ὥὣὤὠὦὡὡὫὪὠὪ(row, product)) return 0;
-            PurchaseCountDBInfo bought = ὡὭὡὤὥὬὧὮὡὤὧ.ὤὭὦὬὨὠὪὢὬὮὡ(pick.GroupId, pick.Id, pick.SaleGroup);
+            if (!ὥὬὥὤὣὥὥὪὩὨὨ.ὮὥὥὯὩὧὭὮὤὥὭ(row, product)) return 0;
+            PurchaseCountDBInfo bought = ὥὬὥὤὣὥὥὪὩὨὨ.ὢὥὤὦὥὥὦὫὣὢὦ(pick.GroupId, pick.Id, pick.SaleGroup);
             return Math.Max(0, row.PurchaseLimitCount - (bought != null ? bought.Count : 0));
         }
         catch { return 0; }
@@ -566,12 +613,12 @@ public sealed partial class GearAssistant
         string readError = null;
         try
         {
-            if (ὤὭὦὠὪὠὪὮὢὠὡ.ὣὮὪὢὭὭὧὬὤὡὣ(ὥὩὦὤὥὯὨὪὣὬὮ.EventShop))
+            if (ὨὧὮὫὣὮὯὫὨὬὭ.ὮὢὧὨὥὡὬὡὤὢὭ(ὮὡὯὯὡὮὢὨὭὪὭ.EventShop))
             {
-                shopEventId = ὤὭὦὠὪὠὪὮὢὠὡ.ὢὬὣὥὢὦὮὫὡὪὦ(ὥὩὦὤὥὯὨὪὣὬὮ.EventShop);
-                scheduleUid = ὤὭὦὠὪὠὪὮὢὠὡ.ὩὮὣὡὡὭὠὦὦὦὨ(ὥὩὦὤὥὯὨὪὣὬὮ.EventShop);
+                shopEventId = ὨὧὮὫὣὮὯὫὨὬὭ.ὠὩὡὧὨὬὬὦὧὯὭ(ὮὡὯὯὡὮὢὨὭὪὭ.EventShop);
+                scheduleUid = ὨὧὮὫὣὮὯὫὨὬὭ.ὩὣὥὬὮὧὭὢὫὡὬ(ὮὡὯὯὡὮὢὨὭὪὭ.EventShop);
                 // 活动日程在开放时间内（与界面 CheckEventContentState 一样看日程的起止时间）
-                open = shopEventId > 0 && scheduleUid > 0 && ὣὧὥὨὪὨὤὥὦὤὨ.ὫὨὥὯὧὮὤὯὬὠὨ(scheduleUid);
+                open = shopEventId > 0 && scheduleUid > 0 && ὫὯὥὧὡὢὠὯὤὢὤ.ὫὡὮὪὢὥὤὠὨὩὬ(scheduleUid);
             }
         }
         catch (Exception error) { readError = error.Message; }
@@ -582,7 +629,7 @@ public sealed partial class GearAssistant
         string callError = null;
         yield return DailySend(t, "刷新商店", () =>
         {
-            try { ὡὭὡὤὥὬὧὮὡὤὧ.ὤὦὨὪὯὮὬὥὧὡὦ(null, false); }
+            try { ὥὬὥὤὣὥὥὪὩὨὨ.ὢὮὡὭὫὭὤὦὢὩὨ(null, false); }
             catch (Exception error) { callError = error.Message; }
         }, true);
         if (callError != null || !DailyOk())
@@ -619,7 +666,7 @@ public sealed partial class GearAssistant
                 callError = null;
                 yield return DailySend(t, "活动商店领免费商品 " + g + "-" + id, () =>
                 {
-                    try { ὡὭὡὤὥὬὧὮὡὤὧ.ὢὦὭὯὮὥὭὢὧὬὡ(g, id, sg, 1, uid); }
+                    try { ὥὬὥὤὣὥὥὪὩὨὨ.ὢὬὠὤὣὯὪὢὧὠὩ(g, id, sg, 1, uid); }
                     catch (Exception error) { callError = error.Message; }
                 });
                 if (callError != null) { t.State = "fail"; t.Result = "下单出错：" + callError; failed = true; break; }

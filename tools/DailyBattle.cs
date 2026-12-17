@@ -12,17 +12,17 @@ using UnityEngine;
 // 冒险航线（天空之路：哥布林遗迹 / 史莱姆王国 / 圣石洞穴）由已实现的「狩猎」项按每日结算扫荡（tools/DailySettleHunt.cs）；
 // 0.6.0–0.6.2 另有一项「冒险航线任务检查」（skywayauto，写「游戏没有自动战斗、助手不代打」），和「狩猎」说法冲突，0.6.3 删掉。
 //
-// 反编译（客户端 1F4C8DDE…，混淆名见下）查明的做法：
-// - 镜中之战 / 黄金竞技场都用游戏自带的「后台自动战斗」（BackgroundBattleManager = ὡὧὭὣὫὬὥὯὯὠὣ）：
+// 反编译（客户端 B709BFE5…，混淆名见下）查明的做法：
+// - 镜中之战 / 黄金竞技场都用游戏自带的「后台自动战斗」（BackgroundBattleManager = ὡὧὡὯὤὩὦὫὤὦὡ）：
 //   游戏的自动战斗设置弹窗打开「后台」开关后点确定，调的就是
-//   ὡὧὭὣὫὬὥὯὯὠὣ.ὦὢὩὨὬὦὣὬὪὭὩ(模式, 场数, 加成, 成功回调)（ὡὧὭὣὫὬὥὯὯὠὣ.cs:302；
+//   ὡὧὡὯὤὩὦὫὤὦὡ.ὮὤὠὤὮὮὨὢὮὤὡ(模式, 场数, 加成, 成功回调)（ὡὧὡὯὤὩὦὫὤὦὡ.cs:302；
 //   PVP 弹窗 BattleAutoSettingPopupUI.cs:268 传加速倍率（见下），竞技场弹窗 ColosseumBattleAutoSettingPopupUI.cs:170 传 0）。
-//   它发 BackgroundBattleRunRequest（ὩὣὦὮὡὬὦὮὦὭὢ.cs:11378），服务器在后台打，客户端每隔设计表 BackGroundBattleTime 秒
-//   自己发 BackgroundBattleStatusRequest 拿进度（ὡὧὭὣὫὬὥὯὯὠὣ.cs:579/601，回应里的扣票 DecreaseItemInfo 在 ὩὣὦὮὡὬὦὮὦὭὢ.cs:11399 记到本地）。
-//   不进战斗场景、不出结算窗口；打完游戏自己刷新 PVP / 竞技场用户信息（ὡὧὭὣὫὬὥὯὯὠὣ.cs:655），大厅横幅留着「n/N」战报供玩家点开看。
-//   这里只调用这同一个游戏函数（不切场景、不开弹窗），每秒读它的状态（ὥὡὨὥὬὧὮὬὨὡὠ，:464），要停时调游戏自己的取消（ὧὭὢὠὫὣὭὯὬὤὪ，:358）。
+//   它发 BackgroundBattleRunRequest（ὬὥὥὫὢὣὮὢὡὨὭ.cs:11378），服务器在后台打，客户端每隔设计表 BackGroundBattleTime 秒
+//   自己发 BackgroundBattleStatusRequest 拿进度（ὡὧὡὯὤὩὦὫὤὦὡ.cs:579/601，回应里的扣票 DecreaseItemInfo 在 ὬὥὥὫὢὣὮὢὡὨὭ.cs:11399 记到本地）。
+//   不进战斗场景、不出结算窗口；打完游戏自己刷新 PVP / 竞技场用户信息（ὡὧὡὯὤὩὦὫὤὦὡ.cs:655），大厅横幅留着「n/N」战报供玩家点开看。
+//   这里只调用这同一个游戏函数（不切场景、不开弹窗），每秒读它的状态（ὥὣὢὪὧὪὭὮὥὥὭ，:464），要停时调游戏自己的取消（ὬὤὭὩὠὠὡὫὩὯὠ，:358）。
 // - 镜中之战每场消耗（游戏弹窗的「加速」，BattleAutoSettingPopupUI.cs:267 / 350）：第三个参数是倍率 1..设计表 ApBoostMaxCount，
-//   每场扣「倍率 × PvpUseCoinCount」张票（弹窗把选的倍率存在 PlayerPrefs「PVPBoostCount」，ὦὧὮὯὦὥὢὥὨὨὦ.ὥὠὬὯὨὨὮὫὣὫὪ）；
+//   每场扣「倍率 × PvpUseCoinCount」张票（弹窗把选的倍率存在 PlayerPrefs「PVPBoostCount」，ὥὭὤὪὠὤὪὮὥὦὠ.ὪὩὯὫὭὥὫὪὤὭὡ）；
 //   0.6.3 前这里写死 1。竞技场弹窗没有加速，固定传 0（ColosseumBattleAutoSettingPopupUI.cs:170）。
 // - 场数：终端选项按模式分开（0.6.3 起；旧键 autoBattleMode 两边共用，没设新键时照旧读它）：
 //   镜中之战 pvpMode / pvpCount / pvpBoost，黄金竞技场 colosseumMode / colosseumCount；
@@ -33,7 +33,7 @@ using UnityEngine;
 //   开下一批前本地票数必须正好少了「打的场数 × 每场张数」，对不上就不开（免得照着没同步的票数开打、服务器扣付费票）。
 // - 领奖后补打（0.0.1 之后，隐藏项 battlewrap，DailyBattleWrap）：自动打排在领任务奖励前面，之后任务 / 通行证 / 邮件还会发免费票
 //   （12-09 实机：20 倍 × 2 场打完 40 → 0，领完奖励又冒出 10 张一直剩着）。「免费票全部打完」时邮件后面再补打一轮。
-//   免费票只在每日重置时补满（客户端 ὣὪὠὢὡὡὤὢὣὦὪ 的补充时间是 GetRemainDayResetMiliseconds），白天多出来的只能是奖励发的。
+//   免费票只在每日重置时补满（客户端 ὢὤὩὯὬὠὦὯὠὢὮ 的补充时间是 GetRemainDayResetMiliseconds），白天多出来的只能是奖励发的。
 // - 输赢不管（0.6.5 起，用户 12-06：PVP 输了很正常）：0.6.0–0.6.4「输一场就停」已删。
 // - 兜底（用户 12-06 定）：一轮最多镜中之战 40 场、黄金竞技场 100 场（BattleMaxPvp / BattleMaxColosseum，场数先按它封顶，
 //   游戏报的总场数或已打场数超过也立刻取消）；开打后每秒核对付费票、付费 / 免费钻石不能少，免费票扣的不能超过「场数 × 每场张数」，
@@ -46,11 +46,11 @@ using UnityEngine;
 //   领任务 / 成就 / 通行证奖励、活动收尾、补打、今天还剩（DailyRunner.BattleAfterIds）开始前等它打完（只在整轮里等）。
 //   一轮做完时还在打的，一轮先结束（玩家可以单项执行别的），打完由协程自己写结果和 daily-done.json。
 //   两个协程共用一套请求记录，所以发请求走网络通道锁（DailyRunner.NetLock）；取消不排队：锁被一键日常占着时直接调游戏的取消、不等回应。
-//   镜中之战和竞技场可以同时开（客户端的后台战斗状态按模式分开存，ὡὧὭὣὫὬὥὯὯὠὣ.cs:301–315）；服务器若拒绝同时打两种，
+//   镜中之战和竞技场可以同时开（客户端的后台战斗状态按模式分开存，ὡὧὡὯὤὩὦὫὤὦὡ.cs:301–315）；服务器若拒绝同时打两种，
 //   第一批被拒的那个等另一种打完、免费票没变再开一次。服务器认不认同时打两种未实机验证。
 public sealed partial class GearAssistant
 {
-    // 读到的后台战斗状态（游戏结构 ὡὧὭὣὫὬὥὯὯὠὣ.ὪὨὣὭὧὯὢὧὫὣὠ 的拷贝）
+    // 读到的后台战斗状态（游戏结构 ὡὧὡὯὤὩὦὫὤὦὡ.ὤὪὢὦὢὨὧὮὩὨὧ 的拷贝）
     sealed class BgBattleSnap
     {
         public bool Exists, Error, Stopped, Cancelling, HasStatus, Unconfirmed;
@@ -74,7 +74,7 @@ public sealed partial class GearAssistant
         public int AutoMode, Cap, Target, Count, BatchBoost, Boost, PerBattle;
         public long Free, Paid, Jewel, FreeJewel;
         public bool Unlimited;
-        public ὥὢὩὬὬὣὦὮὢὫὪ FreeType, PaidType;
+        public ὪὧὥὭὪὪὠὥὡὯὪ FreeType, PaidType;
         public List<MissionRow> Counted = new List<MissionRow>();
 
         // 「黄金竞技场 37/100 场，预计 22:05 打完」
@@ -175,7 +175,7 @@ public sealed partial class GearAssistant
 
         t.Live = "检查赛季、编队和今天的任务…";
         // 1. 赛季：与大厅点「自动战斗」前的检查相同，只有赛季中才能打（BattleUIComponent_PVPInfoDefaultUI.cs:166）
-        string season = BattleSeasonBlock(pvp ? ὤὢὪὧὠὥὠὡὬὢὥ.Pvp : ὤὢὪὧὠὥὠὡὬὢὥ.Colosseum);
+        string season = BattleSeasonBlock(pvp ? ὭὮὡὨὭὡὯὭὨὫὯ.Pvp : ὭὮὡὨὭὡὯὭὨὫὯ.Colosseum);
         if (season != "") { t.Result = modeName + season + "，现在不能打"; yield break; }
         dailyBattleInfo = DailyBattleInfo() ?? dailyBattleInfo;
 
@@ -192,7 +192,7 @@ public sealed partial class GearAssistant
         // 3. 编队：与进玩法时游戏拉的相同；没设编队服务器会拒绝，先在这里挡住
         if (pvp)
         {
-            yield return DailySend(t, "读取镜中之战进攻编队", delegate { ὦὧὮὯὦὥὢὥὨὨὦ.ὦὦὢὭὡὤὠὮὬὪὯ(delegate { }); }, true);
+            yield return DailySend(t, "读取镜中之战进攻编队", delegate { ὥὭὤὪὠὤὪὮὥὦὠ.ὫὥὩὠὢὩὤὨὨὢὣ(delegate { }); }, true);
             if (!DailyOk()) { t.State = "fail"; t.Result = "读不到镜中之战进攻编队（" + (dailySent ? "服务器没回应或拒绝" : "游戏没发请求") + "）"; yield break; }
             int members = BattleDeckMembers(true);
             if (members < 0) { t.State = "fail"; t.Result = "读进攻编队出错（游戏更新后要重新核对）"; yield break; }
@@ -201,9 +201,9 @@ public sealed partial class GearAssistant
         }
         else
         {
-            // 竞技场用户信息登录时就拉过，这里再拉一次（回应只更新静态数据，ὣὯὯὯὠὡὩὩὨὨὮ.cs:691）防赛季刚换
-            yield return DailySend(t, "刷新黄金竞技场信息", delegate { ὣὯὯὯὠὡὩὩὨὨὮ.ὠὫὣὢὣὢὫὫὡὡὯ(delegate { }, false); }, true);
-            yield return DailySend(t, "读取黄金竞技场编队", delegate { ὣὯὯὯὠὡὩὩὨὨὮ.ὦὣὢὬὭὨὡὨὦὤὣ(delegate { }, false); }, true);
+            // 竞技场用户信息登录时就拉过，这里再拉一次（回应只更新静态数据，ὬὡὯὥὪὢὮὪὭὡὥ.cs:691）防赛季刚换
+            yield return DailySend(t, "刷新黄金竞技场信息", delegate { ὬὡὯὥὪὢὮὪὭὡὥ.ὠὤὦὡὬὢὧὭὬὥὤ(delegate { }, false); }, true);
+            yield return DailySend(t, "读取黄金竞技场编队", delegate { ὬὡὯὥὪὢὮὪὭὡὥ.ὥὣὡὫὤὢὨὭὩὥὡ(delegate { }, false); }, true);
             if (!DailyOk()) { t.State = "fail"; t.Result = "读不到黄金竞技场编队（" + (dailySent ? "服务器没回应或拒绝" : "游戏没发请求") + "）"; yield break; }
             int members = BattleDeckMembers(false);
             if (members < 0) { t.State = "fail"; t.Result = "读竞技场编队出错（游戏更新后要重新核对）"; yield break; }
@@ -217,7 +217,7 @@ public sealed partial class GearAssistant
         int need = 1;
         if (!topUp)
         {
-            yield return DailySend(t, "刷新任务", delegate { ὠὤὫὣὥὧὢὭὯὬὫ.ὦὥὡὢὩὡὩὣὯὩὩ(true, null, false); }, true);
+            yield return DailySend(t, "刷新任务", delegate { ὥὣὠὬὭὪὮὬὠὪὪ.ὬὥὤὣὡὧὪὦὣὠὨ(true, null, false); }, true);
             bool missionsOk = DailyOk();
             if (missionsOk) counted = BattleMissionRows(t, mode);
             if (!missionsOk) DailyLog(t.Name + "：任务没刷新到，算不出还差几场，按 1 场算");
@@ -250,8 +250,8 @@ public sealed partial class GearAssistant
         }
 
         // 6. 免费票：场数 ≤ 免费票 ÷（每场张数 × 倍率）；付费票一张都不用
-        var freeType = pvp ? ὥὢὩὬὬὣὦὮὢὫὪ.FreePVPTicket : ὥὢὩὬὬὣὦὮὢὫὪ.ColosseumTicketFree;
-        var paidType = pvp ? ὥὢὩὬὬὣὦὮὢὫὪ.PayPVPTicket : ὥὢὩὬὬὣὦὮὢὫὪ.ColosseumTicketPaid;
+        var freeType = pvp ? ὪὧὥὭὪὪὠὥὡὯὪ.FreePVPTicket : ὪὧὥὭὪὪὠὥὡὯὪ.ColosseumTicketFree;
+        var paidType = pvp ? ὪὧὥὭὪὪὠὥὡὯὪ.PayPVPTicket : ὪὧὥὭὪὪὠὥὡὯὪ.ColosseumTicketPaid;
         long free = BattleTickets(freeType), paid = BattleTickets(paidType);
         int perBattle = pvp ? BattlePvpTicketsPerBattle() : 1;
         bool unlimited = !pvp && BattleColosseumUnlimited();
@@ -268,7 +268,7 @@ public sealed partial class GearAssistant
         if (unlimited) { count = target; batchBoost = boost; }
         else BattlePlanBatch(free, perBattle, boost, target, out count, out batchBoost);
         // 开打前记下付费 / 免费钻石：后台战斗不该动它们，少了就取消
-        long jewel = BattleTickets(ὥὢὩὬὬὣὦὮὢὫὪ.Jewelry), freeJewel = BattleTickets(ὥὢὩὬὬὣὦὮὢὫὪ.FreeJewelry);
+        long jewel = BattleTickets(ὪὧὥὭὪὪὠὥὡὯὪ.Jewelry), freeJewel = BattleTickets(ὪὧὥὭὪὪὠὥὡὯὪ.FreeJewelry);
         string costText = pvp ? BattleCostText(perBattle, count > 0 ? batchBoost : boost) : "每场 " + perBattle + " 张";
         string ticketText = unlimited ? "本赛季不限次数" : "免费票 " + free + " 张，" + costText + "，付费票 " + paid + " 张不用";
         if (count <= 0)
@@ -471,7 +471,7 @@ public sealed partial class GearAssistant
         bool lostTrack = ran.Any(x => x.LostTrack), cancelGaveUp = ran.Any(x => x.CancelGaveUp);
         bool paidUsed = ran.Any(x => x.PaidUsed);
         long paidAfter = BattleTickets(paidType), freeAfter = BattleTickets(freeType);
-        long jewelAfter = BattleTickets(ὥὢὩὬὬὣὦὮὢὫὪ.Jewelry), freeJewelAfter = BattleTickets(ὥὢὩὬὬὣὦὮὢὫὪ.FreeJewelry);
+        long jewelAfter = BattleTickets(ὪὧὥὭὪὪὠὥὡὯὪ.Jewelry), freeJewelAfter = BattleTickets(ὪὧὥὭὪὪὠὥὡὯὪ.FreeJewelry);
         dailyBattleInfo = DailyBattleInfo() ?? dailyBattleInfo;
         if (paidAfter >= 0 && paidAfter < paid) paidUsed = true;
         bool jewelUsed = (jewel >= 0 && jewelAfter >= 0 && jewelAfter < jewel) || (freeJewel >= 0 && freeJewelAfter >= 0 && freeJewelAfter < freeJewel);
@@ -492,7 +492,7 @@ public sealed partial class GearAssistant
         if (!topUp)
         {
             var refreshed = new SendResult();
-            yield return DailySendCore(t, "刷新任务", delegate { ὠὤὫὣὥὧὢὭὯὬὫ.ὦὥὡὢὩὡὩὣὯὩὩ(true, null, false); }, true, refreshed);
+            yield return DailySendCore(t, "刷新任务", delegate { ὥὣὠὬὭὪὮὬὠὪὪ.ὬὥὤὣὡὧὪὦὣὠὨ(true, null, false); }, true, refreshed);
             if (refreshed.Ok)
             {
                 var after = BattleMissionRows(t, mode);
@@ -600,7 +600,7 @@ public sealed partial class GearAssistant
             if (stopWhy == "")
             {
                 long paidNow = BattleTickets(paidType), freeNow = BattleTickets(freeType);
-                long jewelNow = BattleTickets(ὥὢὩὬὬὣὦὮὢὫὪ.Jewelry), freeJewelNow = BattleTickets(ὥὢὩὬὬὣὦὮὢὫὪ.FreeJewelry);
+                long jewelNow = BattleTickets(ὪὧὥὭὪὪὠὥὡὯὪ.Jewelry), freeJewelNow = BattleTickets(ὪὧὥὭὪὪὠὥὡὯὪ.FreeJewelry);
                 if (paidNow < 0) { if (paidBlindSince < 0f) paidBlindSince = nowAt; } else paidBlindSince = -1f;
                 if (paidNow >= 0 && paidNow < paid) { b.PaidUsed = true; stopWhy = "付费票变少了（" + paid + " → " + paidNow + "）"; }
                 else if ((jewel >= 0 && jewelNow >= 0 && jewelNow < jewel) || (freeJewel >= 0 && freeJewelNow >= 0 && freeJewelNow < freeJewel))
@@ -707,7 +707,7 @@ public sealed partial class GearAssistant
             if (main == null || (main.State != "done" && main.State != "none")) continue;   // 这轮没跑（关着 / 没选 / 已停止）或出了错
             if (DailyOption(pvp ? "pvpMode" : "colosseumMode", DailyOption("autoBattleMode", 1)) != 1) continue;
             if (!pvp && BattleColosseumUnlimited()) continue;
-            long free = BattleTickets(pvp ? ὥὢὩὬὬὣὦὮὢὫὪ.FreePVPTicket : ὥὢὩὬὬὣὦὮὢὫὪ.ColosseumTicketFree);
+            long free = BattleTickets(pvp ? ὪὧὥὭὪὪὠὥὡὯὪ.FreePVPTicket : ὪὧὥὭὪὪὠὥὡὯὪ.ColosseumTicketFree);
             int perBattle = pvp ? BattlePvpTicketsPerBattle() : 1;
             if (free < 0 || perBattle <= 0) { parts.Add(modeName + "：读不到免费票数，没补打"); continue; }
             if (free < perBattle) { parts.Add(modeName + "：没有新到的免费票"); continue; }
@@ -770,21 +770,21 @@ public sealed partial class GearAssistant
         var s = new BgBattleSnap();
         try
         {
-            ὡὧὭὣὫὬὥὯὯὠὣ.ὪὨὣὭὧὯὢὧὫὣὠ d;
-            if (!ὡὧὭὣὫὬὥὯὯὠὣ.ὥὡὨὥὬὧὮὬὨὡὠ(mode, out d)) return s;
+            ὡὧὡὯὤὩὦὫὤὦὡ.ὤὪὢὦὢὨὧὮὩὨὧ d;
+            if (!ὡὧὡὯὤὩὦὫὤὦὡ.ὥὣὢὪὧὪὭὮὥὥὭ(mode, out d)) return s;
             s.Exists = true;
-            s.Process = d.ὫὦὯὠὦὪὠὡὧὦὨ.ToString();
-            s.Stopped = d.ὫὦὯὠὦὪὠὡὧὦὨ == ὡὧὭὣὫὬὥὯὯὠὣ.ὪὣὨὡὢὭὮὬὤὭὬ.Stopped;
-            s.Cancelling = d.ὫὦὯὠὦὪὠὡὧὦὨ == ὡὧὭὣὫὬὥὯὯὠὣ.ὪὣὨὡὢὭὮὬὤὭὬ.Cancelling;
-            s.HasStatus = d.ὬὫὥὯὮὮὦὨὫὮὦ;
-            s.State = d.ὯὢὫὢὠὫὡὭὪὨὦ.ToString();
-            s.Unconfirmed = d.ὪὫὩὥὭὩὫὣὩὬὢ;
-            s.Total = d.ὮὢὠὩὠὩὮὤὥὨὠ;
-            s.Completed = d.ὢὬὦὫὮὨὨὣὦὣὦ;
-            s.Win = d.ὭὭὫὩὦὯὯὫὬὢὠ;
-            s.Lose = d.ὧὨὢὮὡὥὫὡὡὧὮ;
-            s.StartVp = d.ὣὣὫὬὫὫὣὯὪὯὭ;
-            s.UpdatedVp = d.ὤὠὠὤὥὫὪὦὬὡὨ;
+            s.Process = d.ὩὤὨὬὩὩὮὧὮὧὬ.ToString();
+            s.Stopped = d.ὩὤὨὬὩὩὮὧὮὧὬ == ὡὧὡὯὤὩὦὫὤὦὡ.ὧὨὯὠὬὤὡὧὤὯὯ.Stopped;
+            s.Cancelling = d.ὩὤὨὬὩὩὮὧὮὧὬ == ὡὧὡὯὤὩὦὫὤὦὡ.ὧὨὯὠὬὤὡὧὤὯὯ.Cancelling;
+            s.HasStatus = d.ὦὩὢὫὨὠὣὦὭὪὢ;
+            s.State = d.ὥὡὥὧὬὭὦὪὫὫὨ.ToString();
+            s.Unconfirmed = d.ὥὡὣὬὮὥὥὯὠὧὦ;
+            s.Total = d.ὢὠὪὨὯὤὬὤὭὢὦ;
+            s.Completed = d.ὢὥὣὯὥὥὠὢὨὤὦ;
+            s.Win = d.ὢὠὩὦὮὤὥὯὡὦὨ;
+            s.Lose = d.ὮὧὬὥὣὩὤὣὢὬὭ;
+            s.StartVp = d.ὬὠὦὩὮὭὩὪὯὠὡ;
+            s.UpdatedVp = d.ὠὩὯὩὢὬὣὫὫὬὨ;
         }
         catch { s.Exists = false; s.Error = true; }
         return s;
@@ -794,7 +794,7 @@ public sealed partial class GearAssistant
     {
         try
         {
-            bool accepted = ὡὧὭὣὫὬὥὯὯὠὣ.ὦὢὩὨὬὦὣὬὪὭὩ(mode, count, boost, null, null);
+            bool accepted = ὡὧὡὯὤὩὦὫὤὦὡ.ὮὤὠὤὮὮὨὢὮὤὡ(mode, count, boost, null, null);
             if (!accepted) DailyLog("后台自动战斗：游戏拒绝开始（模式 " + mode + "）");
         }
         catch (Exception error) { DailyLog("后台自动战斗：开始时出错 " + error.Message); }
@@ -804,7 +804,7 @@ public sealed partial class GearAssistant
     {
         try
         {
-            bool accepted = ὡὧὭὣὫὬὥὯὯὠὣ.ὧὭὢὠὫὣὭὯὬὤὪ(mode, null, null);
+            bool accepted = ὡὧὡὯὤὩὦὫὤὦὡ.ὬὤὭὩὠὠὡὫὩὯὠ(mode, null, null);
             if (!accepted) DailyLog("后台自动战斗：游戏拒绝取消（模式 " + mode + "，可能不在运行中）");
         }
         catch (Exception error) { DailyLog("后台自动战斗：取消时出错 " + error.Message); }
@@ -813,15 +813,15 @@ public sealed partial class GearAssistant
     // 游戏查后台战斗进度的间隔（设计表 BackGroundBattleTime，秒）
     static int BgStatusInterval()
     {
-        try { return Math.Max(1, ὣὢὠὪὦὭὪὢὤὯὤ.ὩὯὭὬὧὫὫὥὡὯὡ); } catch { return 60; }
+        try { return Math.Max(1, ὨὣὧὣὭὪὧὥὤὭὯ.ὣὮὭὠὭὭὠὭὢὬὧ); } catch { return 60; }
     }
 
     // 赛季状态：只有赛季中（ScheduleSeason）能打；返回空串 = 可以
-    static string BattleSeasonBlock(ὤὢὪὧὠὥὠὡὬὢὥ content)
+    static string BattleSeasonBlock(ὭὮὡὨὭὡὯὭὨὫὯ content)
     {
         try
         {
-            var state = ὯὢὫὪὯὦὮὢὪὩὧ.ὠὧὦὢὥὣὫὡὡὪὤ(content);
+            var state = ὨὨὬὣὮὨὦὠὩὪὦ.ὧὮὡὥὮὪὦὦὣὠὥ(content);
             if (state == Define_ScheduleStateType.ScheduleSeason) return "";
             if (state == Define_ScheduleStateType.ScheduleCalculate) return "赛季结算中";
             if (state == Define_ScheduleStateType.ScheduleComingSoon) return "赛季还没开始";
@@ -838,37 +838,37 @@ public sealed partial class GearAssistant
         {
             if (pvp)
             {
-                var list = ὦὧὮὯὦὥὢὥὨὨὦ.ὣὤὯὩὭὩὣὬὢὪὡ;
+                var list = ὥὭὤὪὠὤὪὮὥὦὠ.ὩὦὤὩὪὪὩὡὥὧὥ;
                 return list == null ? 0 : list.Count(d => d != null && d.CharInvenIndex > 0);
             }
-            var decks = ὣὯὯὯὠὡὩὩὨὨὮ.ὮὭὭὢὧὩὫὦὤὣὡ;
+            var decks = ὬὡὯὥὪὢὮὪὭὡὥ.ὬὯὩὥὯὦὬὪὡὦὯ;
             return decks == null ? 0 : decks.Count(d => d != null && d.CharInvenIndex > 0);
         }
         catch { return -1; }
     }
 
     // 门票数（-1 = 读出错）
-    static long BattleTickets(ὥὢὩὬὬὣὦὮὢὫὪ type)
+    static long BattleTickets(ὪὧὥὭὪὪὠὥὡὯὪ type)
     {
-        try { return ὩὣὦὮὡὬὦὮὦὭὢ.ὦὯὠὫὡὮὥὩὢὥὧ(type, false); } catch { return -1; }
+        try { return ὬὥὥὫὢὣὮὢὡὨὭ.ὢὮὠὫὢὦὡὮὦὮὧ(type, false); } catch { return -1; }
     }
 
     // PVP 每场要几张票（设计表 PvpUseCoinCount）
     static int BattlePvpTicketsPerBattle()
     {
-        try { return Math.Max(1, ὪὥὯὦὭὣὥὧὬὠὪ.ὥὩὦὪὨὠὤὬὥὯὨ); } catch { return -1; }
+        try { return Math.Max(1, ὩὨὡὭὥὢὩὠὫὢὢ.ὭὩὣὥὢὮὩὪὤὢὨ); } catch { return -1; }
     }
 
     // 镜中之战加速倍率上限（设计表 ApBoostMaxCount；-1 = 读出错）
     static int BattlePvpBoostMax()
     {
-        try { return ὪὥὯὦὭὣὥὧὬὠὪ.ὩὥὥὥὣὡὫὤὠὫὭ; } catch { return -1; }
+        try { return ὩὨὡὭὥὢὩὠὫὢὢ.ὨὤὥὮὫὣὢὭὭὮὧ; } catch { return -1; }
     }
 
     // 游戏弹窗上次选的加速倍率（PlayerPrefs「PVPBoostCount」，没设过是 1）
     static int BattlePvpBoostGame()
     {
-        try { return Math.Max(1, ὦὧὮὯὦὥὢὥὨὨὦ.ὥὠὬὯὨὨὮὫὣὫὪ); } catch { return 1; }
+        try { return Math.Max(1, ὥὭὤὪὠὤὪὮὥὦὠ.ὪὩὯὫὭὥὫὪὤὭὡ); } catch { return 1; }
     }
 
     // 自定义场数的默认值（终端选项 pvpCount / colosseumCount 没设时）
@@ -885,7 +885,7 @@ public sealed partial class GearAssistant
         try
         {
             int per = BattlePvpTicketsPerBattle(), max = BattlePvpBoostMax();
-            long pvpFree = BattleTickets(ὥὢὩὬὬὣὦὮὢὫὪ.FreePVPTicket), colFree = BattleTickets(ὥὢὩὬὬὣὦὮὢὫὪ.ColosseumTicketFree);
+            long pvpFree = BattleTickets(ὪὧὥὭὪὪὠὥὡὯὪ.FreePVPTicket), colFree = BattleTickets(ὪὧὥὭὪὪὠὥὡὯὪ.ColosseumTicketFree);
             if (per <= 0 || max < 0) return null;
             var info = new JObject();
             info["pvpTicketsPerBattle"] = per;
@@ -902,7 +902,7 @@ public sealed partial class GearAssistant
     // 竞技场本赛季不限次数（规则 CRuleApChargeCount 为 0，大厅不扣票）
     static bool BattleColosseumUnlimited()
     {
-        try { return ὥὩὢὭὨὯὤὯὭὢὩ.ὡὭὪὣὤὯὫὢὮὩὨ.ὡὨὭὭὩὨὥὨὥὭὩ; } catch { return false; }
+        try { return ὧὥὣὣὩὯὩὫὮὦὬ.ὡὣὥὨὠὮὤὠὨὬὦ.ὪὫὡὢὤὦὧὧὣὡὠ; } catch { return false; }
     }
 
     // 能用后台战斗推进的每日 / 每周任务（只取服务器给了进度的，即今天 / 本周真的在列表里的）：
@@ -952,7 +952,7 @@ public sealed partial class GearAssistant
         try
         {
             if (shortCutId <= 0) return 0;
-            ShortCutTable shortCut = ὡὧὦὬὥὣὠὥὩὯὮ.ὢὯὨὬὥὡὭὦὢὡὬ(shortCutId);
+            ShortCutTable shortCut = ὪὠὩὬὥὮὨὢὫὩὪ.ὨὦὭὮὦὣὣὡὮὭὫ(shortCutId);
             if (shortCut == null || shortCut.UiName != "PackInfoUI" || shortCut.MagicValue.Count == 0) return 0;
             return BattlePackTypeOf(shortCut.MagicValue[0]);
         }
@@ -964,7 +964,7 @@ public sealed partial class GearAssistant
         try
         {
             if (packId <= 0) return 0;
-            PackTable pack = ὣὡὣὦὢὧὠὩὩὮὨ.ὦὪὦὠὭὣὦὯὩὬὩ(packId);
+            PackTable pack = ὧὡὬὦὥὯὢὬὧὮὠ.ὧὢὠὡὩὯὥὤὣὭὭ(packId);
             return pack == null ? 0 : pack.PackType;
         }
         catch { return 0; }

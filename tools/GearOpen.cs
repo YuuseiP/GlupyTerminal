@@ -12,8 +12,8 @@ using Proto.Net;
 // 混淆名（UI 管理器类、泛型 ShowUI）每次游戏更新都要用 tools/check-obf-names.ps1 核对。
 public sealed partial class GearAssistant
 {
-    const string UIManagerType = "ὣὮὭὭὪὬὧὨὩὭὫ";
-    const string UIShowMethod = "ὫὫὫὤὥὡὮὮὡὢὥ";
+    const string UIManagerType = "ὨὡὨὩὪὩὦὯὣὩὣ";
+    const string UIShowMethod = "ὠὯὮὧὤὪὯὩὤὪὯ";
 
     string openPath;
     static EquipDBInfo openItem;
@@ -70,7 +70,7 @@ public sealed partial class GearAssistant
             openItem = null;
             if (ui == null || item == null) return;
             // 直接调用（编译时就核对签名），参数与游戏角色界面点开已穿戴装备时相同；None = 只看详情，不显示「装备 / 卸下」按钮
-            ui.SetEquipItemInfo(item, item.UseChar, EquipmentInfoPopupUI.ὮὤὮὤὯὤὭὦὥὩὢ.None, null, 0L, true);
+            ui.SetEquipItemInfo(item, item.UseChar, EquipmentInfoPopupUI.ὣὢὢὩὫὤὨὭὬὢὮ.None, null, 0L, true);
             if (instance != null) instance.log.LogInfo("在游戏中打开：已填充装备 #" + item.InvenIndex);
         }
         catch (Exception error)

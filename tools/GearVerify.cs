@@ -12,12 +12,12 @@ using UnityEngine;
 // 严格核对（助手 0.2.3）：一键穿戴 / 末日之书穿戴 / 一键升级做完后，用游戏自己的整份重载请求向服务器重新读一遍，
 // 读回来的数据和计划（以及刚发出、服务器回了 ok 的内容）逐件对上了，面板才说「已核对」；读不回来或对不上就明说，不显示「完成」。
 // 起因：2026-12-01 末日穿戴每批回 ok 后，助手把自己发的内容写回缓存，面板据此显示「已按计划穿好」，从没向服务器确认过。
-//   末日之书：TotalWarDeckInfoRequest（DoomMgr.ὦὫὩὥὦὫὥὢὨὯὭ，游戏进入末日之书区域时调用），回应整份覆盖编队和末日装备缓存。
+//   末日之书：TotalWarDeckInfoRequest（DoomMgr.ὯὢὫὥὡὨὨὭὪὨὤ，游戏进入末日之书区域时调用），回应整份覆盖编队和末日装备缓存。
 //             服务器那边没有编队时游戏会自己建默认编队并「保存」，所以客户端编队列表为空时不发。
-//   装备：EquipInfoRequest（GearMgr.ὠὬὤὬὢὮὭὧὦὠὫ，游戏登录时调用），回应清空并按服务器数据重建整个装备表。
+//   装备：EquipInfoRequest（GearMgr.ὭὯὩὩὭὩὣὦὪὫὦ，游戏登录时调用），回应清空并按服务器数据重建整个装备表。
 // 回读期间不发任何别的请求；战斗中不回读。
 // 回读没回应的排查（12-03 19:28 新客户端两次「服务器 15 秒没有回应」）：
-//   游戏的回应处理 GearMgr.ὪὫὮὩὤὫὩὬὩὮὯ 只在错误码为 0 时才调用回调；NetworkManager 收到错误码 9999 时连回应处理都不调、也不弹提示，
+//   游戏的回应处理 GearMgr.ὩὣὯὬὬὥὥὯὩὧὩ 只在错误码为 0 时才调用回调；NetworkManager 收到错误码 9999 时连回应处理都不调、也不弹提示，
 //   错误码 > 0 时弹错误框但同样不调回调。两次超时后网络队列都立刻空出来（后面的强化 / 分解请求马上有回应），
 //   说明回读请求已经「有了结果」，只是没走到我们的回调——最可能是服务器回了错误码。原来只等回调，分不出是哪种情况，只能干等 15 秒。
 //   现在：① 旁观 NetworkManager 的回应检查，看到这次回读的回应就记下错误码，有错误码立刻报「服务器拒绝回读（错误 N）」；
@@ -26,11 +26,11 @@ using UnityEngine;
 //         ④ 超时放宽到 30 秒（游戏对 HTTP 超时的请求会在 20 秒内退避重试），超时时写明网络层有没有见到回应。
 public sealed partial class GearAssistant
 {
-    const string DoomDecks = "ὨὩὧὢὬὡὩὢὨὮὬ";
-    const string DoomReload = "ὦὫὩὥὦὫὥὢὨὯὭ";
-    const string GearReload = "ὠὬὤὬὢὮὭὧὦὠὫ";
-    const string GearReloaded = "ὪὫὮὩὤὫὩὬὩὮὯ";       // EquipInfoRequest 的回应处理
-    const string NetCheck = "ὩὬὣὯὬὣὬὦὩὧὭ";           // NetworkManager 判断回应错误码、决定调不调回应处理的那一步
+    const string DoomDecks = "ὤὥὨὤὩὪὯὧὨὥὥ";
+    const string DoomReload = "ὯὢὫὥὡὨὨὭὪὨὤ";
+    const string GearReload = "ὭὯὩὩὭὩὣὦὪὫὦ";
+    const string GearReloaded = "ὩὣὯὬὬὥὥὯὩὧὩ";       // EquipInfoRequest 的回应处理
+    const string NetCheck = "ὡὯὦὩὦὤὪὮὡὥὦ";           // NetworkManager 判断回应错误码、决定调不调回应处理的那一步
     const float VerifyTimeout = 30f;
 
     // 正在回读：0 = 没有，1 = 末日之书，2 = 装备
@@ -124,12 +124,12 @@ public sealed partial class GearAssistant
     {
         try
         {
-            if (!gamfs.Singleton<BDNetwork.NetworkManager>.ὢὭὡὫὤὯὦὨὢὫὤ) return "";
-            var net = gamfs.Singleton<BDNetwork.NetworkManager>.ὥὤὫὥὫὦὩὮὬὬὬ;
+            if (!gamfs.Singleton<BDNetwork.NetworkManager>.ὨὪὥὡὪὥὡὤὦὣὡ) return "";
+            var net = gamfs.Singleton<BDNetwork.NetworkManager>.ὦὣὨὬὯὭὭὦὧὢὡ;
             if (net == null) return "";
-            var state = net.ὯὥὧὭὭὫὨὤὭὢὢ;
-            if (state != BDNetwork.NetworkManager.ὯὥὭὩὥὯὩὤὦὢὠ.NotWorking) return "游戏批处理中（" + state + "）";
-            return net.ὦὡὥὡὦὤὫὣὫὣὢ ? "队列里还有在途请求" : "";
+            var state = net.ὬὤὢὩὨὮὣὡὯὧὯ;
+            if (state != BDNetwork.NetworkManager.ὦὠὦὭὫὤὢὯὢὪὡ.NotWorking) return "游戏批处理中（" + state + "）";
+            return net.ὪὫὣὢὥὩὠὣὩὫὡ ? "队列里还有在途请求" : "";
         }
         catch { return ""; }
     }
@@ -155,13 +155,13 @@ public sealed partial class GearAssistant
     }
 
     // 每个回应都经过这里：只在等回读时看一眼是不是那个请求，记下错误码
-    static void OnNetChecked(ὪὨὪὣὢὤὫὪὤὡὫ __1, BDNetwork.ResponseData __2)
+    static void OnNetChecked(ὫὩὯὨὩὭὦὢὫὧὡ __1, BDNetwork.ResponseData __2)
     {
         try
         {
             int watch = verifyWatch;
             if (watch == 0 || __1 == null || __2 == null) return;
-            var message = __1.ὡὨὬὧὩὬὡὩὩὤὮ;
+            var message = __1.ὯὧὦὧὭὧὩὠὭὫὬ;
             if (message == null || message.GetType().Name != (watch == 1 ? "TotalWarDeckInfoRequest" : "EquipInfoRequest")) return;
             verifyError = __2.errorType;
             verifySeen = true;

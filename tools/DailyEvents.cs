@@ -10,13 +10,13 @@ using UnityEngine;
 // 一键日常的活动流程（助手 0.6.4，用户 12-06：「先获取一共都有什么活动，然后再全部领取并做完，防止出现活动过期的情况」）。
 // 起因：0.6.3 的「活动兑换」排在「活动任务」前面，兑换时 3.5 周年兑换所硬币还是 0，记成「今天已做过」；
 // 随后活动任务才把硬币领下来，兑换所一个没换。现在活动这一块按三步走：
-//   ① 活动一览 eventlist：和游戏「活动」界面左边那一栏同一份清单（ὮὦὡὡὡὮὭὩὣὥὫ.ὢὠὥὤὮὡὨὣὫὦὩ() 再按日程开放判断
-//      ὣὧὥὨὪὨὤὥὦὤὨ.ὫὨὥὯὧὮὤὯὬὠὨ 过滤，EventUI 里同一写法），列出每个活动的类型、名字、还剩多久、由哪一项处理，
+//   ① 活动一览 eventlist：和游戏「活动」界面左边那一栏同一份清单（ὮὤὭὣὬὤὦὪὯὩὬ.ὤὤὩὠὭὪὧὦὠὢὬ() 再按日程开放判断
+//      ὫὯὥὧὡὢὠὯὤὢὤ.ὫὡὮὪὢὥὤὠὨὩὬ 过滤，EventUI 里同一写法），列出每个活动的类型、名字、还剩多久、由哪一项处理，
 //      写进 daily-status.json 的 events（终端日常页「活动一览」卡片）。只读游戏缓存，不发请求。
 //   ② 领取在前、花掉在后：烟花 → 活动商店免费 → 活动扫荡 → 活动任务 → 活动小游戏 → 活动兑换（顺序在 DailyTasks.cs）。
 //   ③ 活动收尾 eventwrap：排在邮件之后。再领一次活动任务（兑换 / 小游戏刚做完的），代币有新的就再兑一次；
 //      最后重新列一遍，3 天内结束、还有奖励没领 / 代币没换 / 道具没玩的活动标红提醒（DailyTask.Alert）。
-// 混淆名对应客户端 1F4C8DDE（tools/snapshot.ps1 锁定的版本），游戏更新后要重新核对。全部未实机验证。
+// 混淆名对应客户端 B709BFE5（tools/snapshot.ps1 锁定的版本），游戏更新后要重新核对。全部未实机验证。
 public sealed partial class GearAssistant
 {
     const double EventWarnHours = 72;      // 这么多小时内结束的活动，收尾时还有剩就提醒
@@ -110,7 +110,7 @@ public sealed partial class GearAssistant
         if (textId <= 0) return "";
         try
         {
-            string text = local ? ὨὧὣὮὢὬὣὩὯὦὩ.ὦὠὢὡὬὮὦὧὢὨὬ(textId) : ὨὧὣὮὢὬὣὩὯὦὩ.ὩὠὢὩὣὡὡὢὭὯὪ(textId);
+            string text = local ? ὦὠὢὥὥὣὪὫὡὡὮ.ὥὣὢὫὠὫὭὬὩὥὭ(textId) : ὦὠὢὥὥὣὪὫὡὡὮ.ὬὯὯὥὠὬὠὠὢὠὬ(textId);
             if (string.IsNullOrEmpty(text)) return "";
             text = System.Text.RegularExpressions.Regex.Replace(text, "<[^>]*>", "");
             return System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim();
@@ -136,8 +136,8 @@ public sealed partial class GearAssistant
         DateTime now;
         try
         {
-            rows = ὮὦὡὡὡὮὭὩὣὥὫ.ὢὠὥὤὮὡὨὣὫὦὩ();
-            now = ὧὥὪὬὥὩὫὦὫὨὧ.ὤὮὩὯὥὧὠὦὠὫὨ.Now();
+            rows = ὮὤὭὣὬὤὦὪὯὩὬ.ὤὤὩὠὭὪὧὦὠὢὬ();
+            now = ὭὩὪὮὧὢὡὫὯὩὬ.ὢὥὤὤὣὥὭὫὬὫὣ.Now();
         }
         catch (Exception error) { scan.Error = error.Message; return scan; }
         if (rows == null) return scan;
@@ -147,8 +147,8 @@ public sealed partial class GearAssistant
             try
             {
                 if (row == null || !seen.Add(row.Id)) continue;
-                EventScheduleDBInfo schedule = ὣὧὥὨὪὨὤὥὦὤὨ.ὬὪὩὥὩὪὠὣὢὥὣ((Define_EventType)row.EventType, row.EventId);
-                if (schedule == null || !ὣὧὥὨὪὨὤὥὦὤὨ.ὫὨὥὯὧὮὤὯὬὠὨ(schedule)) continue;
+                EventScheduleDBInfo schedule = ὫὯὥὧὡὢὠὯὤὢὤ.ὬὮὮὨὪὫὠὩὮὩὦ((Define_EventType)row.EventType, row.EventId);
+                if (schedule == null || !ὫὯὥὧὡὢὠὯὤὢὤ.ὫὡὮὪὢὥὤὠὨὩὬ(schedule)) continue;
                 var e = new OpenEvent
                 {
                     TableId = row.Id,
@@ -158,7 +158,7 @@ public sealed partial class GearAssistant
                     ScheduleId = schedule.Id,
                     SortId = row.SortId,
                     EndMs = schedule.EndDate,
-                    HoursLeft = (ὧὥὪὬὥὩὫὦὫὨὧ.ὤὮὩὯὥὧὠὦὠὫὨ.UnixTimeStampToDateTime(schedule.EndDate) - now).TotalHours,
+                    HoursLeft = (ὭὩὪὮὧὢὡὫὯὩὬ.ὢὥὤὤὣὥὭὫὬὫὣ.UnixTimeStampToDateTime(schedule.EndDate) - now).TotalHours,
                     TypeName = EventTypeName(row.EventType),
                     Name = EventText(row.EventNameTextId, false),
                     Banner = EventText(row.BannerFontLocalTextId, true)
@@ -192,9 +192,9 @@ public sealed partial class GearAssistant
                 {
                     case 4:
                     {
-                        int ready = ὮὬὡὤὩὨὮὤὪὨὫ.ὠὤὣὠὥὧὠὢὬὯὦ(e.EventId);
+                        int ready = ὡὠὦὢὫὠὤὧὨὯὬ.ὭὧὩὫὬὨὩὯὬὫὬ(e.EventId);
                         bool clear = false;
-                        try { clear = ὣὧὥὨὪὨὤὥὦὤὨ.ὭὣὬὠὩὫὮὬὥὠὧ(Define_EventType.EventMission, e.EventId); } catch { }
+                        try { clear = ὫὯὥὧὡὢὠὯὤὢὤ.ὪὪὢὭὢὮὯὪὡὯὧ(Define_EventType.EventMission, e.EventId); } catch { }
                         e.State = ready > 0 ? "有 " + ready + " 个任务奖励可领" : clear ? "任务全部完成" : "任务进行中";
                         if (ready > 0) e.Leftover = "还有 " + ready + " 个任务奖励没领";
                         break;
@@ -221,7 +221,7 @@ public sealed partial class GearAssistant
                         break;
                     }
                     case 12: case 13: case 17: case 19:
-                        if (ὣὧὥὨὪὨὤὥὦὤὨ.ὧὪὡὫὮὦὣὡὢὫὡ((Define_EventType)e.Type, e.EventId)) { e.State = "背包里有道具可以玩"; e.Leftover = "还有小游戏道具没用完"; }
+                        if (ὫὯὥὧὡὢὠὯὤὢὤ.ὯὯὥὦὥὠὬὦὠὨὧ((Define_EventType)e.Type, e.EventId)) { e.State = "背包里有道具可以玩"; e.Leftover = "还有小游戏道具没用完"; }
                         break;
                     case 15:
                     {
@@ -230,7 +230,7 @@ public sealed partial class GearAssistant
                         break;
                     }
                     case 22:
-                        if (ὣὢὨὮὣὠὣὣὠὫὢ.ὬὬὣὧὫὭὭὥὣὨὦ(e.EventId)) e.State = "今天已领";
+                        if (ὣὣὥὭὨὡὦὡὬὩὡ.ὩὦὪὧὪὮὥὭὫὣὨ(e.EventId)) e.State = "今天已领";
                         else { e.State = "今天还没领"; e.Leftover = "今天的烟花奖励没领"; }
                         break;
                 }

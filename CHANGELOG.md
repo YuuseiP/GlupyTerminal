@@ -1,5 +1,19 @@
 # 更新记录 / Changelog
 
+## 0.1.8 · 2026-12-17
+
+适配更新后的游戏客户端 2.41.12。Support for the updated game client 2.41.12.
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.1.8 · 游戏内助手插件 `AccountSnapshot.dll` 0.1.13（关掉游戏后终端会自动换上 / the terminal installs it once the game is closed）· 魂之盘决策程序（`runtime\soul\soul-decide.exe`，没有变化 / unchanged）· 便携 Node.js（`runtime\node\node.exe`）· BepInEx 5.4.22 x64 官方原版（`runtime\bepinex\`）。0.0.5 及以上会自动更新 / 0.0.5 and newer update themselves.
+
+**适配的游戏客户端 / Supported game client**：PC 版 2.41.12（`BrownDust II_Data\Managed\Assembly-CSharp.dll` SHA-256 `B709BFE595BAA1423DDF15E06B93100744E10CCF901E77BF01E34CE6307B7837`）。不再支持 0.1.7 及以前适配的旧客户端 2.40.16：游戏还没更新的，请先用官方启动器更新 / The old client 2.40.16 supported up to 0.1.7 is no longer supported: if your game has not been updated yet, update it with the official launcher first.
+
+- 适配：游戏更新后被自动停用的功能（F7 快照、F10 助手、F11 自动钓鱼、一键日常、魂之盘自动打）在 2.41.12 上恢复。Supported: the features that switched themselves off after the game update (F7 snapshots, the F10 assistant, F11 auto fishing, one-click dailies and Soul Wager auto play) work again on 2.41.12.
+- 适配：游戏改了活动商店的查询方式，一键日常里「活动商店」的领取和预留数量按新方式重写。Changed: the game looks up event shops differently now, so the event shop part of the one-click dailies (free claims and the amounts kept in reserve) was rewritten to match.
+- 修复：按天开放的活动任务（比如活动开始后每天解锁一页的那种），一键日常会去领还没解锁的页，服务器拒绝，游戏弹「尚未开放的任务。error:112006」。现在照游戏界面的规则，只领已经解锁、而且有可领奖励的页，跳过的页在日志里写明原因。Fixed: for event missions that unlock one page per day, the one-click dailies tried to claim pages that were still locked; the server refused and the game showed "尚未开放的任务。error:112006". Now only unlocked pages with something to claim are claimed, as in the game's own screen, and the skipped pages are noted in the log.
+- 「领取活动兑换奖励」跳过某个活动时，写出活动名和结束时间（如「活动 25（幸运抽抽乐永远的吉祥物尤里至臻皮肤，到 月-日 时:分）是幸运抽奖，不自动兑」），不再只有编号。When the event exchange step skips an event, it now names the event and its end time instead of showing only the number.
+- 已知情况：2.41.12 把魂之盘第 4 季换成了全新的第 16～20 大关，还改了一条战斗规则（星形、菱形、三角插槽类的效果只作用于发动者自己的插槽）。自动打在真游戏里的战斗按新规则，但出手前的预演仍按旧规则算，个别局面会判断偏差。模拟评测：第 16、17 大关各 200 局全部通关，第 18～20 大关还在测；按新规则修正的决策程序会在之后的版本发布。Good to know: 2.41.12 replaces Soul Wager season 4 with the new gates 16–20 and changes one battle rule (star, diamond and triangle slot effects now only reach the caster's own slots). Real battles follow the new rule, but auto play still previews moves with the old one, so a few decisions may be off. In simulation, gates 16 and 17 were cleared in all 200 runs each; gates 18–20 are still being tested. A decision program updated for the new rule will come in a later release.
+
 ## 0.1.7 · 2026-12-16
 
 魂之盘自动打可以指定打哪个大关，也可以从头重打一遍。Soul Wager auto play can now play one chosen gate, or replay the whole season from gate 1.

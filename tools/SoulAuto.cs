@@ -22,7 +22,7 @@ using UnityEngine;
 //   决策程序随发布包带在 runtime/soul 里，它要的数据表由 SoulTables.cs 从游戏里导出；终端里没有决策程序时，这张卡片不出现。
 // - 玩家手动打到一半的局不接手也不放弃，先停下让玩家选。自动打开的局记在 soul-auto.json，中途手动动过就不再算自动打的。
 // - 日志 soul-auto.log；对局记录照旧由 SoulWager.cs 写进 soul-wager.jsonl。
-// 混淆名对应客户端 1F4C8DDE…。未实机验证。
+// 混淆名对应客户端 B709BFE5…。未实机验证。
 public sealed partial class GearAssistant
 {
     SoulAutoCore soulAuto;
@@ -214,8 +214,8 @@ public sealed partial class GearAssistant
 
         // ---------- 游戏里没有公开的几个函数和字段：按名字找，启动时先核对一遍 ----------
         const BindingFlags Own = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-        const string LobbyEnter = "ὭὩὠὥὭὬὣὪὯὠὨ", LobbyReload = "ὯὦὡὫὦὮὪὦὤὤὩ", StageFight = "ὧὬὦὮὬὨὬὨὤὡὪ";
-        const string ShopClear = "ὯὠὮὪὥὢὬὮὧὤὯ", ShopFill = "ὠὮὣὡὠὭὦὮὬὬὩ", LevelChanged = "ὨὪὠὭὥὪὧὭὠὣὨ";
+        const string LobbyEnter = "ὭὧὢὪὥὯὫὪὩὥὫ", LobbyReload = "ὣὮὧὩὭὤὨὪὡὯὬ", StageFight = "ὩὭὯὦὧὢὬὧὥὤὣ";
+        const string ShopClear = "ὡὭὮὧὤὬὭὧὫὢὧ", ShopFill = "ὬὫὯὫὠὡὢὮὫὦὫ", LevelChanged = "ὢὫὡὦὫὬὫὥὡὢὨ";
 
         static MethodInfo Method(Type type, string name, int count) { return type.GetMethods(Own).Single(m => m.Name == name && m.GetParameters().Length == count); }
         static FieldInfo Field(Type type, string name)
@@ -244,12 +244,12 @@ public sealed partial class GearAssistant
         }
 
         // ---------- 看 ----------
-        static InventoryBattleManager Manager { get { return InventoryBattleManager.ὥὤὫὥὫὦὩὮὬὬὬ; } }
+        static InventoryBattleManager Manager { get { return InventoryBattleManager.ὦὣὨὬὯὭὭὦὧὢὡ; } }
 
         static T Open<T>() where T : UIBase
         {
-            var ui = ὣὮὭὭὪὬὧὨὩὭὫ.ὥὯὡὩὫὩὤὢὥὧὭ<T>();
-            return ui != null && ui.ὢὫὭὫὨὢὫὩὥὥὧ ? ui : null;
+            var ui = ὨὡὨὩὪὩὦὯὣὩὣ.ὦὠὫὦὫὢὮὬὥὤὭ<T>();
+            return ui != null && ui.ὫὣὮὫὧὮὧὢὧὨὦ ? ui : null;
         }
 
         static T Need<T>() where T : UIBase
@@ -264,17 +264,17 @@ public sealed partial class GearAssistant
 
         public override string Where()
         {
-            var packs = Singleton<PackManager>.ὥὤὫὥὫὦὩὮὬὬὬ;
-            if (packs == null || packs.ὨὨὤὭὫὠὧὭὢὬὬ) return "";   // 正在切换地图
-            if (packs.ὯὪὡὭὤὫὯὥὫὧὪ == null || packs.ὯὪὡὭὤὫὯὥὫὧὪ.PackType != (int)Define_PackType.PackIb) return Outside;
+            var packs = Singleton<PackManager>.ὦὣὨὬὯὭὭὦὧὢὡ;
+            if (packs == null || packs.ὬὮὦὩὬὪὥὣὫὮὭ) return "";   // 正在切换地图
+            if (packs.ὦὫὦὤὫὦὪὥὮὤὭ == null || packs.ὦὫὦὤὫὦὪὥὮὤὭ.PackType != (int)Define_PackType.PackIb) return Outside;
             var manager = Manager;
-            if (manager == null || !manager.ὡὧὡὨὧὣὩὮὭὭὡ) return "";
+            if (manager == null || !manager.ὬὣὬὮὤὩὤὠὫὮὤ) return "";
             if (Open<InventoryBattleResumePopupUI>() != null) return Broken;
             if (Open<InventoryBattleResultUI>() != null) return Result;
-            var area = manager.ὨὧὨὧὪὯὢὯὨὡὧ;
-            if (area == InventoryBattleManager.ὮὮὮὭὥὨὩὭὫὩὣ.Battle) return Battle;
-            if (area == InventoryBattleManager.ὮὮὮὭὥὨὩὭὫὩὣ.PrepareBattle && Open<InventoryBattleStageUI>() != null) return Shop;
-            if (area == InventoryBattleManager.ὮὮὮὭὥὨὩὭὫὩὣ.Lobby && Open<InventoryBattleLobbyUI>() != null) return Lobby;
+            var area = manager.ὦὣὭὫὠὨὮὢὨὯὯ;
+            if (area == InventoryBattleManager.ὠὮὪὢὪὤὢὩὮὦὥ.Battle) return Battle;
+            if (area == InventoryBattleManager.ὠὮὪὢὪὤὢὩὮὦὥ.PrepareBattle && Open<InventoryBattleStageUI>() != null) return Shop;
+            if (area == InventoryBattleManager.ὠὮὪὢὪὤὢὩὮὦὥ.Lobby && Open<InventoryBattleLobbyUI>() != null) return Lobby;
             return "";
         }
 
@@ -282,31 +282,31 @@ public sealed partial class GearAssistant
         {
             // 20 秒还没回应的不再等：该等回应的那一步自己会超时停手，不相干的请求（例如大厅的任务信息）不拖住流程
             if (Now - soulSentAt < 20f) foreach (var pair in soulPending) if (pair.Value > 0) return true;
-            var drag = IBDragManager.ὥὤὫὥὫὦὩὮὬὬὬ;
-            return drag != null && drag.ὦὢὯὨὭὨὪὢὯὨὤ;
+            var drag = IBDragManager.ὦὣὨὬὯὭὭὦὧὢὡ;
+            return drag != null && drag.ὫὪὭὫὥὧὤὭὠὫὨ;
         }
 
         public override int SeasonNow() { return SeasonId; }
-        static int SeasonId { get { return ὧὥὪὬὥὩὫὦὫὨὧ.ὥὦὡὥὥὠὫὤὪὮὪ.CurrentSeason(9); } }
-        public override bool OffSeason() { return ὧὥὪὬὥὩὫὦὫὨὧ.ὥὦὡὥὥὠὫὤὪὮὪ.SeasonState(9) != Define_ScheduleStateType.ScheduleSeason; }
+        static int SeasonId { get { return ὭὩὪὮὧὢὡὫὯὩὬ.ὮὨὢὤὩὭὩὠὧὧὡ.CurrentSeason(9); } }
+        public override bool OffSeason() { return ὭὩὪὮὧὢὡὫὯὩὬ.ὮὨὢὤὩὭὩὠὧὧὡ.SeasonState(9) != Define_ScheduleStateType.ScheduleSeason; }
 
         // ---------- 从别处去魂之盘 ----------
         // 游戏自己提供「内容捷径」的地方才过去：能走动的普通地图、主菜单、每日结算面板，而且上面没有别的界面。其余（战斗、抽卡、剧情、弹窗、钓鱼……）一律不动
         public override string TravelBlock()
         {
             if (Bpm() != null) return BlockBattle;
-            var packs = Singleton<PackManager>.ὥὤὫὥὫὦὩὮὬὬὬ;
-            if (packs == null || packs.ὨὨὤὭὫὠὧὭὢὬὬ || Open<LoadingUI>() != null) return "正在切换地图";
-            if (packs.ὯὪὡὭὤὫὯὥὫὧὪ != null && packs.IsHiddenPack()) return "在活动的特殊地图里，先回到普通地图";
-            var play = ὧὥὪὬὥὩὫὦὫὨὧ.ὪὬὨὫὣὪὨὪὧὡὯ;
-            if (play != null && (play.ὡὢὥὢὪὩὥὨὪὮὦ || play.ὮὭὤὤὬὣὥὦὨὭὬ)) return "正在放剧情";
+            var packs = Singleton<PackManager>.ὦὣὨὬὯὭὭὦὧὢὡ;
+            if (packs == null || packs.ὬὮὦὩὬὪὥὣὫὮὭ || Open<LoadingUI>() != null) return "正在切换地图";
+            if (packs.ὦὫὦὤὫὦὪὥὮὤὭ != null && packs.IsHiddenPack()) return "在活动的特殊地图里，先回到普通地图";
+            var play = ὭὩὪὮὧὢὡὫὯὩὬ.ὦὮὠὨὩὩὬὩὧὬὮ;
+            if (play != null && (play.ὤὦὡὫὦὨὭὤὩὯὩ || play.ὥὯὦὠὣὠὪὥὭὩὧ)) return "正在放剧情";
             if (Open<MessagePopupUI>() != null) return "游戏里有提示窗，先看一眼关掉";
-            var top = ὣὮὭὭὪὬὧὨὩὭὫ.ὫὪὦὥὤὬὤὫὭὮὠ;
+            var top = ὨὡὨὩὪὩὦὯὣὩὣ.ὡὣὩὫὮὢὥὦὩὥὣ;
             if (top == null) return "游戏界面还没准备好";
             if (!(top is GameFieldDefaultUI || top is MenuUI || top is DailySettlementUI)) return "游戏里开着别的界面（" + top.GetType().Name + "），先关掉，回到能走动的地图或主菜单";
             var row = Content();
             if (row == null) return "游戏的内容捷径里没有魂之盘";
-            if (row.ContentOpenTicketId != 0 && ὩὣὦὮὡὬὦὮὦὭὢ.ὦὣὫὤὭὮὡὤὮὫὣ(row.ContentOpenTicketId) == null || ὣὡὣὦὢὧὠὩὩὮὨ.ὧὯὢὬὫὬὥὡὢὭὥ(row.PackId) != ὬὫὣὭὦὦὤὩὨὪὯ.MovablePack) return "这个账号还没开放魂之盘";
+            if (row.ContentOpenTicketId != 0 && ὬὥὥὫὢὣὮὢὡὨὭ.ὪὪὡὦὥὯὡὢὫὡὢ(row.ContentOpenTicketId) == null || ὧὡὬὦὥὯὢὬὧὮὠ.ὡὨὩὫὪὬὮὧὩὨὧ(row.PackId) != ὩὮὩὯὬὣὤὨὠὠὡ.MovablePack) return "这个账号还没开放魂之盘";
             return "";
         }
 
@@ -318,13 +318,13 @@ public sealed partial class GearAssistant
             if (where == Battle) return "正在打一场战斗，打完再开始";
             if (where == Broken) return "上一场战斗没打完，游戏在问要不要继续：先在弹窗里选好";
             if (where != "") return "";
-            var top = ὣὮὭὭὪὬὧὨὩὭὫ.ὫὪὦὥὤὬὤὫὭὮὠ;
+            var top = ὨὡὨὩὪὩὦὯὣὩὣ.ὡὣὩὫὮὢὥὦὩὥὣ;
             return "正在切换地图，或者魂之盘里开着别的界面" + (top == null ? "" : "（" + top.GetType().Name + "）") + "：等一下，或者先关掉它";
         }
 
-        static DailyChallengeTable Content() { return (ὯὠὥὤὥὦὫὫὣὣὪ.ὬὠὫὭὠὭὢὢὣὬὠ() ?? new List<DailyChallengeTable>()).FirstOrDefault(row => row != null && row.ContentType == (int)ὤὢὪὧὠὥὠὡὬὢὥ.InventoryBattle); }
+        static DailyChallengeTable Content() { return (ὣὡὡὪὤὪὪὦὮὭὪ.ὫὣὪὫὣὭὩὬὣὨὧ() ?? new List<DailyChallengeTable>()).FirstOrDefault(row => row != null && row.ContentType == (int)ὭὮὡὨὭὡὯὭὨὫὯ.InventoryBattle); }
 
-        public override void Travel() { Singleton<PackManager>.ὥὤὫὥὫὦὩὮὬὬὬ.EnterPack(ὣὡὣὦὢὧὠὩὩὮὨ.ὦὪὦὠὭὣὦὯὩὬὩ(Content().PackId)); }
+        public override void Travel() { Singleton<PackManager>.ὦὣὨὬὯὭὭὦὧὢὡ.EnterPack(ὧὡὬὦὥὯὢὬὧὮὠ.ὧὢὠὡὩὯὥὤὣὭὭ(Content().PackId)); }
 
         public override string Trouble()
         {
@@ -335,21 +335,21 @@ public sealed partial class GearAssistant
 
         public override int Replies(string kind) { int n; soulReplies.TryGetValue(kind, out n); return n; }
         public override JObject LastEnd() { if (soulEnd == null) throw new SoulHalt("没看到服务器的结算", 2); return soulEnd; }
-        public override float RefreshGap { get { return ὤὮὡὫὤὨὨὭὡὦὯ.ὭὩὨὫὤὬὡὯὨὪὥ.ShopRefreshTime / 100f; } }
+        public override float RefreshGap { get { return ὭὣὭὮὢὡὨὩὣὣὧ.ὩὪὩὯὦὢὡὣὩὦὮ.ShopRefreshTime / 100f; } }
 
         public override JObject Read()
         {
-            var play = SoulPlay(ὨὣὮὮὧὫὦὮὨὧὧ.ὣὦὡὯὣὡὨὠὩὭὧ);
+            var play = SoulPlay(ὧὦὭὮὢὫὣὭὬὫὬ.ὨὠὭὡὨὬὦὥὪὣὬ);
             if (play != null && Where() == Shop) play["coin"] = Manager.GetCurrentGold();   // 卖出和强化后游戏只改了这一份
-            return J("play", play, "shop", SoulShop(ὨὣὮὮὧὫὦὮὨὧὧ.ὤὬὨὡὠὢὩὡὦὭὫ), "items", SoulItems(ὨὣὮὮὧὫὦὮὨὧὧ.ὯὮὯὧὡὩὣὡὣὮὫ), "deck", SoulDeck(ὨὣὮὮὧὫὦὮὨὧὧ.ὣὭὧὢὩὫὢὠὭὮὨ));
+            return J("play", play, "shop", SoulShop(ὧὦὭὮὢὫὣὭὬὫὬ.ὩὩὫὯὣὩὥὫὫὪὫ), "items", SoulItems(ὧὦὭὮὢὫὣὭὬὫὬ.ὣὬὡὫὭὯὡὮὦὣὤ), "deck", SoulDeck(ὧὦὭὮὢὫὣὭὬὫὬ.ὨὣὭὪὬὧὤὫὠὠὤ));
         }
 
         // 和大厅「挑战」按钮的规则一样：前一组通关了才开下一组；已经通关的跳过
         public override int NextGroup(out string why)
         {
             why = "";
-            var cleared = ὨὣὮὮὧὫὦὮὨὧὧ.ὪὡὪὩὡὪὨὩὠὡὭ;
-            var season = ὤὮὡὫὤὨὨὭὡὦὯ.ὩὫὯὣὭὡὢὢὣὯὪ(SeasonId);
+            var cleared = ὧὦὭὮὢὫὣὭὬὫὬ.ὥὢὨὧὦὢὩὦὧὦὬ;
+            var season = ὭὣὭὮὢὡὨὩὣὣὧ.ὥὦὡὭὤὥὣὢὧὧὩ(SeasonId);
             if (season == null || season.DungeonId.Count == 0) { why = "读不到当前赛季的关卡组"; return 0; }
             foreach (int id in season.DungeonId)
             {
@@ -371,7 +371,7 @@ public sealed partial class GearAssistant
         // 和游戏算强化上限时查的是同一份服装数据。接口要求给了就给全，有一条不对就整份不给
         static JObject ReadCostumeLevels(out string why)
         {
-            var costumes = ὠὧὬὭὩὢὪὥὫὣὥ.ὫὣὬὨὯὯὨὬὯὬὢ;
+            var costumes = ὡὨὧὩὫὡὣὮὪὡὭ.ὯὧὭὫὦὢὨὠὭὮὪ;
             why = "游戏里的服装列表是空的";
             if (costumes == null || costumes.Count == 0) return null;
             var own = new JObject();
@@ -388,8 +388,8 @@ public sealed partial class GearAssistant
 
         public override JObject Season()
         {
-            var cleared = ὨὣὮὮὧὫὦὮὨὧὧ.ὪὡὪὩὡὪὨὩὠὡὭ;
-            var season = ὤὮὡὫὤὨὨὭὡὦὯ.ὩὫὯὣὭὡὢὢὣὯὪ(SeasonId);
+            var cleared = ὧὦὭὮὢὫὣὭὬὫὬ.ὥὢὨὧὦὢὩὦὧὦὬ;
+            var season = ὭὣὭὮὢὡὨὩὣὣὧ.ὥὦὡὭὤὥὣὢὧὧὩ(SeasonId);
             var groups = new JArray();
             // 第三个数：大厅里这个大关的按钮能不能点（重新挑战、挑战、继续都算）
             if (season != null) foreach (int id in season.DungeonId) groups.Add(new JArray(id, cleared.Contains(id) ? 1 : 0, cleared.Contains(id) || cleared.Count == 0 && id == season.DungeonId[0] || cleared.Contains(id - 1) ? 1 : 0));
@@ -404,7 +404,7 @@ public sealed partial class GearAssistant
             lobby.SelectDungeonInfo(group, true);
             var fields = (InventoryBattleLobbyUI.DungeonInfoFields)Field(typeof(InventoryBattleLobbyUI), "_dungeonInfoFields").GetValue(lobby);
             var button = fields.EnterButtonState;
-            if (button != InventoryBattleLobbyUI.DungeonInfoFields.ὨὤὪὩὨὥὧὬὭὦὫ.Challenge && !(again && button == InventoryBattleLobbyUI.DungeonInfoFields.ὨὤὪὩὨὥὧὬὭὦὫ.Rechallenge)) throw new SoulHalt("第 " + ((group - 1) % 5 + 1) + " 大关现在不能挑战（" + button + "）", 1);
+            if (button != InventoryBattleLobbyUI.DungeonInfoFields.ὠὭὧὢὪὡὯὦὫὯὯ.Challenge && !(again && button == InventoryBattleLobbyUI.DungeonInfoFields.ὠὭὧὢὪὡὯὦὫὯὯ.Rechallenge)) throw new SoulHalt("第 " + ((group - 1) % 5 + 1) + " 大关现在不能挑战（" + button + "）", 1);
             Run(lobby, LobbyEnter);
         }
 
@@ -414,37 +414,37 @@ public sealed partial class GearAssistant
         public override void GiveUp()
         {
             var lobby = Need<InventoryBattleLobbyUI>();
-            ὨὣὮὮὧὫὦὮὨὧὧ.ὪὯὩὣὡὠὮὮὦὢὢ(() => Run(lobby, LobbyReload));
+            ὧὦὭὮὢὫὣὭὬὫὬ.ὤὧὮὣὭὦὡὭὨὪὧ(() => Run(lobby, LobbyReload));
         }
 
         public override void SaveDeck(JArray deck)
         {
             var list = new List<IbDeckDBInfo>();
             foreach (var row in deck) list.Add(new IbDeckDBInfo { InvenIndex = (int)row[0], Position = (int)row[1], RotationCount = (int)row[2] });
-            ὨὣὮὮὧὫὦὮὨὧὧ.ὧὡὧὡὮὮὨὩὬὮὯ(list, null);
+            ὧὦὭὮὢὫὣὭὬὫὬ.ὥὪὮὡὩὮὣὢὤὡὩ(list, null);
         }
 
         static IbShopItemDBInfo Goods(int slot)
         {
-            var row = ὨὣὮὮὧὫὦὮὨὧὧ.ὤὬὨὡὠὢὩὡὦὭὫ.FirstOrDefault(x => x.Slot == slot);
+            var row = ὧὦὭὮὢὫὣὭὬὫὬ.ὩὩὫὯὣὩὥὫὫὪὫ.FirstOrDefault(x => x.Slot == slot);
             if (row == null) throw new SoulHalt("商店里没有第 " + (slot + 1) + " 格", 2);
             return row;
         }
 
         static IbItemDBInfo Item(long inven)
         {
-            var row = ὨὣὮὮὧὫὦὮὨὧὧ.ὯὮὯὧὡὩὣὡὣὮὫ.FirstOrDefault(x => x.InvenIndex == inven);
+            var row = ὧὦὭὮὢὫὣὭὬὫὬ.ὣὬὡὫὭὯὡὮὦὣὤ.FirstOrDefault(x => x.InvenIndex == inven);
             if (row == null) throw new SoulHalt("背包里没有 #" + inven, 2);
             return row;
         }
 
-        static void Coin(int coin) { ὨὣὮὮὧὫὦὮὨὧὧ.ὣὦὡὯὣὡὨὠὩὭὧ.Coin = coin; Manager.SetGold(coin); }
+        static void Coin(int coin) { ὧὦὭὮὢὫὣὭὬὫὬ.ὨὠὭὡὨὬὦὥὪὣὬ.Coin = coin; Manager.SetGold(coin); }
 
         public override void Buy(int slot)
         {
             var row = Goods(slot);
             var stage = Need<InventoryBattleStageUI>();
-            ὨὣὮὮὧὫὦὮὨὧὧ.ὢὩὮὨὤὭὨὯὥὣὨ(slot, reply =>
+            ὧὦὭὮὢὫὣὭὬὫὬ.ὦὯὣὤὬὪὨὡὯὫὠ(slot, reply =>
             {
                 row.IsSoldOut = true;
                 Coin(reply.CurrentCoin);
@@ -452,12 +452,12 @@ public sealed partial class GearAssistant
             });
         }
 
-        public override void Sell(long inven) { ὨὣὮὮὧὫὦὮὨὧὧ.ὪὭὥὨὯὢὥὢὡὧὦ(Item(inven).InvenIndex); }
+        public override void Sell(long inven) { ὧὦὭὮὢὫὣὭὬὫὬ.ὯὢὢὩὡὢὫὭὭὭὭ(Item(inven).InvenIndex); }
 
         public override void Upgrade(long inven)
         {
             var stage = Need<InventoryBattleStageUI>();
-            ὨὣὮὮὧὫὦὮὨὧὧ.ὡὡὢὦὪὫὯὮὫὦὣ(Item(inven), 1, (item, coin, price, level) =>
+            ὧὦὭὮὢὫὣὭὬὫὬ.ὥὣὨὯὩὨὬὦὦὨὢ(Item(inven), 1, (item, coin, price, level) =>
             {
                 Run(Manager, LevelChanged, item, level);
                 Coin(coin);
@@ -468,15 +468,15 @@ public sealed partial class GearAssistant
         public override void Lock(int slot, bool on)
         {
             var row = Goods(slot);
-            if (row.IsReserved != on) Need<InventoryBattleStageUI>().ὭὨὮὦὫὪὧὪὨὦὥ.ToggleReserveShopItem(row);
+            if (row.IsReserved != on) Need<InventoryBattleStageUI>().ὦὮὡὮὨὫὫὤὪὩὢ.ToggleReserveShopItem(row);
         }
 
-        public override void Refresh() { Need<InventoryBattleStageUI>().ὭὨὮὦὫὪὧὪὨὦὥ.RefreshShop(); }
+        public override void Refresh() { Need<InventoryBattleStageUI>().ὦὮὡὮὨὫὫὤὪὩὢ.RefreshShop(); }
 
         public override void StartBattle()
         {
             var stage = Need<InventoryBattleStageUI>();
-            if (!Manager.ὤὪὯὪὭὮὫὭὮὤὪ) throw new SoulHalt("阵上一个角色都没有，不开战", 2);
+            if (!Manager.ὣὫὢὡὣὪὨὯὫὩὨ) throw new SoulHalt("阵上一个角色都没有，不开战", 2);
             Run(stage, StageFight);
         }
 
@@ -495,11 +495,11 @@ public sealed partial class GearAssistant
         {
             var stage = Open<InventoryBattleStageUI>();
             if (stage == null) return;
-            ὨὣὮὮὧὫὦὮὨὧὧ.ὣὦὡὯὣὡὨὠὩὭὧ.Coin = Manager.GetCurrentGold();
+            ὧὦὭὮὢὫὣὭὬὫὬ.ὨὠὭὡὨὬὦὥὪὣὬ.Coin = Manager.GetCurrentGold();
             Manager.LoadDeckForStage();
-            Run(stage.ὭὨὮὦὫὪὧὪὨὦὥ, ShopClear);
-            Run(stage.ὭὨὮὦὫὪὧὪὨὦὥ, ShopFill);
-            stage.ὭὨὮὦὫὪὧὪὨὦὥ.SetRefreshButton(ὨὣὮὮὧὫὦὮὨὧὧ.ὣὢὩὭὣὧὢὠὢὮὫ());
+            Run(stage.ὦὮὡὮὨὫὫὤὪὩὢ, ShopClear);
+            Run(stage.ὦὮὡὮὨὫὫὤὪὩὢ, ShopFill);
+            stage.ὦὮὡὮὨὫὫὤὪὩὢ.SetRefreshButton(ὧὦὭὮὢὫὣὭὬὫὬ.ὭὣὠὠὮὭὣὤὪὩὬ());
             stage.RefreshDeckStamina();
             Manager.RefreshAllItemUIPositions();
         }

@@ -58,7 +58,7 @@ $managed = Join-Path $GameDir 'BrownDust II_Data\Managed'
 $assembly = Join-Path $managed 'Assembly-CSharp.dll'
 if (-not (Test-Path -LiteralPath $assembly -PathType Leaf)) { throw "游戏目录或客户端程序集无效：$assembly" }
 # 已适配的客户端：游戏更新后照 docs/planner/game-update.md 重新适配，再改这一行
-$verifiedSha256 = '1F4C8DDE23CDB1F2492A47C16BF81D58E65DC8D485AA8123E579545D659BE361'
+$verifiedSha256 = 'B709BFE595BAA1423DDF15E06B93100744E10CCF901E77BF01E34CE6307B7837'
 if ((Get-FileHash -Algorithm SHA256 -LiteralPath $assembly).Hash -ne $verifiedSha256) { throw '客户端版本未经验证，拒绝构建或安装' }
 [void](New-Item -ItemType Directory -Force -Path $build)
 $binary = Join-Path $build 'AccountSnapshot.dll'

@@ -1054,7 +1054,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             return BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "").Substring(0, 8);
     }
 
-    // 当前游戏的版本键，形如「2.40.16 1F4C8DDE」；没找到游戏目录返回 ""
+    // 当前游戏的版本键，形如「2.41.12 B709BFE5」；没找到游戏目录返回 ""
     string GameArtKey()
     {
         try

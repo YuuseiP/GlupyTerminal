@@ -12,13 +12,13 @@ using UnityEngine;
 // 玩家点「仍然分解」才放行这一次（原样重发一次游戏的分解函数），点「取消」就什么都不做，也可以「只分解其余的」。
 // 受保护 = 已锁（游戏锁、本地锁 gear-locks.json）或有用（养成页 gear-ops.json 的有用 / 保护名单、配装计划要用、末日之书里穿着），外加角色正穿着。
 // 拦两个入口（都是游戏发分解请求前的最后一层）：
-//   1. GearMgr.ὫὧὤὨὣὪὮὬὦὭὫ(List<long>)：分解弹窗 EquipmentBreakPopupUI 的「分解」键（单件、背包多选都走这里）
+//   1. GearMgr.ὭὭὩὮὤὭὥὭὦὪὦ(List<long>)：分解弹窗 EquipmentBreakPopupUI 的「分解」键（单件、背包多选都走这里）
 //   2. EquipmentBatchProcessUI.StartEquipmentUpgrade(…, autoBreak, …)：批量强化勾了「强化后自动分解」（之后走 EquipUpgradeToBreakAuto，不经过 1）
 // 助手自己的一键分解 / 一键日常每日分解（GearOps.OpsStepMelt）发请求时 meltSelfSend = true，直接放行（它发之前已逐件核对过）。
 // 安全：拦截器任何一步出错都放行（宁可不拦也不能卡住游戏的分解）；BepInEx 设置 [Assistant] MeltGuard 关掉后完全不拦。
 public sealed partial class GearAssistant
 {
-    const string MeltCallName = "ὫὧὤὨὣὪὮὬὦὭὫ";
+    const string MeltCallName = "ὭὭὩὮὤὭὥὭὦὪὦ";
     const int MeltGuardWindowId = 0x47524C48;   // 0x47524C46 = F10 面板，0x47524C47 = 版本守卫
 
     static bool meltSelfSend;      // GearOps 自己发分解（一键分解 / 一键日常每日分解）期间为 true

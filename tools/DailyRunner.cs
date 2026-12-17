@@ -78,13 +78,14 @@ public sealed partial class GearAssistant
     }
 
     // 游戏发每个请求都经过这里：只在一键日常执行 / 录制时把回调包一层，记下请求名、错误码和回应数据，然后原样交还游戏处理
-    static void OnNetSend(IMessage __0, ref ὢὥὪὩὡὩὬὫὨὯὮ __1)
+    static void OnNetSend(IMessage __0, ref ὩὮὢὫὮὯὥὨὦὬὯ __1)
     {
         try
         {
             if (__0 != null) SoulAutoSent(__0.GetType().Name);   // 魂之盘自动打（SoulAuto.cs）：记下还没回应的请求
             if (!netWrap || __0 == null) return;
             string kind = __0.GetType().Name;
+            if (kind == "ClientCustomLogRequest") return; // 客户端 2.41.12 新增的界面使用统计，凑满条数时随界面操作一起发出；不算日常的请求，原样放行
             if (netArmed && netSentKind == null)
             {
                 netSentKind = kind;
