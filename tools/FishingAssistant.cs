@@ -21,7 +21,7 @@ using Proto.Design.common;
 //         Size ≥ 鱼表 MaxSize 或 Size ≤ 鱼表 MinSize），同品阶的普通尺寸也卖掉。
 //         锁定 / 出售调用的是商店「一键锁定」「一键出售」用的同一组客户端函数，列表构造方式照抄商店界面。
 //   饵团（UseBait / BuyBait）：抛竿前饵团效果没了就用一个（FishingManager.UseItem，和点饵团按钮、确认框「确定」同一函数）；
-//         饵团用完了按商店购买窗口的算法用钓鱼币买 BuyBait 个（ὣὭὪὬὨὩὬὬὨὬὤ 的购买函数），只认钓鱼币标价，绝不花钻石。
+//         饵团用完了按商店购买窗口的算法用钓鱼币买 BuyBait 个（ὣὪὯὪὦὧὣὥὩὭὢ 的购买函数），只认钓鱼币标价，绝不花钻石。
 //   钓点时间到（ReturnOnTimeUp）：钓点房间有时长（FishingDefaultTable.RoomDuration），到点后游戏等这一竿结束、把人送回码头并提示
 //         「游戏时间结束」。旁观 FishingManager.EnterLobby 认出这一种回码头，等码头加载完关掉提示，再调钓点「移动」按钮确认后
 //         用的同一个 FishingManager.EnterPackFishing(原钓点) 回去，回到钓鱼界面后接着钓。
@@ -46,7 +46,7 @@ public sealed class FishingAssistant : MonoBehaviour
     static readonly FieldInfo HoldStartField = typeof(FishingSkillHoldItem).GetField("_rectStart", BindingFlags.Instance | BindingFlags.NonPublic);
     static readonly FieldInfo HoldEndField = typeof(FishingSkillHoldItem).GetField("_rectEnd", BindingFlags.Instance | BindingFlags.NonPublic);
     // 按住道具的「本轮已结束（成功或超时）」标志；结束后它不再响应按键，助手回到普通出手
-    static readonly FieldInfo HoldDoneField = typeof(FishingSkillHoldItem).GetField("ὫὦὯὫὤὫὣὢὦὦὧ", BindingFlags.Instance | BindingFlags.NonPublic);
+    static readonly FieldInfo HoldDoneField = typeof(FishingSkillHoldItem).GetField("ὢὨὡὥὬὩὭὤὦὣὮ", BindingFlags.Instance | BindingFlags.NonPublic);
 
     const BindingFlags Field = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
     static readonly FieldInfo CastingField = typeof(FishingGameFieldDefaultUI).GetField("_castingCharger", Field);
@@ -58,7 +58,7 @@ public sealed class FishingAssistant : MonoBehaviour
     static readonly FieldInfo FightField = typeof(FishingGameFieldDefaultUI).GetField("_goBtnFight", Field);
     static readonly FieldInfo BaitField = typeof(FishingGameFieldDefaultUI).GetField("_baitInfo", Field);
     // 鱼箱是否已满（与游戏抛竿前的检查同一方法）；找不到就不检查，靠「抛竿没反应」兜底停手
-    static readonly MethodInfo InvenFullMethod = typeof(FishingGameFieldDefaultUI).GetMethod("ὨὧὣὮὫὦὫὮὯὮὬ", Field, null, Type.EmptyTypes, null);
+    static readonly MethodInfo InvenFullMethod = typeof(FishingGameFieldDefaultUI).GetMethod("ὯὦὨὡὯὧὯὤὮὩὭ", Field, null, Type.EmptyTypes, null);
 
     ManualLogSource log;
     string lastGuardError = "";
@@ -77,7 +77,7 @@ public sealed class FishingAssistant : MonoBehaviour
     GameObject fightButton;
     FishingBaitInfoItem baitButton;   // 可能为空：找不到就不看按钮亮没亮
 
-    ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ lastState;
+    ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ lastState;
     float stateSince;
     float actAt = -1f;
     bool pointerDown;
@@ -98,7 +98,7 @@ public sealed class FishingAssistant : MonoBehaviour
     int unstuck;
 
     // ---------- 伤害请求跟踪（12-10 按客户端 1F4C8DDE 的反编译核对，12-17 适配 B709BFE5 时逐行对过没有变化）----------
-    // 每一下出手：FishingManager 发 ὣὭὪὬὨὩὬὬὨὬὤ.ὯὫὢὡὧὩὧὥὧὧὯ(-伤害, 回调)（鱼回血也走它，值为正），回调里才扣本地鱼血、做死亡检查。
+    // 每一下出手：FishingManager 发 ὣὪὯὪὦὧὣὥὩὭὢ.ὬὠὭὮὨὩὮὬὥὣὯ(-伤害, 回调)（鱼回血也走它，值为正），回调里才扣本地鱼血、做死亡检查。
     // 请求走 NetworkManager 的串行队列（HTTP，前一个回应回来才发下一个；超时 5～6 秒后同一个包退避重发，最长到发出后 20 秒），回应严格按顺序。
     // 服务器拒绝：错误码 1（没有进行中的搏斗）只记游戏日志、不弹窗、不走回调；其他错误码走 NetworkManager.OpenPacketErrorPopup，
     //   文字编号 = 100000 + 包号 × 100 + 错误码，503 × 100 + 2 = 150302「已耗尽体力」，也不走回调。
@@ -129,7 +129,7 @@ public sealed class FishingAssistant : MonoBehaviour
 
     // 钓点时间到 → 游戏送回码头 → 自动回原钓点（时间都用 unscaledTime）
     // 切图协程：EnterPackFishing 在钓鱼包内移动时跑它，跑完置空；还在跑时再调 EnterPackFishing 会把它掐掉重来
-    static readonly FieldInfo MoveRoutineField = typeof(FishingManager).GetField("ὧὤὬὣὫὧὬὧὦὠὣ", BindingFlags.Instance | BindingFlags.NonPublic);
+    static readonly FieldInfo MoveRoutineField = typeof(FishingManager).GetField("ὬὠὭὥὮὤὪὨὠὦὯ", BindingFlags.Instance | BindingFlags.NonPublic);
     static readonly FieldInfo TipConfirmField = typeof(AvatarFishingMessagePopupUI).GetField("_objBtnConfirm", BindingFlags.Instance | BindingFlags.NonPublic);
     int backPhase;       // 0 无；1 等码头加载完、弹出「游戏时间结束」提示；2 等码头的弹窗落定；3 已调 EnterPackFishing，等钓鱼界面回来
     float backAt;        // 这一阶段开始的时间
@@ -166,7 +166,7 @@ public sealed class FishingAssistant : MonoBehaviour
     public int Catches { get { return catches; } }
     public bool Purging { get { return purgePhase != 0 || purgeRequested; } }
     // 一键整理鱼箱：钓鱼场景里、没在整理、自动钓鱼开着（排到下一竿前）或没开且没在抛竿 / 搏斗时可用
-    public bool CanPurge { get { return ui != null && !Purging && (active || lastState == ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.None); } }
+    public bool CanPurge { get { return ui != null && !Purging && (active || lastState == ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.None); } }
 
     // F10「钓鱼」页「一键整理鱼箱」：与鱼箱满了自动整理同一流程（锁要留的、解锁不该留的、卖其余），不看 AutoSell 开关
     public void PurgeNow()
@@ -274,7 +274,7 @@ public sealed class FishingAssistant : MonoBehaviour
             if (popup == null) throw new MissingMethodException("NetworkManager", "OpenPacketErrorPopup(int, int, bool)");
             harmony.Patch(popup, new HarmonyLib.HarmonyMethod(typeof(FishingAssistant).GetMethod("OnPacketError", BindingFlags.Static | BindingFlags.NonPublic)));
             // 编译期引用：游戏更新改了名字或签名，编译就会报错
-            var send = new Action<int, Action<int>>(ὣὭὪὬὨὩὬὬὨὬὤ.ὯὫὢὡὧὩὧὥὧὧὯ).Method;
+            var send = new Action<int, Action<int>>(ὣὪὯὪὦὧὣὥὩὭὢ.ὬὠὭὮὨὩὮὬὥὣὯ).Method;
             harmony.Patch(send, new HarmonyLib.HarmonyMethod(typeof(FishingAssistant).GetMethod("OnStaminaSend", BindingFlags.Static | BindingFlags.NonPublic)));
             tracking = true;
         }
@@ -464,7 +464,7 @@ public sealed class FishingAssistant : MonoBehaviour
 
     void OnRoomTimeUp()
     {
-        int map = Singleton<FishingManager>.ὨὪὥὡὪὥὡὤὦὣὡ ? Singleton<FishingManager>.ὦὣὨὬὯὭὭὦὧὢὡ.ὭὪὧὬὦὡὩὪὤὥὭ : 0;
+        int map = Singleton<FishingManager>.ὪὡὩὨὪὠὬὬὮὪὣ ? Singleton<FishingManager>.ὯὥὣὭὮὡὯὠὨὭὦ.ὡὣὮὭὤὪὭὯὭὦὥ : 0;
         if (map <= 0) map = lastMap;
         log.LogInfo("自动钓鱼：钓点时间到，游戏送回码头（钓点 " + map + "）" + (active && ReturnOnTimeUp && map > 0 ? "，到码头后自动回去接着钓" : ""));
         if (!active) return;
@@ -492,8 +492,8 @@ public sealed class FishingAssistant : MonoBehaviour
             Stop("钓点时间到后 2 分钟没能回到钓点（卡在第 " + phase + " 步），请手动进钓点再按 " + Hotkey);
             return;
         }
-        if (!Singleton<FishingManager>.ὨὪὥὡὪὥὡὤὦὣὡ) { status = "等钓鱼管理器"; return; }
-        var fm = Singleton<FishingManager>.ὦὣὨὬὯὭὭὦὧὢὡ;
+        if (!Singleton<FishingManager>.ὪὡὩὨὪὠὬὬὮὪὣ) { status = "等钓鱼管理器"; return; }
+        var fm = Singleton<FishingManager>.ὯὥὣὭὮὡὯὠὨὭὦ;
         bool moving = MoveRoutineField != null && MoveRoutineField.GetValue(fm) != null;
         if (backPhase == 1)
         {
@@ -599,7 +599,7 @@ public sealed class FishingAssistant : MonoBehaviour
         for (int i = 0; i <= 200; i++)
         {
             int buff;
-            grades[i] = ὮὬὮὪὣὯὩὫὨὯὢ.ὥὢὮὪὢὮὧὠὧὬὡ(i / 200f, out buff);
+            grades[i] = ὥὨὤὬὠὨὤὦὯὧὥ.ὨὩὩὣὬὡὫὢὤὧὨ(i / 200f, out buff);
             buffs[i] = buff;
             if (grades[i] > bestGrade) bestGrade = grades[i];
         }
@@ -642,11 +642,11 @@ public sealed class FishingAssistant : MonoBehaviour
             return;
         }
         missingSince = -1f;
-        if (!Singleton<FishingManager>.ὨὪὥὡὪὥὡὤὦὣὡ) return;
-        var fm = Singleton<FishingManager>.ὦὣὨὬὯὭὭὦὧὢὡ;
-        if (fm.ὭὪὧὬὦὡὩὪὤὥὭ > 0) lastMap = fm.ὭὪὧὬὦὡὩὪὤὥὭ;
+        if (!Singleton<FishingManager>.ὪὡὩὨὪὠὬὬὮὪὣ) return;
+        var fm = Singleton<FishingManager>.ὯὥὣὭὮὡὯὠὨὭὦ;
+        if (fm.ὡὣὮὭὤὪὭὯὭὦὥ > 0) lastMap = fm.ὡὣὮὭὤὪὭὯὭὦὥ;
         float now = Time.time;
-        var state = fm.ὤὫὠὤὠὡὬὨὪὠὧ;
+        var state = fm.ὤὡὮὭὢὨὠὪὮὡὮ;
         if (state != lastState)
         {
             OnStateChange(lastState, state);
@@ -672,39 +672,39 @@ public sealed class FishingAssistant : MonoBehaviour
         }
         popupSeen = -1f;
         if (ErrorPopup(now)) return;
-        if (fm.ὡὥὧὧὭὩὫὮὪὤὩ) { status = "等待游戏"; return; }
+        if (fm.ὦὤὫὣὣὧὭὯὡὨὩ) { status = "等待游戏"; return; }
 
         switch (state)
         {
-            case ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.None: Idle(now); break;
-            case ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.Casting: Casting(); break;
-            case ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.WaitingForBite: status = "等鱼咬钩"; break;
-            case ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.BiteDetected: Bite(now); break;
-            case ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.Fighting: Fight(now); break;
-            case ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.Auto: status = "游戏自带自动钓鱼进行中，本助手不动"; break;
+            case ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.None: Idle(now); break;
+            case ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.Casting: Casting(); break;
+            case ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.WaitingForBite: status = "等鱼咬钩"; break;
+            case ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.BiteDetected: Bite(now); break;
+            case ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.Fighting: Fight(now); break;
+            case ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.Auto: status = "游戏自带自动钓鱼进行中，本助手不动"; break;
             default: status = state.ToString(); break;
         }
     }
 
-    void OnStateChange(ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ from, ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ to)
+    void OnStateChange(ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ from, ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ to)
     {
-        if (to == ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.Casting) { casts++; sessionCasts++; castTries = 0; }
-        if (to == ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.Caught) { catches++; if (active) fishDirty = true; }
-        if (from == ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.Fighting) ReleaseHold();
-        bool wasFight = from == ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.Fighting || from == ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.Pause;
-        bool isFight = to == ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.Fighting || to == ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.Pause;
-        if (to == ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.Fighting)
+        if (to == ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.Casting) { casts++; sessionCasts++; castTries = 0; }
+        if (to == ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.Caught) { catches++; if (active) fishDirty = true; }
+        if (from == ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.Fighting) ReleaseHold();
+        bool wasFight = from == ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.Fighting || from == ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.Pause;
+        bool isFight = to == ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.Fighting || to == ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.Pause;
+        if (to == ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.Fighting)
         {
             if (wasFight) BeginWave(Time.time);   // 出手后的停顿结束，新一波
             else { BeginFight(Time.time); lastPress = Time.time; pressGap = 0.15f; }
         }
         if (wasFight && !isFight)
         {
-            if (to == ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.Caught) caughtSerial = fightSerial; else escapedSerial = fightSerial;
-            if (active) EndFight(Time.time, to == ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.Caught);
+            if (to == ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.Caught) caughtSerial = fightSerial; else escapedSerial = fightSerial;
+            if (active) EndFight(Time.time, to == ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.Caught);
         }
-        if (to == ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.None && (from == ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.Fighting || from == ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.BiteDetected || from == ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.WaitingForBite)) misses++;
-        if (to == ὣὠὭὤὡὨὮὥὨὣὤ.ὫὩὮὪὧὮὮὣὣὮὪ.None && wasFight) settleUntil = Time.time + 5f;   // 搏斗中鱼跑了：游戏的伤害回应不认鱼，迟到的回应会把下一竿当成「鱼死了」去结算（跟踪不可用时的兜底）
+        if (to == ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.None && (from == ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.Fighting || from == ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.BiteDetected || from == ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.WaitingForBite)) misses++;
+        if (to == ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.None && wasFight) settleUntil = Time.time + 5f;   // 搏斗中鱼跑了：游戏的伤害回应不认鱼，迟到的回应会把下一竿当成「鱼死了」去结算（跟踪不可用时的兜底）
         if (active && !(wasFight && isFight)) log.LogInfo("自动钓鱼：" + from + " → " + to);   // 每波的 Fighting ↔ Pause 不记
     }
 
@@ -720,7 +720,7 @@ public sealed class FishingAssistant : MonoBehaviour
         // 蓄力条卡住：上一竿蓄力时状态被打断（例如上一条跑掉的鱼的服务器回应迟到，客户端把它当成钓到、走了结算），
         // 松手时状态已不是 Casting，游戏不会调 EndCast，蓄力条一直转；而开始抛竿要求蓄力条没在转，于是再也抛不出去。
         // 用游戏自己的 OnEndCasting 复位（停计时器、清蓄力、移除更新、停音效）。
-        if (charger.ὩὡὥὩὡὭὮὫὦὥὭ)
+        if (charger.ὮὯὪὥὢὭὡὣὨὤὮ)
         {
             ui.OnEndCasting();
             castTries = 0;
@@ -755,8 +755,8 @@ public sealed class FishingAssistant : MonoBehaviour
         }
         purgedWhileFull = false;
         if (full) { Stop("鱼箱已满（自动出售已关闭），先去卖鱼或扩容"); return; }
-        if (!charger.ὩὯὮὮὣὯὧὮὡὫὪ) { status = "请先站到船边、面朝水面"; return; }
-        if (Bait(now, Singleton<FishingManager>.ὦὣὨὬὯὭὭὦὧὢὡ)) return;
+        if (!charger.ὦὮὢὪὫὯὬὩὩὡὨ) { status = "请先站到船边、面朝水面"; return; }
+        if (Bait(now, Singleton<FishingManager>.ὯὥὣὭὮὡὯὠὨὭὦ)) return;
         if (actAt < 0f) actAt = now + UnityEngine.Random.Range(0.6f, 1.2f);
         status = "准备抛竿";
         if (now < actAt) return;
@@ -770,7 +770,7 @@ public sealed class FishingAssistant : MonoBehaviour
     void Casting()
     {
         if (!pointerDown) { status = "抛竿中"; return; }
-        if (!charger.ὩὡὥὩὡὭὮὫὦὥὭ) { status = "蓄力中"; return; }
+        if (!charger.ὮὯὪὥὢὭὡὣὨὤὮ) { status = "蓄力中"; return; }
         float value = charger.GetNormalizeValue();
         status = "蓄力 " + value.ToString("0.00") + "（目标 " + releaseLow.ToString("0.00") + "~" + releaseHigh.ToString("0.00") + "）";
         if (value < releaseLow || value > releaseHigh) return;
@@ -800,24 +800,24 @@ public sealed class FishingAssistant : MonoBehaviour
     // 弱点被完全挡住、等不到（普通区先缩没 / 时限不够）或不划算，都直接打普通区。
     const float LegacyWait = 1f;   // 读不到指针 / 数值时退回旧规则：一波里等弱点最多这么久
     const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
-    static readonly FieldInfo RulerField = typeof(FishingManager).GetField("ὠὦὨὫὦὩὥὦὪὫὩ", Hidden);
+    static readonly FieldInfo RulerField = typeof(FishingManager).GetField("ὯὢὮὪὠὯὩὩὦὡὭ", Hidden);
     static readonly FieldInfo PickerNormalField = typeof(FishingHitzonePicker).GetField("_rectNormal", Hidden);
     static readonly FieldInfo PickerWeakField = typeof(FishingHitzonePicker).GetField("_rectWeak", Hidden);
-    static readonly FieldInfo PickerCameraField = typeof(FishingHitzonePicker).GetField("ὬὨὭὣὮὩὠὬὨὢὪ", Hidden);
-    static readonly FieldInfo NeedlePhaseField = typeof(FishingNeedleMover).GetField("ὡὯὦὢὭὧὪὤὡὦὨ", Hidden);
-    static readonly FieldInfo NeedleDirField = typeof(FishingNeedleMover).GetField("ὡὡὩὦὥὡὮὫὭὦὯ", Hidden);
-    static readonly FieldInfo NeedleHalfField = typeof(FishingNeedleMover).GetField("ὡὥὨὬὥὧὬὭὤὡὯ", Hidden);
-    static readonly FieldInfo NeedleRunField = typeof(FishingNeedleMover).GetField("ὮὯὬὭὢὡὭὦὫὬὭ", Hidden);
+    static readonly FieldInfo PickerCameraField = typeof(FishingHitzonePicker).GetField("ὫὨὭὮὩὧὧὦὧὡὨ", Hidden);
+    static readonly FieldInfo NeedlePhaseField = typeof(FishingNeedleMover).GetField("ὦὠὧὭὤὫὯὩὠὢὧ", Hidden);
+    static readonly FieldInfo NeedleDirField = typeof(FishingNeedleMover).GetField("ὫὤὢὯὯὫὪὭὫὭὤ", Hidden);
+    static readonly FieldInfo NeedleHalfField = typeof(FishingNeedleMover).GetField("ὨὡὮὤὧὣὦὤὯὪὠ", Hidden);
+    static readonly FieldInfo NeedleRunField = typeof(FishingNeedleMover).GetField("ὠὩὧὥὪὨὭὠὯὯὤ", Hidden);
     static readonly FieldInfo NeedleCurveField = typeof(FishingNeedleMover).GetField("_animCurve", Hidden);
-    static readonly FieldInfo TeethPoolField = typeof(FishingSkillCaster).GetField("ὥὮὦὭὥὢὭὡὯὯὦ", Hidden);
-    static readonly FieldInfo RecoveryPoolField = typeof(FishingSkillCaster).GetField("ὮὭὠὣὧὯὪὩὢὬὭ", Hidden);
-    static readonly FieldInfo TrapPoolField = typeof(FishingSkillCaster).GetField("ὤὮὩὪὣὬὥὭὪὫὭ", Hidden);
-    static readonly FieldInfo ShieldPoolField = typeof(FishingSkillCaster).GetField("ὤὯὯὡὪὢὩὪὭὩὩ", Hidden);
+    static readonly FieldInfo TeethPoolField = typeof(FishingSkillCaster).GetField("ὫὥὭὯὥὥὤὦὯὠὧ", Hidden);
+    static readonly FieldInfo RecoveryPoolField = typeof(FishingSkillCaster).GetField("ὮὥὡὢὨὪὨὬὪὤὣ", Hidden);
+    static readonly FieldInfo TrapPoolField = typeof(FishingSkillCaster).GetField("ὯὦὢὯὯὦὨὧὢὤὨ", Hidden);
+    static readonly FieldInfo ShieldPoolField = typeof(FishingSkillCaster).GetField("ὬὩὦὢὭὬὮὧὢὦὩ", Hidden);
     static readonly FieldInfo HoldItemField = typeof(FishingSkillCaster).GetField("_holdItem", Hidden);
     static readonly FieldInfo WallItemField = typeof(FishingSkillCaster).GetField("_wallItem", Hidden);
-    static readonly FieldInfo WallArmedField = typeof(FishingSkillWallItem).GetField("ὪὡὫὣὧὮὠὡὥὦὥ", Hidden);
-    static readonly FieldInfo WallInsideField = typeof(FishingSkillWallItem).GetField("ὨὯὮὠὥὠὥὩὬὤὣ", Hidden);
-    static readonly FieldInfo WallHalfField = typeof(FishingSkillWallItem).GetField("ὬὫὦὢὣὥὩὨὨὭὪ", Hidden);
+    static readonly FieldInfo WallArmedField = typeof(FishingSkillWallItem).GetField("ὡὨὣὨὩὪὯὤὧὮὧ", Hidden);
+    static readonly FieldInfo WallInsideField = typeof(FishingSkillWallItem).GetField("ὣὡὡὪὬὣὬὯὭὮὥ", Hidden);
+    static readonly FieldInfo WallHalfField = typeof(FishingSkillWallItem).GetField("ὪὠὡὫὨὨὪὩὦὭὧ", Hidden);
     static readonly FieldInfo HoldKeepField = typeof(FishingSkillHoldItem).GetField("_rectKeep", Hidden);
 
     float pressGap = 0.15f;
@@ -850,7 +850,7 @@ public sealed class FishingAssistant : MonoBehaviour
 
     static FishingSettings Settings()
     {
-        return Singleton<FishingManager>.ὨὪὥὡὪὥὡὤὦὣὡ ? Singleton<FishingManager>.ὦὣὨὬὯὭὭὦὧὢὡ.ὯὮὢὫὬὡὤὧὠὯὧ : null;
+        return Singleton<FishingManager>.ὪὡὩὨὪὠὬὬὮὪὣ ? Singleton<FishingManager>.ὯὥὣὭὮὡὯὠὨὭὦ.ὫὥὠὧὤὤὠὠὤὬὧ : null;
     }
 
     static float WaveDelay()
@@ -863,20 +863,20 @@ public sealed class FishingAssistant : MonoBehaviour
     static bool ReadFight(out float strength, out float crit, out float hp, out float limit)
     {
         strength = crit = hp = limit = 0f;
-        if (RulerField == null || !Singleton<FishingManager>.ὨὪὥὡὪὥὡὤὦὣὡ) return false;
-        var ruler = RulerField.GetValue(Singleton<FishingManager>.ὦὣὨὬὯὭὭὦὧὢὡ) as ὮὮὦὢὢὧὡὠὭὩὪ;
-        if (ruler == null || ruler.ὩὥὯὥὦὥὤὣὡὢὡ == null || ruler.ὩὬὥὢὧὯὥὠὭὭὭ == null) return false;
-        var character = ruler.ὩὥὯὥὦὥὤὣὡὢὡ;
-        var fish = ruler.ὩὬὥὢὧὯὥὠὭὭὭ;
-        if (character.ὣὨὤὠὦὬὦὪὨὯὡ == null || character.ὪὯὠὡὡὮὧὧὤὬὢ == null || character.ὬὯὦὤὨὫὡὫὡὭὩ == null || fish.ὯὩὪὣὮὪὨὢὣὤὬ == null) return false;
-        strength = character.ὣὨὤὠὦὬὦὪὨὯὡ.ὨὬὭὠὭὠὯὪὧὭὩ;
-        crit = character.ὪὯὠὡὡὮὧὧὤὬὢ.ὨὬὭὠὭὠὯὪὧὭὩ;
-        limit = character.ὬὯὦὤὨὫὡὫὡὭὩ.ὨὬὭὠὭὠὯὪὧὭὩ;
-        hp = fish.ὯὩὪὣὮὪὨὢὣὤὬ.ὨὬὭὠὭὠὯὪὧὭὩ;
+        if (RulerField == null || !Singleton<FishingManager>.ὪὡὩὨὪὠὬὬὮὪὣ) return false;
+        var ruler = RulerField.GetValue(Singleton<FishingManager>.ὯὥὣὭὮὡὯὠὨὭὦ) as ὥὦὭὧὡὬὦὣὣὨὨ;
+        if (ruler == null || ruler.ὨὬὣὢὥὪὪὮὡὮὮ == null || ruler.ὡὯὢὪὡὢὮὡὥὣὣ == null) return false;
+        var character = ruler.ὨὬὣὢὥὪὪὮὡὮὮ;
+        var fish = ruler.ὡὯὢὪὡὢὮὡὥὣὣ;
+        if (character.ὢὪὡὧὤὧὫὡὢὣὪ == null || character.ὭὫὠὤὪὪὢὡὫὭὪ == null || character.ὨὣὫὧὮὡὫὬὠὧὣ == null || fish.ὭὩὩὫὠὮὨὡὢὢὡ == null) return false;
+        strength = character.ὢὪὡὧὤὧὫὡὢὣὪ.ὦὭὤὡὨὦὡὥὤὤὢ;
+        crit = character.ὭὫὠὤὪὪὢὡὫὭὪ.ὦὭὤὡὨὦὡὥὤὤὢ;
+        limit = character.ὨὣὫὧὮὡὫὬὠὧὣ.ὦὭὤὡὨὦὡὥὤὤὢ;
+        hp = fish.ὭὩὩὫὠὮὨὡὢὢὡ.ὦὭὤὡὨὦὡὥὤὤὢ;
         return strength > 0f;
     }
 
-    // 与 ὮὮὦὢὢὧὡὠὭὩὪ 的伤害计算一致：普通 (int)力量，弱点 (int)(力量 × 暴击倍率)；超过鱼剩余血量的部分不算
+    // 与 ὥὦὭὧὡὬὦὣὣὨὨ 的伤害计算一致：普通 (int)力量，弱点 (int)(力量 × 暴击倍率)；超过鱼剩余血量的部分不算
     static void Damages(float strength, float crit, float hp, out int normal, out int weak)
     {
         normal = (int)Mathf.Min((int)strength, Mathf.Max(0f, hp));
@@ -1016,16 +1016,16 @@ public sealed class FishingAssistant : MonoBehaviour
 
     List<T> Items<T>(FieldInfo poolField) where T : Component
     {
-        var pool = poolField == null ? null : poolField.GetValue(skills) as global::ὥὡὧὨὦὧὭὢὧὧὮ<T>;
-        if (pool != null && pool.ὤὣὠὭὭὫὮὣὧὡὣ != null) return pool.ὤὣὠὭὭὫὮὣὧὡὣ;
+        var pool = poolField == null ? null : poolField.GetValue(skills) as global::ὭὪὭὣὮὥὥὥὩὯὥ<T>;
+        if (pool != null && pool.ὧὠὨὩὢὪὬὪὦὪὬ != null) return pool.ὧὠὨὩὢὪὬὪὦὪὬ;
         return new List<T>(FindObjectsOfType<T>());
     }
 
-    bool FirstOverlap<T>(List<T> items, out MonoBehaviour hit) where T : MonoBehaviour, ὬὢὧὨὨὤὦὧὭὯὫ
+    bool FirstOverlap<T>(List<T> items, out MonoBehaviour hit) where T : MonoBehaviour, ὩὧὬὥὤὧὣὮὥὥὠ
     {
         hit = null;
         foreach (var item in items)
-            if (item != null && item.gameObject.activeInHierarchy && item.ὤὩὫὮὬὢὫὩὦὩὬ != null && picker.Overlaps(item.ὤὩὫὮὬὢὫὩὦὩὬ)) { hit = item; return true; }
+            if (item != null && item.gameObject.activeInHierarchy && item.ὣὨὨὬὤὬὥὣὤὨὬ != null && picker.Overlaps(item.ὣὨὨὬὤὬὥὣὤὨὬ)) { hit = item; return true; }
         return false;
     }
 
@@ -1127,23 +1127,23 @@ public sealed class FishingAssistant : MonoBehaviour
         return FishingHitzonePicker.GetScreenRect(rect, cam);
     }
 
-    void AddBlockers<T>(List<T> items) where T : MonoBehaviour, ὬὢὧὨὨὤὦὧὭὯὫ
+    void AddBlockers<T>(List<T> items) where T : MonoBehaviour, ὩὧὬὥὤὧὣὮὥὥὠ
     {
         foreach (var item in items)
-            if (item != null && item.gameObject.activeInHierarchy && item.ὤὩὫὮὬὢὫὩὦὩὬ != null) simBlockers.Add(ScreenRect(item.ὤὩὫὮὬὢὫὩὦὩὬ));
+            if (item != null && item.gameObject.activeInHierarchy && item.ὣὨὨὬὤὬὥὣὤὨὬ != null) simBlockers.Add(ScreenRect(item.ὣὨὨὬὤὬὥὣὤὨὬ));
     }
 
     bool PrepareSim()
     {
         if (NeedlePhaseField == null || NeedleDirField == null || NeedleHalfField == null || NeedleRunField == null || PickerWeakField == null || PickerCameraField == null) return false;
         cam = PickerCameraField.GetValue(picker) as Camera;
-        var rect = needle.ὡὦὢὥὯὧὠὢὧὬὡ;
+        var rect = needle.ὨὮὭὤὤὯὫὧὤὠὬ;
         if (rect == null || rect.parent == null || !(bool)NeedleRunField.GetValue(needle)) return false;
         simPhase = (float)NeedlePhaseField.GetValue(needle);
         simDir = (float)NeedleDirField.GetValue(needle);
         simHalf = (float)NeedleHalfField.GetValue(needle);
         simCurve = NeedleCurveField == null ? null : NeedleCurveField.GetValue(needle) as AnimationCurve;
-        float speed = needle.ὢὯὭὫὫὬὨὪὭὪὫ;
+        float speed = needle.ὧὥὤὫὢὢὮὧὠὬὯ;
         if (simHalf <= 0f || speed <= 0f) return false;
         simRate = speed / (2f * simHalf);
         simNeedle = ScreenRect(rect);
@@ -1247,7 +1247,7 @@ public sealed class FishingAssistant : MonoBehaviour
     // 本条鱼的「平均每秒伤害」：开局按「每波都等到弱点」估一个先验（单程扫描的 55% + 换波停顿），出手越多越以实测为准
     float DamageRate(float strength, float crit, float delay)
     {
-        float sweep = 2f * simHalf / Mathf.Max(1f, needle.ὢὯὭὫὫὬὨὪὭὪὫ);
+        float sweep = 2f * simHalf / Mathf.Max(1f, needle.ὧὥὤὫὢὢὮὧὠὬὯ);
         float guess = 0.55f * sweep + delay;
         float weight = 2f * guess;
         float prior = (int)(strength * crit) / guess;
@@ -1331,7 +1331,7 @@ public sealed class FishingAssistant : MonoBehaviour
             return true;
         }
         // 指针在按住区中段时绝不能按（游戏判「中途按下」）；在按住区外照常打
-        if (holdItem.ὫὯὡὯὦὫὢὪὪὠὮ) { status = "等指针到按住区端点"; return true; }
+        if (holdItem.ὥὯὠὭὦὠὫὪὯὫὣ) { status = "等指针到按住区端点"; return true; }
         return false;
     }
 
@@ -1355,7 +1355,7 @@ public sealed class FishingAssistant : MonoBehaviour
     string buyOff = "";         // 非空：这次开启不再买饵团（原因）
     int baitUsed, baitBought, baitSpent;
 
-    static int BaitCount() { return ὣὭὪὬὨὩὬὬὨὬὤ.ὤὪὬὬὤὯὮὤὦὣὠ(ὪὧὥὭὪὪὠὥὡὯὪ.FishingConsumable, BaitId); }
+    static int BaitCount() { return ὣὪὯὪὦὧὣὥὩὭὢ.ὥὯὯὧὪὤὥὥὯὪὬ(ὬὢὩὮὠὫὨὨὦὦὥ.FishingConsumable, BaitId); }
 
     // 返回 true 表示这一帧在处理饵团，先别抛竿
     bool Bait(float now, FishingManager fm)
@@ -1406,7 +1406,7 @@ public sealed class FishingAssistant : MonoBehaviour
         if (baitBuff < 0) baitBuff = ReadBaitBuff();
         if (baitBuff <= 0) { BaitOff("读不到饵团的效果表"); return false; }
         if (fm.HasBuff(baitBuff)) return false;
-        if (baitButton != null && !baitButton.ὩὯὮὮὣὯὧὮὡὫὪ) return false;   // 和游戏的饵团按钮同一开关
+        if (baitButton != null && !baitButton.ὦὮὢὪὫὯὬὩὩὡὨ) return false;   // 和游戏的饵团按钮同一开关
         int count = BaitCount();
         if (count <= 0)
         {
@@ -1414,13 +1414,13 @@ public sealed class FishingAssistant : MonoBehaviour
             StartBuy(now);
             return baitPhase != 0;
         }
-        var item = ὣὭὪὬὨὩὬὬὨὬὤ.ὦὣὮὧὡὩὭὭὡὡὭ(ὪὧὥὭὪὪὠὥὡὯὪ.FishingConsumable, BaitId);
+        var item = ὣὪὯὪὦὧὣὥὩὭὢ.ὤὬὭὯὬὯὯὧὪὡὨ(ὬὢὩὮὠὫὨὨὦὦὥ.FishingConsumable, BaitId);
         if (item == null) return false;
         baitBefore = count;
         baitPhase = 3;
         baitAt = now;
         status = "使用饵团（剩 " + count + " 个）";
-        fm.UseItem(item.InvenIndex, BaitId, (int)ὪὧὥὭὪὪὠὥὡὯὪ.FishingConsumable);
+        fm.UseItem(item.InvenIndex, BaitId, (int)ὬὢὩὮὠὫὨὨὦὦὥ.FishingConsumable);
         return true;
     }
 
@@ -1429,29 +1429,29 @@ public sealed class FishingAssistant : MonoBehaviour
 
     int ReadBaitBuff()
     {
-        var item = ὮὬὮὪὣὯὩὫὨὯὢ.ὭὩὩὤὥὨὫὨὮὪὡ(BaitId);
+        var item = ὥὨὤὬὠὨὤὦὯὧὥ.ὯὡὤὪὢὭὧὭὤὪὪ(BaitId);
         if (item == null || item.BuffId == null || item.BuffId.Count == 0) return 0;
         int id = item.BuffId[0];
-        var buff = ὮὬὮὪὣὯὩὫὨὯὢ.ὨὦὦὥὩὡὨὣὦὨὪ(id);
+        var buff = ὥὨὤὬὠὨὤὦὯὧὥ.ὦὢὤὭὯὬὭὢὥὢὮ(id);
         if (buff == null) return 0;
-        log.LogInfo("自动钓鱼：饵团效果 " + id + "：类型 " + (ὣὠὭὤὡὨὮὥὨὣὤ.ὧὤὨὥὬὫὪὬὪὪὬ)buff.BuffType + "，数值 " + buff.BuffValue + "，持续 " + buff.BuffDuration + " 秒");
+        log.LogInfo("自动钓鱼：饵团效果 " + id + "：类型 " + (ὠὡὥὠὨὩὥὩὫὭὩ.ὮὦὬὪὫὤὠὢὤὨὮ)buff.BuffType + "，数值 " + buff.BuffValue + "，持续 " + buff.BuffDuration + " 秒");
         return id;
     }
 
     // 钓鱼商店（购买页）里用钓鱼币标价的饵团，取单价最低的一行；钻石等其他货币标价的一律不看
     FishingBuyItemTable FindBaitRow()
     {
-        var shop = ὮὬὮὪὣὯὩὫὨὯὢ.ὭὣὨὠὨὠὬὭὧὭὢ((int)ὮὬὮὪὣὯὩὫὨὯὢ.ὣὠὭὠὡὧὬὮὪὢὧ.Buy);
+        var shop = ὥὨὤὬὠὨὤὦὯὧὥ.ὫὭὧὩὢὨὯὨὥὭὧ((int)ὥὨὤὬὠὨὤὦὯὧὥ.ὫὠὬὦὣὥὯὦὩὡὪ.Buy);
         if (shop == null) return null;
-        var rows = ὮὬὮὪὣὯὩὫὨὯὢ.ὢὯὧὬὤὩὧὭὮὢὣ(shop.ShopItemId);
+        var rows = ὥὨὤὬὠὨὤὦὯὧὥ.ὩὪὡὯὧὬὠὪὯὬὨ(shop.ShopItemId);
         if (rows == null) return null;
         FishingBuyItemTable best = null;
         var seen = new List<string>();
         foreach (var row in rows)
         {
-            if (row == null || row.ItemType != (int)ὪὧὥὭὪὪὠὥὡὯὪ.FishingConsumable || row.ItemId != BaitId) continue;
-            seen.Add("#" + row.GroupId + "-" + row.Id + "：" + row.ItemCount + " 个 / " + row.PriceCount + "（货币 " + (ὪὧὥὭὪὪὠὥὡὯὪ)row.PriceType + "，限购类型 " + row.PurchaseLimitType + " × " + row.PurchaseLimitCount + "）");
-            if (row.PriceType != (int)ὪὧὥὭὪὪὠὥὡὯὪ.FishingCoin || row.PriceCount <= 0 || row.ItemCount <= 0) continue;
+            if (row == null || row.ItemType != (int)ὬὢὩὮὠὫὨὨὦὦὥ.FishingConsumable || row.ItemId != BaitId) continue;
+            seen.Add("#" + row.GroupId + "-" + row.Id + "：" + row.ItemCount + " 个 / " + row.PriceCount + "（货币 " + (ὬὢὩὮὠὫὨὨὦὦὥ)row.PriceType + "，限购类型 " + row.PurchaseLimitType + " × " + row.PurchaseLimitCount + "）");
+            if (row.PriceType != (int)ὬὢὩὮὠὫὨὨὦὦὥ.FishingCoin || row.PriceCount <= 0 || row.ItemCount <= 0) continue;
             if (best == null || (long)row.PriceCount * best.ItemCount < (long)best.PriceCount * row.ItemCount) best = row;
         }
         log.LogInfo("自动钓鱼：商店里的饵团 " + (seen.Count == 0 ? "（没有）" : string.Join("；", seen.ToArray())));
@@ -1468,7 +1468,7 @@ public sealed class FishingAssistant : MonoBehaviour
         baitPhase = 1;
         baitAt = now;
         status = "读商店购买记录（限购次数）";
-        ὣὭὪὬὨὩὬὬὨὬὤ.ὢὪὫὣὧὠὥὮὢὣὦ(delegate { baitInfoDone = true; });
+        ὣὪὯὪὦὧὣὥὩὭὢ.ὡὮὤὦὠὨὭὪὡὥὩ(delegate { baitInfoDone = true; });
     }
 
     // 与商店购买窗口同一算法：份数 ≤ 剩余限购、≤ 100、≤ 钓鱼币 / 单价，总价 = 单价 × 份数
@@ -1477,10 +1477,10 @@ public sealed class FishingAssistant : MonoBehaviour
         var row = baitRow;
         int units = (BuyBait + row.ItemCount - 1) / row.ItemCount;
         int limitLeft = int.MaxValue;
-        if (row.PurchaseLimitType != 0) limitLeft = row.PurchaseLimitCount - ὣὭὪὬὨὩὬὬὨὬὤ.ὠὡὦὪὥὮὩὣὦὯὣ(row.GroupId, row.Id);
+        if (row.PurchaseLimitType != 0) limitLeft = row.PurchaseLimitCount - ὣὪὯὪὦὧὣὥὩὭὢ.ὯὫὠὬὪὫὤὣὫὩὡ(row.GroupId, row.Id);
         if (units > limitLeft) units = limitLeft;
         if (units > 100) units = 100;
-        long coins = ὬὥὥὫὢὣὮὢὡὨὭ.ὢὮὠὫὢὦὡὮὦὮὧ(ὪὧὥὭὪὪὠὥὡὯὪ.FishingCoin);
+        long coins = ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(ὬὢὩὮὠὫὨὨὦὦὥ.FishingCoin);
         if (coins / row.PriceCount < units) units = (int)(coins / row.PriceCount);
         if (units <= 0)
         {
@@ -1494,15 +1494,15 @@ public sealed class FishingAssistant : MonoBehaviour
         baitAt = now;
         status = "购买饵团 " + units * row.ItemCount + " 个";
         log.LogInfo("自动钓鱼：饵团用完了，买 " + units * row.ItemCount + " 个（" + units + " 份 × " + row.ItemCount + " 个，花 " + baitCost + " 钓鱼币，现有 " + coins + "）");
-        ὣὭὪὬὨὩὬὬὨὬὤ.ὨὩὧὮὮὢὫὢὧὧὥ(row.GroupId, row.Id, units, (ὪὧὥὭὪὪὠὥὡὯὪ)row.PriceType, row.PriceId, baitCost, delegate { baitBuyDone = true; });
+        ὣὪὯὪὦὧὣὥὩὭὢ.ὬὯὯὭὥὣὤὩὧὤὥ(row.GroupId, row.Id, units, (ὬὢὩὮὠὫὨὨὦὦὥ)row.PriceType, row.PriceId, baitCost, delegate { baitBuyDone = true; });
     }
 
     string BaitLine()
     {
         string s = "饵团：剩 " + BaitCount() + " 个";
-        if (baitBuff > 0 && Singleton<FishingManager>.ὨὪὥὡὪὥὡὤὦὣὡ)
+        if (baitBuff > 0 && Singleton<FishingManager>.ὪὡὩὨὪὠὬὬὮὪὣ)
         {
-            var hub = Singleton<FishingManager>.ὦὣὨὬὯὭὭὦὧὢὡ.ὢὨὫὯὭὮὦὢὤὬὭ;
+            var hub = Singleton<FishingManager>.ὯὥὣὭὮὡὯὠὨὭὦ.ὯὩὯὡὨὥὩὮὢὮὤ;
             string key = "ADD_BUFF_" + baitBuff;
             if (hub != null && hub.IsRunning(key)) s += "，效果还剩 " + Mathf.CeilToInt(hub.GetRemaining(key)) + " 秒";
         }
@@ -1518,18 +1518,18 @@ public sealed class FishingAssistant : MonoBehaviour
     bool purgedWhileFull;
     bool purgeRequested;       // 自动钓鱼开着时按了「一键整理鱼箱」，排到下一竿前
     bool lockDone, sellDone;
-    List<ὢὣὠὣὪὦὯὬὯὬὨ> sellRewards;
+    List<ὣὦὭὠὥὯὨὧὬὦὯ> sellRewards;
 
     // 单条鱼：1 = 符合保留条件，0 = 不要（解锁、出售），-1 = 查不到鱼表，两边都不碰。
     // 符合条件时 extreme 给出 MAX（1）/ MIN（-1）/ 不看尺寸（0），供按鱼种去重
     static int KeepOf(FishingFishDBInfo fish, out int extreme)
     {
         extreme = 0;
-        var table = ὮὬὮὪὣὯὩὫὨὯὢ.ὭὨὧὨὯὢὫὭὯὦὡ(fish.Id);
+        var table = ὥὨὤὬὠὨὤὦὯὧὥ.ὮὢὤὠὫὦὩὡὪὯὮ(fish.Id);
         if (table == null) return -1;
         if (table.Grade < KeepGrade) return 0;
         if (!KeepExtremeOnly) return 1;
-        // 与鱼箱里 MAX / MIN 图标同一判定（ὣὭὪὬὨὩὬὬὨὬὤ 构造鱼箱列表时）
+        // 与鱼箱里 MAX / MIN 图标同一判定（ὣὪὯὪὦὧὣὥὩὭὢ 构造鱼箱列表时）
         if ((double)fish.Size >= table.MaxSize) { extreme = 1; return 1; }
         if ((double)fish.Size <= table.MinSize) { extreme = -1; return 1; }
         return 0;
@@ -1571,7 +1571,7 @@ public sealed class FishingAssistant : MonoBehaviour
     {
         purgeLocked = purgeUnlocked = purgeSold = purgeCoins = 0;
         lockDone = sellDone = false;
-        var fishes = ὣὭὪὬὨὩὬὬὨὬὤ.ὥὧὩὦὤὮὠὬὬὭὩ();
+        var fishes = ὣὪὯὪὦὧὣὥὩὭὢ.ὭὬὠὥὣὥὭὬὢὫὯ();
         // 同一个锁定请求里：要保留的上锁（true），不该留却上了锁的解锁（false）；查不到鱼表的（KeepOf = -1）两边都不碰
         var changes = new List<ValueTuple<long, bool>>();
         int unlock = 0;
@@ -1591,16 +1591,16 @@ public sealed class FishingAssistant : MonoBehaviour
         if (changes.Count == 0) { Sell(now); return; }
         purgePhase = 1;
         status = "锁定 " + purgeLocked + " 条、解锁 " + unlock + " 条";
-        ὣὭὪὬὨὩὬὬὨὬὤ.ὭὯὢὡὡὥὥὡὠὭὫ(changes, delegate { lockDone = true; });
+        ὣὪὯὪὦὧὣὥὩὭὢ.ὥὬὡὧὣὬὡὯὧὥὡ(changes, delegate { lockDone = true; });
     }
 
     void Sell(float now)
     {
-        var shop = ὮὬὮὪὣὯὩὫὨὯὢ.ὭὣὨὠὨὠὬὭὧὭὢ((int)ὮὬὮὪὣὯὩὫὨὯὢ.ὣὠὭὠὡὧὬὮὪὢὧ.Sell);
+        var shop = ὥὨὤὬὠὨὤὦὯὧὥ.ὫὭὧὩὢὨὯὨὥὭὧ((int)ὥὨὤὬὠὨὤὦὯὧὥ.ὫὠὬὦὣὥὯὦὩὡὪ.Sell);
         if (shop == null) { purgePhase = 0; Stop("找不到出售商店表，没卖鱼"); return; }
-        var sellTable = ὮὬὮὪὣὯὩὫὨὯὢ.ὢὬὮὮὬὡὧὭὡὣὣ(shop.ShopItemId);
-        var items = new List<ὢὣὠὣὪὦὯὬὯὬὨ>();
-        var fishes = ὣὭὪὬὨὩὬὬὨὬὤ.ὥὧὩὦὤὮὠὬὬὭὩ();
+        var sellTable = ὥὨὤὬὠὨὤὦὯὧὥ.ὥὦὠὤὥὯὯὥὪὭὢ(shop.ShopItemId);
+        var items = new List<ὣὦὭὠὥὯὨὧὬὦὯ>();
+        var fishes = ὣὪὯὪὦὧὣὥὩὭὢ.ὭὬὠὥὣὥὭὬὢὫὯ();
         var plan = KeepPlan(fishes);
         if (fishes != null && sellTable != null)
             foreach (var fish in fishes)
@@ -1610,7 +1610,7 @@ public sealed class FishingAssistant : MonoBehaviour
                 int fishId = fish.Id;
                 var row = sellTable.Find(x => x.ItemType == 56 && x.ItemId == fishId);
                 if (row == null) continue;
-                items.Add(new ὢὣὠὣὪὦὯὬὯὬὨ(row.ItemId, row.ItemType, 1, fish.InvenIndex));
+                items.Add(new ὣὦὭὠὥὯὨὧὬὦὯ(row.ItemId, row.ItemType, 1, fish.InvenIndex));
             }
         purgeSold = items.Count;
         purgeAt = now;
@@ -1618,7 +1618,7 @@ public sealed class FishingAssistant : MonoBehaviour
         purgePhase = 2;
         status = "出售 " + items.Count + " 条不保留的鱼";
         sellRewards = null;
-        ὣὭὪὬὨὩὬὬὨὬὤ.ὥὡὩὦὩὡὭὦὣὦὬ(shop.ShopItemId, items, delegate(List<ὢὣὠὣὪὦὯὬὯὬὨ> rewards) { sellRewards = rewards; sellDone = true; });
+        ὣὪὯὪὦὧὣὥὩὭὢ.ὮὧὩὫὥὢὠὯὯὬὤ(shop.ShopItemId, items, delegate(List<ὣὦὭὠὥὯὨὧὬὦὯ> rewards) { sellRewards = rewards; sellDone = true; });
     }
 
     void WaitPurge(float now)
@@ -1628,7 +1628,7 @@ public sealed class FishingAssistant : MonoBehaviour
         if (purgePhase == 2 && sellDone)
         {
             sellDone = false;
-            if (sellRewards != null) foreach (var reward in sellRewards) purgeCoins += reward.ὥὫὮὦὤὮὯὡὤὡὡ;
+            if (sellRewards != null) foreach (var reward in sellRewards) purgeCoins += reward.ὫὭὢὯὮὥὢὧὭὧὡ;
             totalSold += purgeSold;
             totalCoins += purgeCoins;
             FinishPurge();
@@ -1660,8 +1660,8 @@ public sealed class FishingAssistant : MonoBehaviour
 
     static List<FishingSellItemTable> SellTable()
     {
-        var shop = ὮὬὮὪὣὯὩὫὨὯὢ.ὭὣὨὠὨὠὬὭὧὭὢ((int)ὮὬὮὪὣὯὩὫὨὯὢ.ὣὠὭὠὡὧὬὮὪὢὧ.Sell);
-        return shop == null ? null : ὮὬὮὪὣὯὩὫὨὯὢ.ὢὬὮὮὬὡὧὭὡὣὣ(shop.ShopItemId);
+        var shop = ὥὨὤὬὠὨὤὦὯὧὥ.ὫὭὧὩὢὨὯὨὥὭὧ((int)ὥὨὤὬὠὨὤὦὯὧὥ.ὫὠὬὦὣὥὯὦὩὡὪ.Sell);
+        return shop == null ? null : ὥὨὤὬὠὨὤὦὯὧὥ.ὥὦὠὤὥὯὯὥὪὭὢ(shop.ShopItemId);
     }
 
     // 与商店界面显示的售价同一算法（基础价 × 尺寸系数）
@@ -1670,13 +1670,13 @@ public sealed class FishingAssistant : MonoBehaviour
         if (table == null) return 0;
         int fishId = fish.Id;
         var row = table.Find(x => x.ItemType == 56 && x.ItemId == fishId);
-        return row == null ? 0 : ὮὬὮὪὣὯὩὫὨὯὢ.ὪὪὦὢὯὧὤὩὣὥὫ(row.PriceCount, fish.Id, fish.Size);
+        return row == null ? 0 : ὥὨὤὬὠὨὤὦὯὧὥ.ὩὦὠὥὬὠὠὬὤὫὠ(row.PriceCount, fish.Id, fish.Size);
     }
 
     // 对比鱼箱：新出现的鱼计入收益（count = false 只更新基准）。珍稀鱼留着不卖，也按售价折算
     void CountNewFish(bool count)
     {
-        var fishes = ὣὭὪὬὨὩὬὬὨὬὤ.ὥὧὩὦὤὮὠὬὬὭὩ();
+        var fishes = ὣὪὯὪὦὧὣὥὩὭὢ.ὭὬὠὥὣὥὭὬὢὫὯ();
         if (fishes == null) return;
         if (!fishKnown) count = false;
         List<FishingSellItemTable> table = null;
@@ -1687,7 +1687,7 @@ public sealed class FishingAssistant : MonoBehaviour
             present.Add(fish.InvenIndex);
             if (!count || knownFish.Contains(fish.InvenIndex)) continue;
             runFish++;
-            var row = ὮὬὮὪὣὯὩὫὨὯὢ.ὭὨὧὨὯὢὫὭὯὦὡ(fish.Id);
+            var row = ὥὨὤὬὠὨὤὦὯὧὥ.ὮὢὤὠὫὦὩὡὪὯὮ(fish.Id);
             if (row != null && row.Grade >= 2) runRare++;
             if (table == null) table = SellTable();
             runValue += SellPrice(fish, table);

@@ -11,15 +11,15 @@ public sealed partial class GearAssistant
 {
     sealed class HuntRowPlan
     {
-        public ὪὦὥὫὠὬὭὩὠὢὨ RowType;
+        public ὠὯὣὧὧὪὤὩὭὣὭ RowType;
         public string RowName;
         public bool Visible;
         public HuntDispatchTable Table;
         public SkyWayFieldTable Sky;
-        public ὪὧὥὭὪὪὠὥὡὯὪ Currency;
+        public ὬὢὩὮὠὫὨὨὦὦὥ Currency;
         public string CurrencyName;
         public int ApPerTime;
-        public ὠὠὩὣὪὪὫὦὫὯὧ Status;
+        public ὥὡὧὥὢὣὡὧὪὪὨ Status;
         public bool Able;
         public bool Bonus;          // 有加成 = 今日加成 或 难度加成，二者有一个就算（用户 12-03 定：谁有加成给谁刷，都有就平分）
         public bool DayBonus;       // 今日加成角标（按星期轮换，DailySettlementHuntItem 的「Image - Bonus」）
@@ -31,25 +31,25 @@ public sealed partial class GearAssistant
         public int AssignedCount;
     }
 
-    static readonly ὪὦὥὫὠὬὭὩὠὢὨ[] HuntRowOrder = new ὪὦὥὫὠὬὭὩὠὢὨ[]
+    static readonly ὠὯὣὧὧὪὤὩὭὣὭ[] HuntRowOrder = new ὠὯὣὧὧὪὤὩὭὣὭ[]
     {
-        ὪὦὥὫὠὬὭὩὠὢὨ.HuntGround,
-        ὪὦὥὫὠὬὭὩὠὢὨ.Goblin,
-        ὪὦὥὫὠὬὭὩὠὢὨ.Slime,
-        ὪὦὥὫὠὬὭὩὠὢὨ.Element
+        ὠὯὣὧὧὪὤὩὭὣὭ.HuntGround,
+        ὠὯὣὧὧὪὤὩὭὣὭ.Goblin,
+        ὠὯὣὧὧὪὤὩὭὣὭ.Slime,
+        ὠὯὣὧὧὪὤὩὭὣὭ.Element
     };
 
-    static string HuntRowChineseName(ὪὦὥὫὠὬὭὩὠὢὨ rowType)
+    static string HuntRowChineseName(ὠὯὣὧὧὪὤὩὭὣὭ rowType)
     {
         switch (rowType)
         {
-        case ὪὦὥὫὠὬὭὩὠὢὨ.HuntGround:
+        case ὠὯὣὧὧὪὤὩὭὣὭ.HuntGround:
             return "狩猎场";
-        case ὪὦὥὫὠὬὭὩὠὢὨ.Goblin:
+        case ὠὯὣὧὧὪὤὩὭὣὭ.Goblin:
             return "哥布林遗迹";
-        case ὪὦὥὫὠὬὭὩὠὢὨ.Slime:
+        case ὠὯὣὧὧὪὤὩὭὣὭ.Slime:
             return "史莱姆王国";
-        case ὪὦὥὫὠὬὭὩὠὢὨ.Element:
+        case ὠὯὣὧὧὪὤὩὭὣὭ.Element:
             return "圣石洞穴";
         default:
             return rowType.ToString();
@@ -60,9 +60,9 @@ public sealed partial class GearAssistant
     {
         try
         {
-            // ὥὠὩὤὪὧὣὦὡὧὣ.ὠὧὢὦὡὧὪὬὡὮὫ 为私有静态标志（ὥὠὩὤὪὧὣὦὡὧὣ.cs:323, 636），表示狩猎场列表是否已拉取
-            FieldInfo fi = typeof(ὥὠὩὤὪὧὣὦὡὧὣ).GetField(
-                "ὠὧὢὦὡὧὪὬὡὮὫ",
+            // ὪὢὡὯὫὣὯὠὡὫὯ.ὥὫὢὨὯὥὧὡὧὯὠ 为私有静态标志（ὪὢὡὯὫὣὯὠὡὫὯ.cs:323, 636），表示狩猎场列表是否已拉取
+            FieldInfo fi = typeof(ὪὢὡὯὫὣὯὠὡὫὯ).GetField(
+                "ὥὫὢὨὯὥὧὡὧὯὠ",
                 BindingFlags.NonPublic | BindingFlags.Static);
             if (fi == null) return false;
             object val = fi.GetValue(null);
@@ -79,56 +79,56 @@ public sealed partial class GearAssistant
         List<HuntRowPlan> plans = new List<HuntRowPlan>(HuntRowOrder.Length);
         for (int i = 0; i < HuntRowOrder.Length; i++)
         {
-            ὪὦὥὫὠὬὭὩὠὢὨ rowType = HuntRowOrder[i];
+            ὠὯὣὧὧὪὤὩὭὣὭ rowType = HuntRowOrder[i];
             HuntRowPlan p = new HuntRowPlan();
             p.RowType = rowType;
             p.RowName = HuntRowChineseName(rowType);
 
-            // 与 DailySettlementUI.ὮὮὦὠὪὨὮὪὩὦὫ（DailySettlementUI.cs:1182-1198）一致的显示/解锁判定
-            DailyRoutineTable routine = ὣὡὡὪὤὪὪὦὮὭὪ.ὠὭὣὫὡὣὫὨὬὩὧ((int)rowType);
+            // 与 DailySettlementUI.ὡὦὡὢὤὯὮὦὦὥὪ（DailySettlementUI.cs:1182-1198）一致的显示/解锁判定
+            DailyRoutineTable routine = ὠὭὡὢὭὣὣὬὦὣὠ.ὩὣὡὩὨὨὭὭὭὡὠ((int)rowType);
             p.Visible = routine != null
-                && ὨὨὬὣὮὨὦὠὩὪὦ.ὤὡὪὨὥὬὭὫὬὮὣ(rowType)
-                && (routine.ContentOpenTicketId == 0 || ὬὥὥὫὢὣὮὢὡὨὭ.ὪὪὡὦὥὯὡὢὫὡὢ(routine.ContentOpenTicketId) != null);
+                && ὩὯὪὧὥὩὪὨὭὢὫ.ὦὮὡὣὦὠὧὡὥὩὬ(rowType)
+                && (routine.ContentOpenTicketId == 0 || ὪὮὣὫὮὮὣὩὥὯὠ.ὤὠὠὨὨὪὦὭὤὭὡ(routine.ContentOpenTicketId) != null);
 
-            // 默认地点：DailySettlementHuntItem.ὠὣὭὭὯὯὣὨὮὮὤ（DailySettlementHuntItem.cs:98）
+            // 默认地点：DailySettlementHuntItem.ὠὨὫὮὡὣὬὣὯὥὬ（DailySettlementHuntItem.cs:98）
             int packId;
             int difficulty;
-            p.Table = ὣὡὡὪὤὪὪὦὮὭὪ.ὫὨὮὭὡὦὪὭὤὯὯ(rowType, out packId, out difficulty);
+            p.Table = ὠὭὡὢὭὣὣὬὦὣὠ.ὩὭὠὠὠὩὯὠὥὩὫ(rowType, out packId, out difficulty);
             // 两种加成标记都照 DailySettlementHuntItem：今日加成 _goBonus（:72）；难度加成 _goGetBouns1/2 = 难度 1 / 2（:126-127）
-            p.DayBonus = ὣὡὡὪὤὪὪὦὮὭὪ.ὨὢὪὢὤὡὡὡὫὦὭ(rowType);
+            p.DayBonus = ὠὭὡὢὭὣὣὬὦὣὠ.ὪὣὤὯὭὨὯὬὠὩὭ(rowType);
             p.LevelBonus = (difficulty == 1 || difficulty == 2) ? difficulty : 0;
             p.Bonus = p.DayBonus || p.LevelBonus > 0;
 
             if (p.Table != null)
             {
                 p.ApPerTime = p.Table.ApPerTime;
-                p.Currency = ὪὧὥὭὪὪὠὥὡὯὪ.FreeHuntingAP;
+                p.Currency = ὬὢὩὮὠὫὨὨὦὦὥ.FreeHuntingAP;
                 if (p.Table.TypeGroupId >= 3)
                 {
-                    p.Sky = ὮὮὯὫὬὩὭὧὫὥὩ.ὨὠὨὫὤὥὧὥὭὦὮ(p.Table.TypeGroupId, p.Table.TypeId);
+                    p.Sky = ὣὮὯὡὬὫὫὨὩὣὪ.ὣὡὩὥὬὢὣὬὬὣὧ(p.Table.TypeGroupId, p.Table.TypeId);
                     if (p.Sky != null && p.Sky.ApType == 2)
                     {
-                        p.Currency = ὪὧὥὭὪὪὠὥὡὯὪ.FreeTorchLightAP;
+                        p.Currency = ὬὢὩὮὠὫὨὨὦὦὥ.FreeTorchLightAP;
                     }
                 }
-                p.CurrencyName = (p.Currency == ὪὧὥὭὪὪὠὥὡὯὪ.FreeTorchLightAP) ? "火把" : "米饭";
+                p.CurrencyName = (p.Currency == ὬὢὩὮὠὫὨὨὦὦὥ.FreeTorchLightAP) ? "火把" : "米饭";
 
-                p.Status = ὥὠὩὤὪὧὣὦὡὧὣ.ὤὧὪὫὦὯὪὪὣὤὠ(p.Table.GroupId, p.Table.Id);
-                p.Able = (p.Status == ὠὠὩὣὪὪὫὦὫὯὧ.ABLE);
+                p.Status = ὪὢὡὯὫὣὯὠὡὫὯ.ὡὫὢὥὭὯὤὭὮὩὣ(p.Table.GroupId, p.Table.Id);
+                p.Able = (p.Status == ὥὡὧὥὢὣὡὧὪὪὨ.ABLE);
 
                 // 地点与难度显示文本：DailySettlementHuntItem.cs:104-119
-                string loc = ὦὠὢὥὥὣὪὫὡὡὮ.ὬὯὯὥὠὬὠὠὢὠὬ(p.Table.DispatchNameTextId);
+                string loc = ὢὦὢὥὣὭὤὩὯὬὨ.ὣὪὡὢὥὭὨὥὪὭὩ(p.Table.DispatchNameTextId);
                 if (string.IsNullOrEmpty(loc))
                 {
                     loc = "#" + p.Table.Id;
                 }
-                PackTable packTable = ὧὡὬὦὥὯὢὬὧὮὠ.ὧὢὠὡὩὯὥὤὣὭὭ(packId);
-                if (packTable != null && ὧὡὬὦὥὯὢὬὧὮὠ.ὫὦὪὫὤὢὯὪὩὮὯ(packTable.PackType))
+                PackTable packTable = ὤὪὬὫὩὤὬὮὦὧὠ.ὧὥὯὨὯὫὯὠὥὣὤ(packId);
+                if (packTable != null && ὤὪὬὫὩὤὬὮὦὧὠ.ὥὪὩὧὪὬὭὩὦὫὪ(packTable.PackType))
                 {
                     loc = p.Table.PackId + "." + loc;
                 }
                 p.LocationText = loc;
-                p.DiffText = ὮὮὯὫὬὩὭὧὫὥὩ.ὦὦὪὬὦὩὯὣὥὬὠ(difficulty) ?? "";
+                p.DiffText = ὣὮὯὡὬὫὫὨὩὣὪ.ὠὡὢὫὬὫὬὪὩὫὯ(difficulty) ?? "";
                 p.StageLabel = string.IsNullOrEmpty(p.DiffText)
                     ? (p.RowName + "·" + p.LocationText)
                     : (p.RowName + "·" + p.LocationText + "·" + p.DiffText);
@@ -137,7 +137,7 @@ public sealed partial class GearAssistant
             }
             else
             {
-                p.Currency = ὪὧὥὭὪὪὠὥὡὯὪ.FreeHuntingAP;
+                p.Currency = ὬὢὩὮὠὫὨὨὦὦὥ.FreeHuntingAP;
                 p.CurrencyName = "米饭";
                 p.LocationText = "无默认地点";
                 p.DiffText = "";
@@ -166,7 +166,7 @@ public sealed partial class GearAssistant
         {
             for (int i = 0; i < candidates.Count; i++)
             {
-                if (candidates[i].RowType == ὪὦὥὫὠὬὭὩὠὢὨ.HuntGround)
+                if (candidates[i].RowType == ὠὯὣὧὧὪὤὩὭὣὭ.HuntGround)
                 {
                     fallback.Add(candidates[i]);
                     return fallback;
@@ -243,35 +243,35 @@ public sealed partial class GearAssistant
         return string.Join("；", parts.ToArray());
     }
 
-    static void MergeHuntRewards(List<ὢὣὠὣὪὦὯὬὯὬὨ> dst, List<ὢὣὠὣὪὦὯὬὯὬὨ> src)
+    static void MergeHuntRewards(List<ὣὦὭὠὥὯὨὧὬὦὯ> dst, List<ὣὦὭὠὥὯὨὧὬὦὯ> src)
     {
         if (src == null || src.Count == 0) return;
         for (int i = 0; i < src.Count; i++)
         {
-            ὢὣὠὣὪὦὯὬὯὬὨ item = src[i];
+            ὣὦὭὠὥὯὨὧὬὦὯ item = src[i];
             if (item == null) continue;
             bool merged = false;
             for (int j = 0; j < dst.Count; j++)
             {
-                if (dst[j].ὩὧὣὡὬὡὫὢὤὮὠ == item.ὩὧὣὡὬὡὫὢὤὮὠ && dst[j].ὢὩὠὡὭὢὠὤὣὭὯ == item.ὢὩὠὡὭὢὠὤὣὭὯ)
+                if (dst[j].ὡὭὬὫὦὨὭὥὣὬὥ == item.ὡὭὬὫὦὨὭὥὣὬὥ && dst[j].ὮὯὣὨὬὮὣὨὮὭὩ == item.ὮὯὣὨὬὮὣὨὮὭὩ)
                 {
-                    dst[j].ὥὫὮὦὤὮὯὡὤὡὡ += item.ὥὫὮὦὤὮὯὡὤὡὡ;
+                    dst[j].ὫὭὢὯὮὥὢὧὭὧὡ += item.ὫὭὢὯὮὥὢὧὭὧὡ;
                     merged = true;
                     break;
                 }
             }
             if (!merged)
             {
-                ὢὣὠὣὪὦὯὬὯὬὨ copy = new ὢὣὠὣὪὦὯὬὯὬὨ(
-                    item.ὢὩὠὡὭὢὠὤὣὭὯ,
-                    item.ὩὧὣὡὬὡὫὢὤὮὠ,
-                    item.ὥὫὮὦὤὮὯὡὤὡὡ);
+                ὣὦὭὠὥὯὨὧὬὦὯ copy = new ὣὦὭὠὥὯὨὧὬὦὯ(
+                    item.ὮὯὣὨὬὮὣὨὮὭὩ,
+                    item.ὡὭὬὫὦὨὭὥὣὬὥ,
+                    item.ὫὭὢὯὮὥὢὧὭὧὡ);
                 dst.Add(copy);
             }
         }
     }
 
-    void RecordHuntRowOutcome(DailyTask t, HuntRowPlan row, int runs, int cost, List<ὢὣὠὣὪὦὯὬὯὬὨ> rewards)
+    void RecordHuntRowOutcome(DailyTask t, HuntRowPlan row, int runs, int cost, List<ὣὦὭὠὥὯὨὧὬὦὯ> rewards)
     {
         if (runs <= 0) return;
         string fullRewards = SettleRewardText(rewards);
@@ -296,45 +296,45 @@ public sealed partial class GearAssistant
     IEnumerator DailySettleHunt(DailyTask t)
     {
         // 防御性缓存预热：若尚未加载天空之路信息/日程或狩猎场信息，先按游戏相同接口拉取，避免默认值/加成判断失真
-        if (!ὩὫὢὠὨὫὯὩὣὢὧ.ὩὫὡὥὭὮὧὩὠὧὯ)
+        if (!ὢὥὦὨὠὡὨὪὥὢὦ.ὮὢὥὬὨὧὠὯὭὥὡ)
         {
-            if (ὬὥὥὫὢὣὮὢὡὨὭ.ὣὨὨὮὦὥὪὥὮὢὯ(Define_ContentOpenType.ContentUnlockPack, 3004))
+            if (ὪὮὣὫὮὮὣὩὥὯὠ.ὬὫὨὡὢὠὡὥὢὩὥ(Define_ContentOpenType.ContentUnlockPack, 3004))
             {
-                PackTable skyPack = ὧὡὬὦὥὯὢὬὧὮὠ.ὧὢὠὡὩὯὥὤὣὭὭ(Define_PackType.PackSkyWay);
+                PackTable skyPack = ὤὪὬὫὩὤὬὮὦὧὠ.ὧὥὯὨὯὫὯὠὥὣὤ(Define_PackType.PackSkyWay);
                 if (skyPack != null)
                 {
                     yield return DailySend(t, "加载冒险航线进度", delegate
                     {
-                        ὩὫὢὠὨὫὯὩὣὢὧ.ὬὫὯὤὭὣὫὫὠὪὠ(skyPack.Id, true);
+                        ὢὥὦὨὠὡὨὪὥὢὦ.ὣὩὯὫὬὯὤὬὬὯὪ(skyPack.Id, true);
                     }, false);
                     if (!DailyOk()) yield break;
                 }
             }
         }
-        if (ὩὫὢὠὨὫὯὩὣὢὧ.ὧὮὣὤὩὩὤὤὭὣὨ == null || ὩὫὢὠὨὫὯὩὣὢὧ.ὧὮὣὤὩὩὤὤὭὣὨ.Count == 0)
+        if (ὢὥὦὨὠὡὨὪὥὢὦ.ὪὢὭὧὧὠὫὣὨὬὣ == null || ὢὥὦὨὠὡὨὪὥὢὦ.ὪὢὭὧὧὠὫὣὨὬὣ.Count == 0)
         {
             yield return DailySend(t, "加载冒险航线日程", delegate
             {
-                ὩὫὢὠὨὫὯὩὣὢὧ.ὠὨὠὨὠὣὢὫὮὣὢ(false, null);
+                ὢὥὦὨὠὡὨὪὥὢὦ.ὩὧὮὭὡὨὬὮὢὫὣ(false, null);
             }, false);
             if (!DailyOk()) yield break;
         }
         if (!IsHuntingGroundInfoLoaded())
         {
-            List<int> packIds = ὬὥὥὫὢὣὮὢὡὨὭ.ὤὧὭὥὩὭὩὩὦὧὤ();
+            List<int> packIds = ὪὮὣὫὮὮὣὩὥὯὠ.ὢὣὡὭὢὩὬὨὧὥὤ();
             if (packIds != null && packIds.Count > 0)
             {
                 yield return DailySend(t, "加载狩猎场进度", delegate
                 {
-                    ὥὠὩὤὪὧὣὦὡὧὣ.ὮὠὫὣὡὪὦὡὨὧὪ(packIds, null);
+                    ὪὢὡὯὫὣὯὠὡὫὯ.ὭὦὯὢὫὤὬὥὢὠὬ(packIds, null);
                 }, false);
                 if (!DailyOk()) yield break;
             }
         }
 
-        // 只读取免费米饭（FreeHuntingAP）与免费火把（FreeTorchLightAP）；经核实 ὬὥὥὫὢὣὮὢὡὨὭ.cs:9308-9323 对这两种只返回免费余额，isSumPaid=false 与之一致
-        long riceBefore = ὬὥὥὫὢὣὮὢὡὨὭ.ὢὮὠὫὢὦὡὮὦὮὧ(ὪὧὥὭὪὪὠὥὡὯὪ.FreeHuntingAP, false);
-        long torchBefore = ὬὥὥὫὢὣὮὢὡὨὭ.ὢὮὠὫὢὦὡὮὦὮὧ(ὪὧὥὭὪὪὠὥὡὯὪ.FreeTorchLightAP, false);
+        // 只读取免费米饭（FreeHuntingAP）与免费火把（FreeTorchLightAP）；经核实 ὪὮὣὫὮὮὣὩὥὯὠ.cs:9308-9323 对这两种只返回免费余额，isSumPaid=false 与之一致
+        long riceBefore = ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(ὬὢὩὮὠὫὨὨὦὦὥ.FreeHuntingAP, false);
+        long torchBefore = ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(ὬὢὩὮὠὫὨὨὦὦὥ.FreeTorchLightAP, false);
 
         List<HuntRowPlan> plans = BuildHuntRowPlans();
 
@@ -349,7 +349,7 @@ public sealed partial class GearAssistant
                 anyVisibleWithTable = true;
             }
             if (!p.Eligible) continue;
-            if (p.Currency == ὪὧὥὭὪὪὠὥὡὯὪ.FreeTorchLightAP)
+            if (p.Currency == ὬὢὩὮὠὫὨὨὦὦὥ.FreeTorchLightAP)
                 torchCandidates.Add(p);
             else
                 riceCandidates.Add(p);
@@ -390,9 +390,9 @@ public sealed partial class GearAssistant
             yield break;
         }
 
-        // 游戏 ὢὯὮὣὩὠὯὣὨὨὦ 对超过 ὥὠὩὤὪὧὣὦὡὧὣ.ὦὭὢὨὬὬὭὢὪὧὧ（20）次的操作会在回调里递归分包；
-        // 为配合 DailySend 单包等待与失败即停，按每批 <= batchMax 分批调用游戏原函数 ὢὯὮὣὩὠὯὣὨὨὦ(GroupId, Id, true)
-        int batchMax = ὥὠὩὤὪὧὣὦὡὧὣ.ὦὭὢὨὬὬὭὢὪὧὧ;
+        // 游戏 ὮὣὬὫὩὥὣὯὢὫὤ 对超过 ὪὢὡὯὫὣὯὠὡὫὯ.ὤὯὢὪὣὭὧὦὬὩὡ（20）次的操作会在回调里递归分包；
+        // 为配合 DailySend 单包等待与失败即停，按每批 <= batchMax 分批调用游戏原函数 ὮὣὬὫὩὥὣὯὢὫὤ(GroupId, Id, true)
+        int batchMax = ὪὢὡὯὫὣὯὠὡὫὯ.ὤὯὢὪὣὭὧὦὬὩὡ;
         if (batchMax <= 0) batchMax = 20;
 
         bool executedAny = false;
@@ -408,7 +408,7 @@ public sealed partial class GearAssistant
             }
 
             // 步骤 1：写「上次选择」偏好（DailySettlementUI.cs:1706 -> 1519-1532，纯 PlayerPrefs / 静态字段，不碰 UI）
-            GameCall("DailySettlementUI", "ὦὧὪὬὨὯὡὧὬὯὭ", row.Table.TypeGroupId, row.Table.PackId);
+            GameCall("DailySettlementUI", "ὯὪὥὭὩὥὯὡὣὭὥ", row.Table.TypeGroupId, row.Table.PackId);
 
             // 天空之路行记录最后通关/扫荡偏好（DailySettlementUI.cs:1710-1715 -> WorldMapUI.cs:527-531，纯 PlayerPrefs，不碰 UI）
             if (row.Sky != null)
@@ -419,7 +419,7 @@ public sealed partial class GearAssistant
             int remainRuns = row.AssignedCount;
             int actualRuns = 0;
             int actualCost = 0;
-            List<ὢὣὠὣὪὦὯὬὯὬὨ> rowRewards = new List<ὢὣὠὣὪὦὯὬὯὬὨ>();
+            List<ὣὦὭὠὥὯὨὧὬὦὯ> rowRewards = new List<ὣὦὭὠὥὯὨὧὬὦὯ>();
             bool rowFailed = false;
             bool stoppedMidRow = false;
 
@@ -438,8 +438,8 @@ public sealed partial class GearAssistant
                 // 步骤 2：设置派遣次数并清空游戏奖励暂存列表，再发 HuntDispatchRequest（isDailySettlement: true 不弹结算窗）
                 yield return DailySend(t, sendDesc, delegate
                 {
-                    ὥὠὩὤὪὧὣὦὡὧὣ.ὣὨὥὠὥὨὦὮὢὡὬ(batch);
-                    ὥὠὩὤὪὧὣὦὡὧὣ.ὢὯὮὣὩὠὯὣὨὨὦ(row.Table.GroupId, row.Table.Id, true);
+                    ὪὢὡὯὫὣὯὠὡὫὯ.ὣὫὧὪὥὦὥὨὪὭὡ(batch);
+                    ὪὢὡὯὫὣὯὠὡὫὯ.ὮὣὬὫὩὥὣὯὢὫὤ(row.Table.GroupId, row.Table.Id, true);
                 }, false);
 
                 if (!dailySent || !DailyOk())
@@ -459,12 +459,12 @@ public sealed partial class GearAssistant
                 }
 
                 int batchCost = batch * row.Table.ApPerTime;
-                // 步骤 3：HuntDispatchResponse 与 Notify 均不更新 FreeHuntingAp / FreeTorchLightAp（已在 NetworkManager.cs:1545-1609 与 ὬὥὥὫὢὣὮὢὡὨὭ.cs:9684-9898 核实），
+                // 步骤 3：HuntDispatchResponse 与 Notify 均不更新 FreeHuntingAp / FreeTorchLightAp（已在 NetworkManager.cs:1545-1609 与 ὪὮὣὫὮὮὣὩὥὯὠ.cs:9684-9898 核实），
                 // 按 DailySettlementUI.cs:1722 在回应成功后本地扣除一次以保持客户端缓存与服务器一致（跳过 _menuCurrencyManageUI 动画）
-                ὬὥὥὫὢὣὮὢὡὨὭ.ὬὭὡὮὩὪὤὠὦὠὩ(row.Currency, batchCost);
+                ὪὮὣὫὮὮὣὩὥὯὠ.ὯὦὪὥὡὭὮὤὢὢὧ(row.Currency, batchCost);
 
-                // 步骤 4：累加游戏存入 ὥὠὩὤὪὧὣὦὡὧὣ.ὭὭὨὮὯὦὣὡὠὦὯ（ὥὠὩὤὪὧὣὦὡὧὣ.cs:333, 591）的本批奖励
-                MergeHuntRewards(rowRewards, ὥὠὩὤὪὧὣὦὡὧὣ.ὭὭὨὮὯὦὣὡὠὦὯ);
+                // 步骤 4：累加游戏存入 ὪὢὡὯὫὣὯὠὡὫὯ.ὬὤὧὤὤὤὩὨὩὤὮ（ὪὢὡὯὫὣὯὠὡὫὯ.cs:333, 591）的本批奖励
+                MergeHuntRewards(rowRewards, ὪὢὡὯὫὣὯὠὡὫὯ.ὬὤὧὤὤὤὩὨὩὤὮ);
 
                 actualRuns += batch;
                 actualCost += batchCost;
@@ -476,8 +476,8 @@ public sealed partial class GearAssistant
             {
                 if (executedAny && IsHuntingGroundInfoLoaded())
                 {
-                    // 按 MenuUI.cs:4289 / ὣὡὮὭὠὪὮὩὯὦὣ.cs:2027-2074 刷新狩猎红点静态标志（已加载信息时零发包、不碰 UI）
-                    ὣὡὮὭὠὪὮὩὯὦὣ.ὬὯὯὣὤὫὦὢὭὡὨ(null);
+                    // 按 MenuUI.cs:4289 / ὭὭὩὪὮὦὭὮὢὠὭ.cs:2027-2074 刷新狩猎红点静态标志（已加载信息时零发包、不碰 UI）
+                    ὭὭὩὪὮὦὭὮὢὠὭ.ὯὫὫὮὥὢὥὬὨὯὭ(null);
                 }
                 yield break;
             }
@@ -493,12 +493,12 @@ public sealed partial class GearAssistant
 
         if (executedAny && IsHuntingGroundInfoLoaded())
         {
-            // 按 MenuUI.cs:4289 / ὣὡὮὭὠὪὮὩὯὦὣ.cs:2027-2074 刷新狩猎红点静态标志（已加载信息时零发包、不碰 UI）
-            ὣὡὮὭὠὪὮὩὯὦὣ.ὬὯὯὣὤὫὦὢὭὡὨ(null);
+            // 按 MenuUI.cs:4289 / ὭὭὩὪὮὦὭὮὢὠὭ.cs:2027-2074 刷新狩猎红点静态标志（已加载信息时零发包、不碰 UI）
+            ὭὭὩὪὮὦὭὮὢὠὭ.ὯὫὫὮὥὢὥὬὨὯὭ(null);
         }
 
-        long riceAfter = ὬὥὥὫὢὣὮὢὡὨὭ.ὢὮὠὫὢὦὡὮὦὮὧ(ὪὧὥὭὪὪὠὥὡὯὪ.FreeHuntingAP, false);
-        long torchAfter = ὬὥὥὫὢὣὮὢὡὨὭ.ὢὮὠὫὢὦὡὮὦὮὧ(ὪὧὥὭὪὪὠὥὡὯὪ.FreeTorchLightAP, false);
+        long riceAfter = ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(ὬὢὩὮὠὫὨὨὦὦὥ.FreeHuntingAP, false);
+        long torchAfter = ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(ὬὢὩὮὠὫὨὨὦὦὥ.FreeTorchLightAP, false);
         DailyLog(string.Format("[狩猎] 结束余额：米饭={0}，火把={1}", riceAfter, torchAfter));
     }
 }

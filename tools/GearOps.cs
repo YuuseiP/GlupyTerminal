@@ -17,8 +17,8 @@ using UnityEngine;
 // 每步写进 BepInEx 日志和 captures/account/gear-ops.log；服务器回应靠 Harmony 旁观游戏自己的回应处理方法（不改行为）。
 public sealed partial class GearAssistant
 {
-    const string GameLimits = "ὯὦὥὭὠὣὠὩὯὭὧ";
-    const string ItemKind = "ὪὧὥὭὪὪὠὥὡὯὪ";
+    const string GameLimits = "ὭὣὫὢὬὡὪὫὤὫὤ";
+    const string ItemKind = "ὬὢὩὮὠὫὨὨὦὦὥ";
 
     string opsPath, opsLogPath;
     DateTime opsStamp;
@@ -61,9 +61,9 @@ public sealed partial class GearAssistant
         {
             var harmony = new Harmony("local.browndust.gearops");
             var mgr = AccountSnapshot.Client.GetType(GearMgr, true);
-            harmony.Patch(OpsMethod(mgr, "ὢὬὠὡὡὢὯὩὩὬὥ", 4), null, new HarmonyMethod(typeof(GearAssistant).GetMethod("OnOpsUpgrade", Any)));
-            harmony.Patch(OpsMethod(mgr, "ὧὨὠὭὦὮὨὨὥὡὬ", 3), null, new HarmonyMethod(typeof(GearAssistant).GetMethod("OnOpsSmelt", Any)));
-            harmony.Patch(OpsMethod(mgr, "ὪὫὨὣὫὢὮὨὢὯὬ", 3), null, new HarmonyMethod(typeof(GearAssistant).GetMethod("OnOpsBreak", Any)));
+            harmony.Patch(OpsMethod(mgr, "ὪὨὫὦὥὧὧὠὨὢὠ", 4), null, new HarmonyMethod(typeof(GearAssistant).GetMethod("OnOpsUpgrade", Any)));
+            harmony.Patch(OpsMethod(mgr, "ὨὦὠὦὢὣὯὠὮὬὧ", 3), null, new HarmonyMethod(typeof(GearAssistant).GetMethod("OnOpsSmelt", Any)));
+            harmony.Patch(OpsMethod(mgr, "ὣὢὢὯὥὩὮὭὯὢὮ", 3), null, new HarmonyMethod(typeof(GearAssistant).GetMethod("OnOpsBreak", Any)));
         }
         catch (Exception error)
         {
@@ -132,7 +132,7 @@ public sealed partial class GearAssistant
     static long Stock(int type, int id)
     {
         var kind = Enum.ToObject(AccountSnapshot.Client.GetType(ItemKind, true), type);
-        return Convert.ToInt64(AccountSnapshot.Call(AccountMgr, "ὤὮὡὫὦὦὮὫὡὭὮ", kind, id, true));
+        return Convert.ToInt64(AccountSnapshot.Call(AccountMgr, "ὥὪὪὣὫὪὫὯὢὢὫ", kind, id, true));
     }
 
     static int GameLimit(string name, int fallback)
@@ -148,16 +148,16 @@ public sealed partial class GearAssistant
 
     static EquipmentTable TableOf(EquipDBInfo item)
     {
-        return (EquipmentTable)AccountSnapshot.Call(GearData, "ὤὯὮὭὠὢὢὪὯὪὭ", item.BaseInfo.Id);
+        return (EquipmentTable)AccountSnapshot.Call(GearData, "ὮὯὣὤὥὧὧὡὩὣὮ", item.BaseInfo.Id);
     }
 
     // 这一级还能试几次：与游戏批量处理相同，按当前等级的单次消耗和库存算；不够时 lack 填缺的那样
     static int UpgradeTries(EquipDBInfo item, EquipmentTable table, out string lack, out bool stop)
     {
         lack = ""; stop = false;
-        var growth = (EquipmentGrowthTable)AccountSnapshot.Call(GearData, "ὪὫὢὪὦὮὮὯὥὯὫ", table.GrowthGroupId, item.BaseInfo.Level);
+        var growth = (EquipmentGrowthTable)AccountSnapshot.Call(GearData, "ὪὡὬὭὧὦὢὩὧὨὢ", table.GrowthGroupId, item.BaseInfo.Level);
         if (growth == null) { lack = "成长表"; return 0; }
-        long tries = GameLimit("ὨὥὣὫὥὢὥὢὠὬὫ", 100);
+        long tries = GameLimit("ὠὯὨὣὡὥὤὮὡὡὩ", 100);
         for (int i = 0; i < growth.UpgradeItemType.Count; i++)
         {
             int count = growth.UpgradeItemCount[i];
@@ -173,9 +173,9 @@ public sealed partial class GearAssistant
     static int SmeltTries(EquipmentTable table, out string lack)
     {
         lack = "";
-        var grade = (EquipmentGradeTable)AccountSnapshot.Call(GearData, "ὮὣὯὥὠὫὢὩὩὬὥ", table.Grade);
+        var grade = (EquipmentGradeTable)AccountSnapshot.Call(GearData, "ὤὫὣὩὭὠὦὯὡὧὦ", table.Grade);
         if (grade == null) { lack = "精炼表"; return 0; }
-        long tries = Math.Min(1000, GameLimit("ὢὣὦὩὤὣὪὪὨὦὣ", 1000));
+        long tries = Math.Min(1000, GameLimit("ὮὪὮὮὪὪὫὢὩὧὬ", 1000));
         for (int i = 0; i < grade.RankSmeltItemType.Count; i++)
         {
             int count = grade.RankSmeltItemCount[i];
@@ -322,6 +322,7 @@ public sealed partial class GearAssistant
     // ---------- 执行 ----------
     void StartOps(int mode)
     {
+        if (craftRunning) { opsStatus = "没开始：" + CraftPlanBlockText; opsLevel = 1; return; }   // F10「按锻造清单制作」在跑（DailyCraft.cs）
         StartOpsWith(mode, PlanWorks(mode), mode == 1 ? "玩家确认「强化 + 精炼」" : "玩家确认「分解」");
     }
 
@@ -473,7 +474,7 @@ public sealed partial class GearAssistant
         opsItemRequests++;
         var mgr = AccountSnapshot.Client.GetType(GearMgr, true);
         // 与装备强化界面的自动强化相同：不走批量序号、不限金币
-        OpsMethod(mgr, "ὭὤὫὭὤὠὪὪὧὠὢ", 8).Invoke(null, new object[] { item.InvenIndex, target, tries, false, 0, true, null, true });
+        OpsMethod(mgr, "ὤὧὪὮὩὧὡὨὣὦὣ", 8).Invoke(null, new object[] { item.InvenIndex, target, tries, false, 0, true, null, true });
     }
 
     // 目标分必须高于当前分：12-03 发过目标 = 当前分（18）的请求，服务器回 RPE_REQUEST_MISSING_PARAM 并断线
@@ -484,7 +485,7 @@ public sealed partial class GearAssistant
         opsItemRequests++;
         opsRefineRequests++;
         var mgr = AccountSnapshot.Client.GetType(GearMgr, true);
-        OpsMethod(mgr, "ὠὨὫὤὯὣὬὪὣὨὫ", 3).Invoke(null, new object[] { item.InvenIndex, clicks, target });
+        OpsMethod(mgr, "ὮὪὨὯὮὭὡὠὮὯὮ", 3).Invoke(null, new object[] { item.InvenIndex, clicks, target });
     }
 
     // 强化 + 精炼：逐件 先强化到目标（满级）→ 再精炼到目标分
@@ -539,7 +540,7 @@ public sealed partial class GearAssistant
     // 库存一共能点几次精炼（单次请求的次数被 1000 截断了，要单独算）
     static long SmeltBudget(EquipmentTable table)
     {
-        var grade = (EquipmentGradeTable)AccountSnapshot.Call(GearData, "ὮὣὯὥὠὫὢὩὩὬὥ", table.Grade);
+        var grade = (EquipmentGradeTable)AccountSnapshot.Call(GearData, "ὤὫὣὩὭὠὦὯὡὧὦ", table.Grade);
         if (grade == null) return 0;
         long tries = long.MaxValue;
         for (int i = 0; i < grade.RankSmeltItemType.Count; i++)
@@ -556,7 +557,7 @@ public sealed partial class GearAssistant
         var keep = Protected();
         var doom = DoomWorn();
         if (doom == null) { OpsFinish(NoDoomText); return; }
-        int batchMax = Math.Max(1, Math.Min(100, GameLimit("ὣὧὭὯὣὣὡὩὮὯὧ", 100)));
+        int batchMax = Math.Max(1, Math.Min(100, GameLimit("ὡὣὦὤὧὡὦὡὬὫὬ", 100)));
         while (opsCursor < opsWork.Count && meltReady.Count < batchMax)
         {
             var work = opsWork[opsCursor];
@@ -603,7 +604,7 @@ public sealed partial class GearAssistant
             var mgr = AccountSnapshot.Client.GetType(GearMgr, true);
             // 助手自己发的分解（一键分解 / 一键日常每日分解）：上面已逐件核对过，分解拦截（GearMeltGuard.cs）直接放行
             meltSelfSend = true;
-            try { OpsMethod(mgr, "ὭὭὩὮὤὭὥὭὦὪὦ", 1).Invoke(null, new object[] { batch }); }
+            try { OpsMethod(mgr, "ὨὨὡὪὠὩὮὢὠὡὣ", 1).Invoke(null, new object[] { batch }); }
             finally { meltSelfSend = false; }
             return;
         }

@@ -60,10 +60,10 @@ public sealed partial class GearAssistant
         var list = new List<EventScheduleDBInfo>();
         try
         {
-            var all = ὫὯὥὧὡὢὠὯὤὢὤ.ὪὧὤὣὪὮὨὢὠὪὨ(type);
+            var all = ὩὧὤὣὢὧὪὩὧὥὨ.ὣὪὩὥὪὮὮὩὢὩὨ(type);
             if (all != null)
                 foreach (var schedule in all)
-                    if (schedule != null && ὫὯὥὧὡὢὠὯὤὢὤ.ὫὡὮὪὢὥὤὠὨὩὬ(schedule)) list.Add(schedule);
+                    if (schedule != null && ὩὧὤὣὢὧὪὩὧὥὨ.ὬὦὦὫὩὪὥὢὯὦὩ(schedule)) list.Add(schedule);
         }
         catch (Exception error) { DailyLog("活动小游戏：读活动日程 " + type + " 出错：" + error.Message); }
         return list;
@@ -71,19 +71,19 @@ public sealed partial class GearAssistant
 
     static bool EvStillOpen(EventScheduleDBInfo schedule)
     {
-        try { return ὫὯὥὧὡὢὠὯὤὢὤ.ὫὡὮὪὢὥὤὠὨὩὬ(schedule); } catch { return false; }
+        try { return ὩὧὤὣὢὧὪὩὧὥὨ.ὬὦὦὫὩὪὥὢὯὦὩ(schedule); } catch { return false; }
     }
 
     // 消耗品是否允许：只许背包里的普通道具（活动骰子、宾果券、拼图钥匙等）
     static bool EvItemAllowed(int typeValue, out string why)
     {
         why = "";
-        ὪὧὥὭὪὪὠὥὡὯὪ type = (ὪὧὥὭὪὪὠὥὡὯὪ)typeValue;
+        ὬὢὩὮὠὫὨὨὦὦὥ type = (ὬὢὩὮὠὫὨὨὦὦὥ)typeValue;
         string name = type.ToString();
         foreach (string bad in EvBannedWords)
             if (name.IndexOf(bad, StringComparison.OrdinalIgnoreCase) >= 0) { why = "消耗品是 " + name + "（钻石 / 付费类），不碰"; return false; }
         bool currency;
-        try { currency = ὥὢὢὥὪὫὪὤὪὥὨ.ὨὤὠὯὩὦὮὪὮὣὦ(type); }
+        try { currency = ὪὩὦὬὦὭὯὫὥὦὭ.ὨὧὣὫὢὥὯὧὭὭὮ(type); }
         catch { why = "认不出消耗品类型 " + name + "，不碰"; return false; }
         // 小游戏币也不花：它是小游戏商店的兑换币，花在哪要玩家决定（0.6.0 合并时收紧）
         if (currency) { why = "消耗品是货币 " + name + "，只许背包里的活动道具"; return false; }
@@ -92,7 +92,7 @@ public sealed partial class GearAssistant
 
     static long EvHave(int typeValue, int id)
     {
-        try { return ὬὥὥὫὢὣὮὢὡὨὭ.ὤὮὡὫὦὦὮὫὡὭὮ((ὪὧὥὭὪὪὠὥὡὯὪ)typeValue, id); } catch { return 0; }
+        try { return ὪὮὣὫὮὮὣὩὥὯὠ.ὥὪὪὣὫὪὫὯὢὢὫ((ὬὢὩὮὠὫὨὨὦὦὥ)typeValue, id); } catch { return 0; }
     }
 
     static string EvItemLabel(int typeValue, int id)
@@ -110,11 +110,11 @@ public sealed partial class GearAssistant
         if (!EvItemAllowed(typeValue, out why)) return null;
         List<ItemDBInfo> consume = null;
         bool enough;
-        try { enough = ὬὥὥὫὢὣὮὢὡὨὭ.ὩὬὢὠὨὠὥὣὤὭὩ((ὪὧὥὭὪὪὠὥὡὯὪ)typeValue, id, total, out consume); }
+        try { enough = ὪὮὣὫὮὮὣὩὥὯὠ.ὣὨὨὭὭὬὬὡὦὯὢ((ὬὢὩὮὠὫὨὨὦὦὥ)typeValue, id, total, out consume); }
         catch (Exception error) { why = "拼消耗清单出错：" + error.Message; return null; }
         if (!enough || consume == null || consume.Count == 0) { why = "道具不够"; return null; }
         bool currency = false;
-        try { currency = ὥὢὢὥὪὫὪὤὪὥὨ.ὨὤὠὯὩὦὮὪὮὣὦ((ὪὧὥὭὪὪὠὥὡὯὪ)typeValue); } catch { }
+        try { currency = ὪὩὦὬὦὭὯὫὥὦὭ.ὨὧὣὫὢὥὯὧὭὭὮ((ὬὢὩὮὠὫὨὨὦὦὥ)typeValue); } catch { }
         long sum = 0;
         foreach (var item in consume)
         {
@@ -129,12 +129,12 @@ public sealed partial class GearAssistant
         return consume;
     }
 
-    static void EvAddRewards(List<ὢὣὠὣὪὦὯὬὯὬὨ> into, List<ὢὣὠὣὪὦὯὬὯὬὨ> part)
+    static void EvAddRewards(List<ὣὦὭὠὥὯὨὧὬὦὯ> into, List<ὣὦὭὠὥὯὨὧὬὦὯ> part)
     {
         try { if (into != null && part != null) into.AddRange(part); } catch { }
     }
 
-    static string EvRewardText(List<ὢὣὠὣὪὦὯὬὯὬὨ> rewards)
+    static string EvRewardText(List<ὣὦὭὠὥὯὨὧὬὦὯ> rewards)
     {
         string text = SettleShort(SettleRewardText(rewards), 80);
         return text == "" ? "（回应里没有奖励明细）" : text;
@@ -180,18 +180,18 @@ public sealed partial class GearAssistant
         if (list.Count == 0) yield break;
         evFound += list.Count;
         var ids = list.Select(s => s.Id).ToList();
-        yield return DailySend(t, "刷新骰子盘", EvCall("刷新骰子盘", () => ὡὡὯὧὨὩὩὧὦὮὦ.ὠὭὨὣὨὤὪὦὭὧὣ(ids, delegate { })), true);
+        yield return DailySend(t, "刷新骰子盘", EvCall("刷新骰子盘", () => ὯὯὢὨὬὡὪὥὬὮὤ.ὩὨὬὨὭὠὩὫὭὣὥ(ids, delegate { })), true);
         if (!DailyOk()) { EvNote("骰子盘：查不到进度（" + (dailySent ? "服务器没回应或拒绝" : "游戏没发请求") + "）", true); yield break; }
         foreach (var schedule in list)
         {
             if (EvStop(t)) yield break;
             MiniGameBoardTable table = null;
-            try { table = ὢὣὦὥὠὧὢὫὮὢὢ.ὥὥὠὯὪὧὫὣὬὧὯ(schedule.EventId); } catch { }
+            try { table = ὦὣὧὥὡὬὮὫὭὬὦ.ὧὣὦὮὠὤὪὨὦὥὧ(schedule.EventId); } catch { }
             if (table == null || table.ItemCount <= 0) { EvNote("骰子盘（活动 " + schedule.EventId + "）：读不到配置表", true); continue; }
             string why;
             if (!EvItemAllowed(table.ItemType, out why)) { EvNote("骰子盘：" + why, true); continue; }
             string label = EvItemLabel(table.ItemType, table.ItemId);
-            var rewards = new List<ὢὣὠὣὪὦὯὬὯὬὨ>();
+            var rewards = new List<ὣὦὭὠὥὯὨὧὬὦὯ>();
             int plays = 0;
             bool stopped = false;
             while (plays < max && !EvStop(t) && EvStillOpen(schedule))
@@ -200,8 +200,8 @@ public sealed partial class GearAssistant
                 var consume = EvConsume(table.ItemType, table.ItemId, table.ItemCount, out why);
                 if (consume == null) { EvNote("骰子盘：" + why, true); stopped = true; break; }
                 int scheduleId = schedule.Id;
-                yield return DailySend(t, "骰子盘掷骰（第 " + (plays + 1) + " 次）", EvCall("骰子盘掷骰", () => ὡὡὯὧὨὩὩὧὦὮὦ.ὫὥὡὮὫὭὯὠὫὩὬ(scheduleId, consume,
-                    delegate(IList<ValueTuple<int, int>> moves, List<ὢὣὠὣὪὦὯὬὯὬὨ> stepRewards, List<ὢὣὠὣὪὦὯὬὯὬὨ> completeRewards)
+                yield return DailySend(t, "骰子盘掷骰（第 " + (plays + 1) + " 次）", EvCall("骰子盘掷骰", () => ὯὯὢὨὬὡὪὥὬὮὤ.ὫὬὠὡὪὤὣὡὬὦὫ(scheduleId, consume,
+                    delegate(IList<ValueTuple<int, int>> moves, List<ὣὦὭὠὥὯὨὧὬὦὯ> stepRewards, List<ὣὦὭὠὥὯὨὧὬὦὯ> completeRewards)
                     {
                         try { EvAddRewards(rewards, stepRewards); EvAddRewards(rewards, completeRewards); } catch { }
                     },
@@ -221,26 +221,26 @@ public sealed partial class GearAssistant
         if (list.Count == 0) yield break;
         evFound += list.Count;
         var ids = list.Select(s => s.Id).ToList();
-        yield return DailySend(t, "刷新宾果", EvCall("刷新宾果", () => ὬὣὣὪὣὯὡὣὢὣὩ.ὬὤὡὠὡὢὫὧὤὤὪ(ids, delegate { })), true);
+        yield return DailySend(t, "刷新宾果", EvCall("刷新宾果", () => ὡὥὣὩὨὩὡὯὬὯὣ.ὧὢὣὫὭὩὧὫὩὨὭ(ids, delegate { })), true);
         if (!DailyOk()) { EvNote("宾果：查不到进度（" + (dailySent ? "服务器没回应或拒绝" : "游戏没发请求") + "）", true); yield break; }
         foreach (var schedule in list)
         {
             if (EvStop(t)) yield break;
             MiniGameBingoTable table = null;
             int maxClear = int.MaxValue;
-            try { table = ὦὪὨὣὧὠὣὩὣὦὬ.ὠὬὠὥὤὡὧὥὦὩὠ(schedule.EventId); } catch { }
+            try { table = ὯὡὯὤὠὣὨὣὨὫὥ.ὩὫὥὮὢὥὦὮὭὡὨ(schedule.EventId); } catch { }
             if (table == null || table.ItemCount <= 0 || table.ColumnCount <= 0) { EvNote("宾果（活动 " + schedule.EventId + "）：读不到配置表", true); continue; }
-            try { maxClear = ὦὪὨὣὧὠὣὩὣὦὬ.ὧὧὦὢὦὭὬὣὠὦὦ(table.BingoRewardGroupId); } catch { }
+            try { maxClear = ὯὡὯὤὠὣὨὣὨὫὥ.ὡὦὧὬὩὣὠὣὩὧὤ(table.BingoRewardGroupId); } catch { }
             string why;
             if (!EvItemAllowed(table.ItemType, out why)) { EvNote("宾果：" + why, true); continue; }
             string label = EvItemLabel(table.ItemType, table.ItemId);
-            var rewards = new List<ὢὣὠὣὪὦὯὬὯὬὨ>();
+            var rewards = new List<ὣὦὭὠὥὯὨὧὬὦὯ>();
             int requests = 0, opened = 0;
             bool stopped = false, finished = false;
             while (requests < max && !EvStop(t) && EvStillOpen(schedule))
             {
                 MiniGameBingoDBInfo info = null;
-                try { ὬὣὣὪὣὯὡὣὢὣὩ.ὪὠὠὫὬὧὨὩὢὣὨ(schedule.Id, out info); } catch { }
+                try { ὡὥὣὩὨὩὡὯὬὯὣ.ὦὫὡὪὮὢὫὤὦὮὯ(schedule.Id, out info); } catch { }
                 // 游戏界面：通关次数超过上限就提示「已全部完成」不再开
                 if (info != null && info.ClearCount > maxClear) { finished = true; break; }
                 long can = EvHave(table.ItemType, table.ItemId) / table.ItemCount;
@@ -250,8 +250,8 @@ public sealed partial class GearAssistant
                 var consume = EvConsume(table.ItemType, table.ItemId, (int)(n * table.ItemCount), out why);
                 if (consume == null) { EvNote("宾果：" + why, true); stopped = true; break; }
                 int scheduleId = schedule.Id, count = (int)n;
-                yield return DailySend(t, "宾果开 " + count + " 格", EvCall("宾果开格", () => ὬὣὣὪὣὯὡὣὢὣὩ.ὬὩὨὧὤὡὣὨὫὣὤ(scheduleId, count, consume,
-                    delegate(MiniGameBingoDBInfo before, IList<int> openIndex, IList<MiniGameBingoLineInfo> lines, List<ὢὣὠὣὪὦὯὬὯὬὨ> spaceRewards, List<ὢὣὠὣὪὦὯὬὯὬὨ> completeRewards)
+                yield return DailySend(t, "宾果开 " + count + " 格", EvCall("宾果开格", () => ὡὥὣὩὨὩὡὯὬὯὣ.ὨὩὮὥὯὦὤὦὦὯὦ(scheduleId, count, consume,
+                    delegate(MiniGameBingoDBInfo before, IList<int> openIndex, IList<MiniGameBingoLineInfo> lines, List<ὣὦὭὠὥὯὨὧὬὦὯ> spaceRewards, List<ὣὦὭὠὥὯὨὧὬὦὯ> completeRewards)
                     {
                         try { EvAddRewards(rewards, spaceRewards); EvAddRewards(rewards, completeRewards); } catch { }
                     },
@@ -271,9 +271,9 @@ public sealed partial class GearAssistant
     {
         try
         {
-            var group = ὤὩὫὠὩὤὣὠὩὩὨ.ὣὮὡὬὤὮὧὮὮὥὤ(table.PuzzleCompleteRewardGroupId, info.ClearCount);
+            var group = ὩὥὥὦὤὧὯὮὠὢὨ.ὠὫὡὡὭὫὧὣὤὥὠ(table.PuzzleCompleteRewardGroupId, info.ClearCount);
             if (group == null) return false;
-            return ὤὩὫὠὩὤὣὠὩὩὨ.ὢὯὨὢὯὢὡὮὬὯὯ(group.PuzzleRewardgroupId, info.PuzzleOpen);
+            return ὩὥὥὦὤὧὯὮὠὢὨ.ὢὩὤὦὥὪὥὫὩὤὦ(group.PuzzleRewardgroupId, info.PuzzleOpen);
         }
         catch { return false; }
     }
@@ -285,29 +285,29 @@ public sealed partial class GearAssistant
         if (list.Count == 0) yield break;
         evFound += list.Count;
         var ids = list.Select(s => s.Id).ToList();
-        yield return DailySend(t, "刷新拼图", EvCall("刷新拼图", () => ὪὮὤὬὥὪὮὡὮὥὭ.ὮὦὬὬὬὧὫὤὫὧὪ(ids, delegate { })), true);
+        yield return DailySend(t, "刷新拼图", EvCall("刷新拼图", () => ὤὧὩὠὤὠὫὦὧὠὬ.ὩὤὭὠὬὨὨὮὢὮὬ(ids, delegate { })), true);
         if (!DailyOk()) { EvNote("拼图：查不到进度（" + (dailySent ? "服务器没回应或拒绝" : "游戏没发请求") + "）", true); yield break; }
         foreach (var schedule in list)
         {
             if (EvStop(t)) yield break;
             MiniGamePuzzleEventTable table = null;
             int maxClear = 0;
-            try { table = ὤὩὫὠὩὤὣὠὩὩὨ.ὨὦὫὪὢὫὪὧὬὬὤ(schedule.EventId); } catch { }
+            try { table = ὩὥὥὦὤὧὯὮὠὢὨ.ὥὬὢὩὢὣὢὣὫὡὠ(schedule.EventId); } catch { }
             if (table == null || table.ItemCount <= 0 || table.ColumnCount <= 0) { EvNote("拼图（活动 " + schedule.EventId + "）：读不到配置表", true); continue; }
-            try { maxClear = ὤὩὫὠὩὤὣὠὩὩὨ.ὡὢὦὯὡὫὮὠὠὯὫ(table.PuzzleRewardGroupId); } catch { }
+            try { maxClear = ὩὥὥὦὤὧὯὮὠὢὨ.ὯὫὥὢὧὩὬὡὦὠὡ(table.PuzzleRewardGroupId); } catch { }
             string why;
             if (!EvItemAllowed(table.ItemType, out why)) { EvNote("拼图：" + why, true); continue; }
             string label = EvItemLabel(table.ItemType, table.ItemId);
-            var rewards = new List<ὢὣὠὣὪὦὯὬὯὬὨ>();
+            var rewards = new List<ὣὦὭὠὥὯὨὧὬὦὯ>();
             int requests = 0, opened = 0, renews = 0;
             bool stopped = false, finished = false;
             while (requests < max && !EvStop(t) && EvStillOpen(schedule))
             {
                 MiniPuzzleDBInfo info = null;
-                try { info = ὪὮὤὬὥὪὮὡὮὥὭ.ὬὪὧὢὬὡὬὠὭὬὢ(schedule.Id); } catch { }
+                try { info = ὤὧὩὠὤὠὫὦὧὠὬ.ὦὥὭὫὬὦὣὠὤὡὮ(schedule.Id); } catch { }
                 if (info == null) { EvNote("拼图（活动 " + schedule.EventId + "）：查不到进度", true); stopped = true; break; }
                 bool allDone = false;
-                try { allDone = ὤὩὫὠὩὤὣὠὩὩὨ.ὭὡὭὯὭὦὧὠὧὪὯ(table, info); } catch { }
+                try { allDone = ὩὥὥὦὤὧὯὮὠὢὨ.ὥὭὫὥὪὨὥὩὫὡὠ(table, info); } catch { }
                 if (allDone) { finished = true; break; }
                 long left = (long)table.ColumnCount * table.ColumnCount - info.PuzzleOpen.Count;
                 if (left <= 0)
@@ -316,8 +316,8 @@ public sealed partial class GearAssistant
                     if (info.ClearCount < maxClear && EvPuzzleWordDone(table, info))
                     {
                         int eventId = schedule.EventId, scheduleId = schedule.Id;
-                        yield return DailySend(t, "拼图换下一版", EvCall("拼图换版", () => ὪὮὤὬὥὪὮὡὮὥὭ.ὩὤὨὩὧὣὬὡὨὬὩ(eventId, scheduleId,
-                            delegate(MiniPuzzleDBInfo before, MiniPuzzleDBInfo after, HashSet<int> newOpen, List<ὢὣὠὣὪὦὯὬὯὬὨ> openRewards, List<ὢὣὠὣὪὦὯὬὯὬὨ> wordRewards) { })), true);
+                        yield return DailySend(t, "拼图换下一版", EvCall("拼图换版", () => ὤὧὩὠὤὠὫὦὧὠὬ.ὦὪὦὦὨὪὨὥὦὥὥ(eventId, scheduleId,
+                            delegate(MiniPuzzleDBInfo before, MiniPuzzleDBInfo after, HashSet<int> newOpen, List<ὣὦὭὠὥὯὨὧὬὦὯ> openRewards, List<ὣὦὭὠὥὯὨὧὬὦὯ> wordRewards) { })), true);
                         if (!DailyOk()) { EvNote("拼图：换下一版没成功（" + (dailySent ? "服务器没回应或拒绝" : "游戏没发请求") + "）", true); stopped = true; break; }
                         requests++;
                         renews++;
@@ -331,8 +331,8 @@ public sealed partial class GearAssistant
                 var consume = EvConsume(table.ItemType, table.ItemId, (int)(n * table.ItemCount), out why);
                 if (consume == null) { EvNote("拼图：" + why, true); stopped = true; break; }
                 int eventId2 = schedule.EventId, scheduleId2 = schedule.Id, count = (int)n;
-                yield return DailySend(t, "拼图翻开 " + count + " 格", EvCall("拼图翻开", () => ὪὮὤὬὥὪὮὡὮὥὭ.ὫὬὪὮὩὪὬὭὪὨὪ(eventId2, scheduleId2, consume,
-                    delegate(MiniPuzzleDBInfo before, MiniPuzzleDBInfo after, HashSet<int> newOpen, List<ὢὣὠὣὪὦὯὬὯὬὨ> openRewards, List<ὢὣὠὣὪὦὯὬὯὬὨ> wordRewards)
+                yield return DailySend(t, "拼图翻开 " + count + " 格", EvCall("拼图翻开", () => ὤὧὩὠὤὠὫὦὧὠὬ.ὨὥὡὤὪὯὥὦὠὬὥ(eventId2, scheduleId2, consume,
+                    delegate(MiniPuzzleDBInfo before, MiniPuzzleDBInfo after, HashSet<int> newOpen, List<ὣὦὭὠὥὯὨὧὬὦὯ> openRewards, List<ὣὦὭὠὥὯὨὧὬὦὯ> wordRewards)
                     {
                         try { EvAddRewards(rewards, openRewards); EvAddRewards(rewards, wordRewards); } catch { }
                     })), true);
@@ -354,22 +354,22 @@ public sealed partial class GearAssistant
         if (list.Count == 0) yield break;
         evFound += list.Count;
         var ids = list.Select(s => s.Id).ToList();
-        yield return DailySend(t, "刷新轮盘", EvCall("刷新轮盘", () => ὭὡὥὯὯὣὤὬὣὠὦ.ὫὢὧὮὯὤὧὮὪὨὦ(ids, delegate { })), true);
+        yield return DailySend(t, "刷新轮盘", EvCall("刷新轮盘", () => ὨὫὫὭὡὥὧὠὪὠὬ.ὮὩὡὡὧὯὨὠὬὬὣ(ids, delegate { })), true);
         if (!DailyOk()) { EvNote("轮盘：查不到免费次数（" + (dailySent ? "服务器没回应或拒绝" : "游戏没发请求") + "）", true); yield break; }
         foreach (var schedule in list)
         {
             if (EvStop(t)) yield break;
-            var rewards = new List<ὢὣὠὣὪὦὯὬὯὬὨ>();
+            var rewards = new List<ὣὦὭὠὥὯὨὧὬὦὯ>();
             int draws = 0;
             bool stopped = false;
             while (draws < max && !EvStop(t) && EvStillOpen(schedule))
             {
                 int free = 0;
-                try { var info = ὭὡὥὯὯὣὤὬὣὠὦ.ὪὭὪὪὮὮὮὣὬὤὠ(schedule.Id); free = info == null ? 0 : info.FreeApCount; } catch { }
+                try { var info = ὨὫὫὭὡὥὧὠὪὠὬ.ὧὥὢὯὨὩὦὯὨὤὢ(schedule.Id); free = info == null ? 0 : info.FreeApCount; } catch { }
                 if (free <= 0) break;
                 int scheduleId = schedule.Id, eventId = schedule.EventId;
-                yield return DailySend(t, "轮盘免费转（第 " + (draws + 1) + " 次）", EvCall("轮盘免费转", () => ὭὡὥὯὯὣὤὬὣὠὦ.ὮὩὪὠὡὦὫὩὡὫὨ(scheduleId, eventId, Define_MiniGameRouletteDrawType.MgrbFree, 1,
-                    delegate(List<ὢὣὠὣὪὦὯὬὯὬὨ> drawRewards, List<ὢὣὠὣὪὦὯὬὯὬὨ> accumulatedRewards, List<MiniGameRouletteRewardInfo> result)
+                yield return DailySend(t, "轮盘免费转（第 " + (draws + 1) + " 次）", EvCall("轮盘免费转", () => ὨὫὫὭὡὥὧὠὪὠὬ.ὯὦὠὫὬὭὮὮὭὯὨ(scheduleId, eventId, Define_MiniGameRouletteDrawType.MgrbFree, 1,
+                    delegate(List<ὣὦὭὠὥὯὨὧὬὦὯ> drawRewards, List<ὣὦὭὠὥὯὨὧὬὦὯ> accumulatedRewards, List<MiniGameRouletteRewardInfo> result)
                     {
                         try { EvAddRewards(rewards, drawRewards); EvAddRewards(rewards, accumulatedRewards); } catch { }
                     })), true);
@@ -377,7 +377,7 @@ public sealed partial class GearAssistant
                 draws++;
                 // 防死循环：回应后免费次数没减少（缓存没更新）就停
                 int after = 0;
-                try { var info2 = ὭὡὥὯὯὣὤὬὣὠὦ.ὪὭὪὪὮὮὮὣὬὤὠ(schedule.Id); after = info2 == null ? 0 : info2.FreeApCount; } catch { }
+                try { var info2 = ὨὫὫὭὡὥὧὠὪὠὬ.ὧὥὢὯὨὩὦὯὨὤὢ(schedule.Id); after = info2 == null ? 0 : info2.FreeApCount; } catch { }
                 if (after >= free) { EvNote("轮盘：转完免费次数没减少，先停下（游戏里看一眼）", false); break; }
             }
             if (draws > 0) Got(t, "轮盘免费转 " + draws + " 次：" + EvRewardText(rewards));
@@ -386,19 +386,19 @@ public sealed partial class GearAssistant
     }
 
     // 竞速 / 跑酷 / 躲避：快速完成能领到几档奖励（照抄游戏界面的算法；0 档时游戏只弹提示、不发请求）
-    static int EvQuickRewardRows(ὧὥὦὩὬὩὤὭὬὧὫ clearType, PackEventMiniGameTable table, MiniGameDBInfo info)
+    static int EvQuickRewardRows(ὤὧὫὠὧὫὫὩὦὨὫ clearType, PackEventMiniGameTable table, MiniGameDBInfo info)
     {
         try
         {
-            var rows = ὧὤὨὤὬὥὠὭὦὮὢ.ὭὣὡὭὩὧὢὤὬὣὫ(table.MiniGameRewardGroupId);
+            var rows = ὫὢὢὡὧὡὦὢὮὨὧ.ὥὪὣὡὯὥὮὭὢὫὫ(table.MiniGameRewardGroupId);
             if (rows == null) return 0;
             int last = info.LastRewardPoint, best = info.BestRecordValue, count = 0;
             foreach (var row in rows)
             {
                 int point = row.Point;
-                if (clearType == ὧὥὦὩὬὩὤὭὬὧὫ.Racing) { if (last > point || best < point) continue; }
-                else if (clearType == ὧὥὦὩὬὩὤὭὬὧὫ.Run) { point = row.Point * 1000; if (last < point && best > point) continue; }
-                else if (clearType == ὧὥὦὩὬὩὤὭὬὧὫ.Dodge) { point = row.Point * 1000; if (last > point || best < point) continue; }
+                if (clearType == ὤὧὫὠὧὫὫὩὦὨὫ.Racing) { if (last > point || best < point) continue; }
+                else if (clearType == ὤὧὫὠὧὫὫὩὦὨὫ.Run) { point = row.Point * 1000; if (last < point && best > point) continue; }
+                else if (clearType == ὤὧὫὠὧὫὫὩὦὨὫ.Dodge) { point = row.Point * 1000; if (last > point || best < point) continue; }
                 else continue;
                 count++;
             }
@@ -412,17 +412,17 @@ public sealed partial class GearAssistant
     {
         var racing = new List<EventScheduleDBInfo>();
         var running = new List<EventScheduleDBInfo>();
-        var types = new Dictionary<int, ὧὥὦὩὬὩὤὭὬὧὫ>();
+        var types = new Dictionary<int, ὤὧὫὠὧὫὫὩὦὨὫ>();
         var tables = new Dictionary<int, PackEventMiniGameTable>();
         int other = 0;
         foreach (var schedule in EvSchedules(Define_EventType.EventMiniGame))
         {
             PackEventMiniGameTable table = null;
-            try { table = ὧὤὨὤὬὥὠὭὦὮὢ.ὯὠὨὮὣὭὣὨὧὢὭ(schedule.EventId); } catch { }
+            try { table = ὫὢὢὡὧὡὦὢὮὨὧ.ὪὪὮὢὥὠὧὡὧὬὥ(schedule.EventId); } catch { }
             if (table == null) continue;
-            var clearType = (ὧὥὦὩὬὩὤὭὬὧὫ)table.EventClearType;
-            if (clearType == ὧὥὦὩὬὩὤὭὬὧὫ.Racing) racing.Add(schedule);
-            else if (clearType == ὧὥὦὩὬὩὤὭὬὧὫ.Run || clearType == ὧὥὦὩὬὩὤὭὬὧὫ.Dodge) running.Add(schedule);
+            var clearType = (ὤὧὫὠὧὫὫὩὦὨὫ)table.EventClearType;
+            if (clearType == ὤὧὫὠὧὫὫὩὦὨὫ.Racing) racing.Add(schedule);
+            else if (clearType == ὤὧὫὠὧὫὫὩὦὨὫ.Run || clearType == ὤὧὫὠὧὫὫὩὦὨὫ.Dodge) running.Add(schedule);
             else { other++; continue; }
             types[schedule.Id] = clearType;
             tables[schedule.Id] = table;
@@ -438,24 +438,24 @@ public sealed partial class GearAssistant
             if (list.Count == 0) continue;
             var ids = list.Select(s => s.Id).ToList();
             string kind = pass == 0 ? "竞速小游戏" : "跑酷 / 躲避小游戏";
-            if (pass == 0) yield return DailySend(t, "刷新" + kind, EvCall("刷新" + kind, () => ὥὠὢὠὩὤὭὪὩὭὦ.ὣὯὡὨὥὯὫὧὠὥὬ(ids, delegate { })), true);
-            else yield return DailySend(t, "刷新" + kind, EvCall("刷新" + kind, () => ὥὠὢὠὩὤὭὪὩὭὦ.ὠὮὦὠὧὪὣὩὧὮὢ(ids, delegate { })), true);
+            if (pass == 0) yield return DailySend(t, "刷新" + kind, EvCall("刷新" + kind, () => ὡὦὥὬὠὠὥὯὤὢὯ.ὨὩὥὡὫὪὦὭὩὪὪ(ids, delegate { })), true);
+            else yield return DailySend(t, "刷新" + kind, EvCall("刷新" + kind, () => ὡὦὥὬὠὠὥὯὤὢὯ.ὦὭὫὯὫὡὩὪὮὫὬ(ids, delegate { })), true);
             if (!DailyOk()) { EvNote(kind + "：查不到纪录（" + (dailySent ? "服务器没回应或拒绝" : "游戏没发请求") + "）", true); continue; }
             foreach (var schedule in list)
             {
                 if (EvStop(t)) yield break;
                 if (!EvStillOpen(schedule)) continue;
                 MiniGameDBInfo info = null;
-                try { info = ὥὠὢὠὩὤὭὪὩὭὦ.ὦὣὧὯὭὮὮὪὠὣὧ(schedule.Id); } catch { }
+                try { info = ὡὦὥὬὠὠὥὯὤὢὯ.ὫὡὯὬὭὤὪὢὠὫὫ(schedule.Id); } catch { }
                 if (info == null) { EvNote(kind + "（活动 " + schedule.EventId + "）：没有纪录", false); continue; }
                 if (!info.IsPossibleQuickReward) { EvNote(kind + "：今天的快速完成已领过", false); continue; }
                 if (EvQuickRewardRows(types[schedule.Id], tables[schedule.Id], info) <= 0) { EvNote(kind + "：最佳纪录没有新的奖励档（先去玩一次刷新纪录）", false); continue; }
                 int scheduleId = schedule.Id;
-                if (pass == 0) yield return DailySend(t, kind + "快速完成", EvCall(kind + "快速完成", () => ὥὠὢὠὩὤὭὪὩὭὦ.ὦὬὣὦὤὩὦὪὥὨὫ(scheduleId, delegate { })), true);
-                else yield return DailySend(t, kind + "快速完成", EvCall(kind + "快速完成", () => ὥὠὢὠὩὤὭὪὩὭὦ.ὩὢὨὩὡὣὩὡὬὨὪ(scheduleId, delegate { })), true);
+                if (pass == 0) yield return DailySend(t, kind + "快速完成", EvCall(kind + "快速完成", () => ὡὦὥὬὠὠὥὯὤὢὯ.ὦὨὤὡὨὦὫὦὠὦὭ(scheduleId, delegate { })), true);
+                else yield return DailySend(t, kind + "快速完成", EvCall(kind + "快速完成", () => ὡὦὥὬὠὠὥὯὤὢὯ.ὥὨὬὨὫὬὨὬὧὪὯ(scheduleId, delegate { })), true);
                 if (!DailyOk()) { EvNote(kind + "：快速完成没成功（" + (dailySent ? "服务器没回应或拒绝" : "游戏没发请求") + "）", true); continue; }
                 // 游戏的回应处理只把奖励给弹窗看，这里从回应数据里再读一遍奖励明细
-                var rewards = new List<ὢὣὠὣὪὦὯὬὯὬὨ>();
+                var rewards = new List<ὣὦὭὠὥὯὨὧὬὦὯ>();
                 try
                 {
                     if (dailyReply != null && dailyReply.Data != null)
@@ -463,7 +463,7 @@ public sealed partial class GearAssistant
                         RewardDBInfoBundle bundle = pass == 0
                             ? MiniGameFieldQuickRewardResponse.Parser.ParseFrom(dailyReply.Data).RewardInfoBundle
                             : MiniGameRunQuickRewardResponse.Parser.ParseFrom(dailyReply.Data).RewardInfoBundle;
-                        if (bundle != null) ὥὢὢὥὪὫὪὤὪὥὨ.ὬὧὫὧὯὬὢὭὨὥὤ(bundle, ref rewards);
+                        if (bundle != null) ὪὩὦὬὦὭὯὫὥὦὭ.ὡὩὢὬὩὯὭὠὧὨὢ(bundle, ref rewards);
                     }
                 }
                 catch { }
@@ -480,21 +480,21 @@ public sealed partial class GearAssistant
         bool stale = true;
         try
         {
-            long end = ὡὨὠὤὮὨὦὢὩὫὫ.ὦὭὬὭὪὤὭὡὦὢὢ;
-            stale = end <= 0 || ὭὩὪὮὧὢὡὫὯὩὬ.ὢὥὤὤὣὥὭὫὬὫὣ.Now().Ticks > end;
+            long end = ὫὤὬὮὡὣὯὮὮὩὮ.ὬὫὥὤὦὨὤὭὦὣὢ;
+            stale = end <= 0 || ὥὠὧὣὧὬὮὢὨὢὭ.ὡὡὫὣὢὯὣὬὭὭὤ.Now().Ticks > end;
         }
         catch { }
         if (stale)
         {
-            yield return DailySend(t, "刷新今日任务", EvCall("刷新今日任务", () => ὡὨὠὤὮὨὦὢὩὫὫ.ὩὨὧὤὨὩὥὢὧὪὭ(delegate { })), true);
+            yield return DailySend(t, "刷新今日任务", EvCall("刷新今日任务", () => ὫὤὬὮὡὣὯὮὮὩὮ.ὬὩὩὭὪὯὣὭὦὫὪ(delegate { })), true);
             if (!DailyOk()) { t.Result = "今日任务查不到（任务板没开放或服务器没回应）"; yield break; }
         }
         int limit = 0, remain = 0, doing = 0;
         try
         {
-            limit = ὯὦὥὭὠὣὠὩὯὭὧ.ὬὭὡὦὪὯὮὩὭὠὣ;
-            remain = ὡὨὠὤὮὨὦὢὩὫὫ.ὥὮὧὧὨὧὬὩὣὤὠ;
-            var list = ὡὨὠὤὮὨὦὢὩὫὫ.ὧὦὭὫὯὩὬὭὩὦὧ;
+            limit = ὭὣὫὢὬὡὪὫὤὫὤ.ὧὧὣὪὪὯὠὬὫὭὥ;
+            remain = ὫὤὬὮὡὣὯὮὮὩὮ.ὠὤὠὬὫὬὫὭὫὣὠ;
+            var list = ὫὤὬὮὡὣὯὮὮὩὮ.ὮὨὤὥὣὨὩὬὥὯὩ;
             doing = list == null ? 0 : list.Count;
         }
         catch (Exception error) { t.Result = "读今日任务出错：" + error.Message; yield break; }
@@ -514,9 +514,9 @@ public sealed partial class GearAssistant
     {
         try
         {
-            int floor = ὩὭὩὠὧὬὫὬὡὩὥ.ὤὧὤὧὠὡὣὡὫὫὨ;
+            int floor = ὧὫὦὬὯὫὧὬὩὮὨ.ὢὦὯὪὢὦὫὮὠὧὮ;
             int top = 0;
-            try { top = ὪὦὢὭὦὤὥὣὪὧὬ.ὥὬὢὬὬὠὫὢὫὩὥ(); } catch { }
+            try { top = ὤὨὤὧὮὫὤὨὬὥὫ.ὣὯὪὬὬὫὯὯὦὢὫ(); } catch { }
             if (top > 0 && floor > top) floor = top;
             return floor < 0 ? 0 : floor;
         }
@@ -527,34 +527,34 @@ public sealed partial class GearAssistant
     static string RogueQuickClearDiag()
     {
         var parts = new List<string>();
-        try { parts.Add("可快速通关层 MaxRewardLevel=" + ὩὭὩὠὧὬὫὬὡὩὥ.ὤὧὤὧὠὡὣὡὫὫὨ); } catch { parts.Add("MaxRewardLevel 读不到"); }
-        try { parts.Add("最高挑战层 MaxTryLevel=" + ὩὭὩὠὧὬὫὬὡὩὥ.ὡὨὧὨὤὢὮὨὮὥὡ); } catch { }
-        try { parts.Add("上次层 Level=" + ὩὭὩὠὧὬὫὬὡὩὥ.ὫὬὥὩὯὬὬὯὤὦὤ); } catch { }
-        try { parts.Add("配置表最高层=" + ὪὦὢὭὦὤὥὣὪὧὬ.ὥὬὢὬὬὠὫὢὫὩὥ()); } catch { }
-        try { parts.Add("大厅记的层 RL_LatestPlayLevel=" + ὥὭὡὦὣὣὩὣὨὠὡ.ὣὯὪὤὢὧὢὣὧὣὤ("RL_LatestPlayLevel", 0)); } catch { }
+        try { parts.Add("可快速通关层 MaxRewardLevel=" + ὧὫὦὬὯὫὧὬὩὮὨ.ὢὦὯὪὢὦὫὮὠὧὮ); } catch { parts.Add("MaxRewardLevel 读不到"); }
+        try { parts.Add("最高挑战层 MaxTryLevel=" + ὧὫὦὬὯὫὧὬὩὮὨ.ὡὥὬὬὪὥὫὢὫὬὣ); } catch { }
+        try { parts.Add("上次层 Level=" + ὧὫὦὬὯὫὧὬὩὮὨ.ὩὧὦὥὪὢὧὥὮὤὧ); } catch { }
+        try { parts.Add("配置表最高层=" + ὤὨὤὧὮὫὤὨὬὥὫ.ὣὯὪὬὬὫὯὯὦὢὫ()); } catch { }
+        try { parts.Add("大厅记的层 RL_LatestPlayLevel=" + ὠὠὫὫὤὭὡὦὧὮὯ.ὯὢὦὢὠὫὬὥὦὦὭ("RL_LatestPlayLevel", 0)); } catch { }
         try
         {
-            bool idle = ὩὭὩὠὧὬὫὬὡὩὥ.ὡὯὦὢὣὤὪὠὥὣὮ();
-            var state = ὩὭὩὠὧὬὫὬὡὩὥ.ὯὥὮὭὣὨὪὣὯὭὣ;
+            bool idle = ὧὫὦὬὯὫὧὬὩὮὨ.ὧὥὣὪὡὤὩὩὫὧὯ();
+            var state = ὧὫὦὬὯὫὧὬὩὮὨ.ὢὮὪὦὤὧὡὢὬὯὥ;
             parts.Add(idle ? "不在挑战中" : "正在挑战中（第 " + (state == null ? 0 : state.Floor) + " 层，大厅不给快速通关）");
         }
         catch { }
         try
         {
-            parts.Add("免费券=" + ὬὥὥὫὢὣὮὢὡὨὭ.ὢὮὠὫὢὦὡὮὦὮὧ(ὪὧὥὭὪὪὠὥὡὯὪ.RoguelikeTicketFree, false)
-                + "，一次 " + ὪὦὢὭὦὤὥὣὪὧὬ.ὩὪὩὯὦὢὡὣὩὦὮ.RoguelikeApCount);
+            parts.Add("免费券=" + ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(ὬὢὩὮὠὫὨὨὦὦὥ.RoguelikeTicketFree, false)
+                + "，一次 " + ὤὨὤὧὮὫὤὨὬὥὫ.ὯὢὯὩὪὭὬὣὧὥὡ.RoguelikeApCount);
         }
         catch { }
         return string.Join("，", parts.ToArray());
     }
 
     // ==================== 活动关卡扫荡后的本地 AP ====================
-    // 扫荡回应（QuickBattleResponse）不带 AP，游戏界面是自己在本地扣（EventMainBaseUI 扣货币动画结束时调 ὬὭὡὮὩὪὤὠὦὠὩ）。
+    // 扫荡回应（QuickBattleResponse）不带 AP，游戏界面是自己在本地扣（EventMainBaseUI 扣货币动画结束时调 ὯὦὪὥὡὭὮὤὢὢὧ）。
     // 一键日常不走界面，不扣的话 UserInfo 里的免费活动 AP 一直是旧值：「今天还剩」显示错，再跑一次会按旧值算次数、服务器转去扣付费 / 囤积 AP。
     // 用法：DailyEventSweep 里 DailyOk() 成功后调 EventApAfterSweep((long)count * pick.Cost)。
     static void EventApAfterSweep(long spent)
     {
         if (spent <= 0) return;
-        try { ὬὥὥὫὢὣὮὢὡὨὭ.ὬὭὡὮὩὪὤὠὦὠὩ(ὪὧὥὭὪὪὠὥὡὯὪ.FreeEventAP, spent); } catch { }
+        try { ὪὮὣὫὮὮὣὩὥὯὠ.ὯὦὪὥὡὭὮὤὢὢὧ(ὬὢὩὮὠὫὨὨὦὦὥ.FreeEventAP, spent); } catch { }
     }
 }

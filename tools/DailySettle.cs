@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 
 // 一键日常里与游戏「每日结算」界面（DailySettlementUI，「一键进行」按钮）对齐的各行共用的小工具。
-// 每行做法见 docs/planner/auto-daily.md §7；混淆名对应客户端 B709BFE5…（tools/snapshot.ps1 锁定的版本）。
+// 每行做法见 docs/planner/auto-daily.md §7；混淆名对应客户端 A7041E00…（tools/snapshot.ps1 锁定的版本）。
 public sealed partial class GearAssistant
 {
-    // 游戏领奖回调给的奖励清单（类 ὢὣὠὣὪὦὯὬὯὬὨ：ὢὩὠὡὭὢὠὤὣὭὯ = 编号，ὩὧὣὡὬὡὫὢὤὮὠ = 类型（ὪὧὥὭὪὪὠὥὡὯὪ 的整数值），
-    // ὥὫὮὦὤὮὯὡὤὡὡ = 数量）拼成「道具名×数量」，同一道具合并、按第一次出现的顺序；名字查不到写「道具 类型-编号」。
+    // 游戏领奖回调给的奖励清单（类 ὣὦὭὠὥὯὨὧὬὦὯ：ὮὯὣὨὬὮὣὨὮὭὩ = 编号，ὡὭὬὫὦὨὭὥὣὬὥ = 类型（ὬὢὩὮὠὫὨὨὦὦὥ 的整数值），
+    // ὫὭὢὯὮὥὢὧὭὧὡ = 数量）拼成「道具名×数量」，同一道具合并、按第一次出现的顺序；名字查不到写「道具 类型-编号」。
     // 清单为空或 null 返回空串；出错返回已拼好的部分。
-    static string SettleRewardText(IEnumerable<ὢὣὠὣὪὦὯὬὯὬὨ> rewards)
+    static string SettleRewardText(IEnumerable<ὣὦὭὠὥὯὨὧὬὦὯ> rewards)
     {
         if (rewards == null) return "";
         var order = new List<string>();
@@ -19,7 +19,7 @@ public sealed partial class GearAssistant
             foreach (var reward in rewards)
             {
                 if (reward == null) continue;
-                int type = reward.ὩὧὣὡὬὡὫὢὤὮὠ, id = reward.ὢὩὠὡὭὢὠὤὣὭὯ;
+                int type = reward.ὡὭὬὫὦὨὭὥὣὬὥ, id = reward.ὮὯὣὨὬὮὣὨὮὭὩ;
                 string key = type + ":" + id;
                 if (!counts.ContainsKey(key))
                 {
@@ -29,7 +29,7 @@ public sealed partial class GearAssistant
                     names[key] = name != "" ? name : "道具 " + type + "-" + id;
                 }
                 // 招募抽到的装备 / 服装在回应里数量是 0（一件一条），按 1 件计
-                counts[key] += Math.Max(1L, (long)reward.ὥὫὮὦὤὮὯὡὤὡὡ);
+                counts[key] += Math.Max(1L, (long)reward.ὫὭὢὯὮὥὢὧὭὧὡ);
             }
         }
         catch { }

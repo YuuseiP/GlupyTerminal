@@ -34,6 +34,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
 
     public event Action ShowRequested;
     public event Action FocusGameRequested;
+    public event Action<string, string, bool> BalloonRequested;   // 标题、正文、是否警告（托盘气泡，BD2App 订阅）
 
     public LocalServer(string root)
     {
@@ -277,6 +278,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             case "/api/gear-plan": if (request.Method == "POST") { SavePlan(stream, request); return; } break;
             case "/api/tactic-guide": if (request.Method == "POST") { SaveTactic(stream, request); return; } break;
             case "/api/doom-plan": if (request.Method == "POST") { SaveDoomPlan(stream, request); return; } break;
+            case "/api/craft-plan": if (request.Method == "POST") { SaveCraftPlan(stream, request); return; } break;
             case "/api/gear-ops": if (request.Method == "POST") { SaveGearOps(stream, request); return; } break;
             case "/api/daily-plan": if (request.Method == "POST") { SaveDaily(stream, request, "daily-plan", "daily-plan.json"); return; } break;
             case "/api/daily-run": if (request.Method == "POST") { SaveDaily(stream, request, "daily-run", "daily-run.json"); return; } break;
@@ -363,6 +365,44 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
         lock (fileLock) WriteAtomic(Path.Combine(account, "doom-plan.json"), request.Text);
         Post("末日之书穿戴已同步给 F10 助手：" + ((System.Collections.ICollection)members).Count + " 人");
         SendJson(stream, 200, Obj("ok", true));
+    }
+
+    // ---- 锻造清单：每个配方做几次，交给 F10 助手调游戏制作界面逐个做（captures/account/craft-plan.json） ----
+    void SaveCraftPlan(Stream stream, Request request)
+    {
+        if (request.Body.Length > 2000000) { SendJson(stream, 413, Obj("ok", false, "error", "数据过大")); return; }
+        Dictionary<string, object> data;
+        try { data = Json.Deserialize<Dictionary<string, object>>(request.Text); }
+        catch { SendJson(stream, 400, Obj("ok", false, "error", "JSON 无效")); return; }
+        object kind, items;
+        if (data == null || !data.TryGetValue("kind", out kind) || (kind as string) != "craft-plan" || !data.TryGetValue("items", out items) || !(items is object[] || items is System.Collections.ArrayList))
+        {
+            SendJson(stream, 400, Obj("ok", false, "error", "格式不符")); return;
+        }
+        long total = 0; int count = 0;
+        foreach (object item in (System.Collections.IEnumerable)items)
+        {
+            var entry = item as Dictionary<string, object>;
+            object recipeId, crafts;
+            if (entry == null || !entry.TryGetValue("recipeId", out recipeId) || !entry.TryGetValue("crafts", out crafts) || !IsWholeNumber(recipeId) || !IsWholeNumber(crafts))
+            {
+                SendJson(stream, 400, Obj("ok", false, "error", "配方格式不符")); return;
+            }
+            double c = Convert.ToDouble(crafts);
+            if (c < 0 || c > 100000) { SendJson(stream, 400, Obj("ok", false, "error", "次数超出范围")); return; }
+            total += (long)c; count++;
+        }
+        Directory.CreateDirectory(account);
+        lock (fileLock) WriteAtomic(Path.Combine(account, "craft-plan.json"), request.Text);
+        Post("锻造清单：已同步给 F10 助手（" + count + " 个配方，合计 " + total + " 次）");
+        SendJson(stream, 200, Obj("ok", true));
+    }
+
+    static bool IsWholeNumber(object v)
+    {
+        if (v is int || v is long || v is short || v is byte) return true;
+        if (v is double || v is decimal || v is float) { double d = Convert.ToDouble(v); return d == Math.Floor(d) && !double.IsInfinity(d); }
+        return false;
     }
 
     // ---- 一键升级 / 精炼 / 分解：有用的强化到满级再精炼、没用的强化到分解档位再分解，交给 F10 助手（captures/account/gear-ops.json） ----
@@ -1322,6 +1362,71 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
 
     static string Iso(DateTime time) { return time == DateTime.MinValue ? null : time.ToString("o"); }
 
+    static int IntOf(Dictionary<string, object> map, string key)
+    {
+        object value;
+        if (map == null || !map.TryGetValue(key, out value) || value == null) return 0;
+        try { return Convert.ToInt32(value); } catch { return 0; }
+    }
+
+    static Dictionary<string, object> SubMap(Dictionary<string, object> map, string key)
+    {
+        object value;
+        return map != null && map.TryGetValue(key, out value) ? value as Dictionary<string, object> : null;
+    }
+
+    // 一键日常气泡：判断要不要弹、弹什么。纯函数，不碰界面。
+    // seen = 已见过的键（summary:runId / stuck:runId|id / interrupted:startedAt|id）；seedOnly 为真时只记不弹（终端刚启动第一次读）。
+    // 返回每条 {标题, 正文, "1"=警告 / "0"=信息}。
+    static List<string[]> DailyBalloons(Dictionary<string, object> daily, DateTime now, HashSet<string> seen, bool seedOnly)
+    {
+        var result = new List<string[]>();
+        if (daily == null) return result;
+
+        var summary = SubMap(daily, "summary");
+        string runId = Str(summary, "runId");
+        if (runId != "" && seen.Add("summary:" + runId) && !seedOnly)
+        {
+            object fullValue;
+            bool full = summary.TryGetValue("full", out fullValue) && fullValue is bool && (bool)fullValue;
+            object stoppedValue;
+            bool stopped = summary.TryGetValue("stopped", out stoppedValue) && stoppedValue is bool && (bool)stoppedValue;
+            int done = IntOf(summary, "done"), already = IntOf(summary, "already"), failed = IntOf(summary, "failed");
+            DateTime endedAt = ParseTime(Str(summary, "endedAt"));
+            bool fresh = endedAt != DateTime.MinValue && (now - endedAt).TotalMinutes <= 10;
+            if (fresh && (full || failed > 0))
+            {
+                string title = failed > 0 ? "一键日常：有 " + failed + " 项失败" : stopped ? "一键日常已停止" : "一键日常做完了";
+                string body = "完成 " + done + " 项";
+                if (already > 0) body += "，已做过跳过 " + already + " 项";
+                if (failed > 0)
+                {
+                    var names = new List<string>();
+                    object list;
+                    if (summary.TryGetValue("failedNames", out list) && list is System.Collections.IEnumerable && !(list is string))
+                        foreach (object item in (System.Collections.IEnumerable)list) if (item != null) names.Add(Convert.ToString(item));
+                    body += "，失败 " + failed + " 项";
+                    if (names.Count > 0) body += "：" + string.Join("、", names.Take(5).ToArray()) + (names.Count > 5 ? "等" : "");
+                }
+                result.Add(new[] { title, body, failed > 0 ? "1" : "0" });
+            }
+        }
+
+        var stuck = SubMap(daily, "stuck");
+        if (stuck != null && seen.Add("stuck:" + Str(stuck, "runId") + "|" + Str(stuck, "id")) && !seedOnly)
+            result.Add(new[] { "一键日常可能卡住了",
+                "「" + Str(stuck, "name") + "」已经做了 " + (IntOf(stuck, "seconds") / 60) + " 分钟（上限 " + (IntOf(stuck, "limit") / 60) + " 分钟），助手没有自动停下，可以在游戏 F10 日常页看日志或点停止", "1" });
+
+        var broken = SubMap(daily, "interrupted");
+        if (broken != null && seen.Add("interrupted:" + Str(broken, "startedAt") + "|" + Str(broken, "id")) && !seedOnly)
+            result.Add(new[] { "上次一键日常意外中断",
+                "停在第 " + IntOf(broken, "index") + " 项（" + Str(broken, "name") + "）：游戏在这一项进行时关闭或崩溃了，可以重新开一轮", "0" });
+        return result;
+    }
+
+    readonly HashSet<string> dailySeen = new HashSet<string>();
+    bool dailySeeded;
+
     void Watch()
     {
         try
@@ -1391,6 +1496,17 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             // 一键日常：助手写的 daily-status.json 原样交给页面（插件没连上时也给，页面显示上次结果）
             var daily = ReadJson(Path.Combine(account, "daily-status.json"));
             status["daily"] = daily;
+            if (daily != null)
+            {
+                // 托盘气泡：终端刚启动第一次读到只记下现有的，不弹旧消息
+                foreach (var balloon in DailyBalloons(daily, DateTime.Now, dailySeen, !dailySeeded))
+                {
+                    Log(balloon[0] + "：" + balloon[1]);
+                    var handler = BalloonRequested;
+                    if (handler != null) handler(balloon[0], balloon[1], balloon[2] == "1");
+                }
+                dailySeeded = true;
+            }
             if (plugin && daily != null)
             {
                 object running;

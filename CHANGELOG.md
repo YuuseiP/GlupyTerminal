@@ -1,5 +1,22 @@
 # 更新记录 / Changelog
 
+## 0.2.0 · 2026-12-18
+
+适配更新后的游戏客户端 2.41.13；一键日常跑完有通知、有今日报表，能周常制作装备、按锻造清单制作；日常开关终端和 F10 两边同步。Support for the updated game client 2.41.13; one-click dailies now notify when done and keep a daily report, can craft the weekly gear and craft from the forge list; daily switches stay in sync between the terminal and F10.
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.2.0 · 游戏内助手插件 `AccountSnapshot.dll` 0.1.19（关掉游戏后终端会自动换上 / the terminal installs it once the game is closed）· 魂之盘决策程序（`runtime\soul\soul-decide.exe`，没有变化 / unchanged）· 便携 Node.js（`runtime\node\node.exe`）· BepInEx 5.4.22 x64 官方原版（`runtime\bepinex\`）。0.0.5 及以上会自动更新 / 0.0.5 and newer update themselves.
+
+**适配的游戏客户端 / Supported game client**：PC 版 2.41.13（`BrownDust II_Data\Managed\Assembly-CSharp.dll` SHA-256 `A7041E00131CBB213EAD8193D9FDDFF15A5B79E7B2BCCB4C16588FC9E481C9BA`）。不再支持 0.1.10 及以前适配的旧客户端 2.41.12：游戏还没更新的，请先用官方启动器更新 / The old client 2.41.12 supported up to 0.1.10 is no longer supported: if your game has not been updated yet, update it with the official launcher first.
+
+- 适配：游戏更新后被自动停用的功能（F7 快照、F10 助手、F11 自动钓鱼、一键日常、魂之盘自动打）在 2.41.13 上恢复。Supported: the features that switched themselves off after the game update (F7 snapshots, the F10 assistant, F11 auto fishing, one-click dailies, Soul Wager auto play) work again on 2.41.13.
+- 新功能：一键日常整轮跑完，终端托盘弹气泡，写明完成几项、失败几项和失败的是哪几项；单独执行某一项只在失败时弹。New: when a one-click daily run ends, the terminal shows a tray balloon with how many items finished, how many failed and which; running a single item only pops up on failure.
+- 新功能：「日常」页加「今日报表」，每项的结果、失败原因、耗时和当时的日志，保留最近 7 天。New: a "today's report" card on the daily page with each item's result, failure reason, time taken and log lines, kept for 7 days.
+- 新功能：一键日常进行中游戏被关掉或崩溃，下次启动会在 F10 和终端提示「上次停在第 N 项」；某一项超过上限时间会在日志、F10 和托盘报警（不会停下）。New: if the game closes or crashes mid-run, next start shows "last run stopped at item N" in F10 and the terminal; an item that runs too long raises an alert in the log, F10 and the tray (it is not stopped).
+- 新功能：「周常制作装备」：本周任务要求制作装备时，调游戏制作界面自己的「制作」按钮做一件材料最少的装备，本周做过就跳过。只花材料和制作要的天赋药，不花钻石和付费货币。**默认关**，在日常页打开。New: "weekly gear craft": when this week's missions ask for crafting, it crafts the cheapest piece with the game's own craft button and skips once done this week. It only spends materials and the talent potions crafting needs, never diamonds or paid currency. **Off by default**; switch it on on the daily page.
+- 新功能：「末日之书 → 锻造清单」可以「同步给 F10 助手制作」，在 F10「养成」页点开始就照清单逐个制作，材料不够会停下并写明缺什么。New: the forge list under the Doom Book page can be synced to the F10 assistant, and "按锻造清单制作" on the F10 growth page crafts it item by item, stopping and saying what is missing when materials run out.
+- 改进：日常开关终端和 F10 两边同步。以前在 F10 里拨的开关只管这一次游戏，终端上看不到；现在两边改的都写进同一份计划，另一边几秒内跟着变。Improved: daily switches are shared between the terminal and F10. A switch flipped in F10 used to apply to that game session only and was not shown in the terminal; both now write the same plan and the other side follows within seconds.
+- 已知情况：通知、今日报表、中断提示、周常制作和锻造清单制作只过了离线测试，还没在真游戏里跑过；客户端 2.41.13 上已实机确认插件加载、F10 和快照正常。Good to know: notifications, the daily report, the interruption notice, weekly crafting and forge-list crafting have only passed offline tests; on client 2.41.13 the plugin loading, F10 and snapshots have been checked in the live game.
+
 ## 0.1.10 · 2026-12-18
 
 公会战里的兰斯洛特也按攻略出手。Lancelot in guild raids now follows the guide too.

@@ -63,6 +63,7 @@ public sealed partial class GearAssistant
         }
         dailyTasks = BuildDailyTasks();
         LoadDailyDone();
+        DailyReportInit(folder);   // 报表 / 存活标记残留 / 失焦设置记录（DailyReport.cs）
         // 启动时已经存在的 daily-run.json 只记下编号不执行（防止重开游戏把旧的「开始」又跑一遍），1 分钟内写的除外
         try
         {
@@ -78,7 +79,7 @@ public sealed partial class GearAssistant
     }
 
     // 游戏发每个请求都经过这里：只在一键日常执行 / 录制时把回调包一层，记下请求名、错误码和回应数据，然后原样交还游戏处理
-    static void OnNetSend(IMessage __0, ref ὩὮὢὫὮὯὥὨὦὬὯ __1)
+    static void OnNetSend(IMessage __0, ref ὡὡὮὫὠὦὦὢὨὦὧ __1)
     {
         try
         {
@@ -214,6 +215,37 @@ public sealed partial class GearAssistant
         return "上次 " + at.ToString("MM-dd HH:mm") + "：" + task.LastResult;
     }
     DateTime dailyPlanStamp, dailyRunStamp;
+    int dailyPlanRev;   // 0.1.19：daily-plan.json 的版本号（终端和 F10 每写一次 +1），状态里报给终端，页面据此判断该不该重读 / 显示「同步中」
+
+    // 0.1.19：F10 里拨开关也写回 daily-plan.json（与终端同一份计划、同一规则：只记与默认不同的项），终端下次拉状态就一致。
+    // 读最新的文件再改（终端刚存的不会被冲掉），其余字段（options / order / tested）原样保留
+    void SaveDailyToggle(DailyTask task)
+    {
+        try
+        {
+            FollowHiddenTasks();
+            JObject plan = null;
+            try { if (File.Exists(dailyPlanPath)) plan = JObject.Parse(File.ReadAllText(dailyPlanPath)); } catch { plan = null; }
+            if (plan == null || (string)plan["kind"] != "daily-plan") plan = new JObject { { "kind", "daily-plan" } };
+            var off = new List<string>(((plan["off"] as JArray) ?? new JArray()).Select(token => (string)token).Where(id => !string.IsNullOrEmpty(id)));
+            var on = new List<string>(((plan["on"] as JArray) ?? new JArray()).Select(token => (string)token).Where(id => !string.IsNullOrEmpty(id)));
+            off.Remove(task.Id); on.Remove(task.Id);
+            if (task.Enabled != task.DefaultOn) (task.Enabled ? on : off).Add(task.Id);
+            int rev = plan["rev"] != null && plan["rev"].Type == JTokenType.Integer ? (int)plan["rev"] : 0;
+            rev = Math.Max(rev, dailyPlanRev) + 1;
+            plan["off"] = new JArray(off.ToArray());
+            plan["on"] = new JArray(on.ToArray());
+            plan["rev"] = rev;
+            plan["at"] = DateTime.UtcNow.ToString("o");
+            plan["by"] = "F10";
+            WriteAtomic(dailyPlanPath, plan.ToString());
+            dailyPlanRev = rev;
+            dailyPlanStamp = File.GetLastWriteTimeUtc(dailyPlanPath);   // 自己写的不再重读
+            DailyLog("F10 里把「" + task.Name + "」" + (task.Enabled ? "打开" : "关闭") + "，已写回一键日常设置（终端同步显示）");
+            nextDailyStatus = 0f;
+        }
+        catch (Exception error) { dailyStatus = "开关已改，但写回一键日常设置失败：" + error.Message + "（只管本次游戏）"; dailyLevel = 1; }
+    }
     string dailyNonce = "";
     List<DailyTask> dailyTasks = new List<DailyTask>();
     // 终端「顺序」（daily-plan.json 的 order，0.6.11）：列出的按列的先后，没列的按默认顺序接在后面；null = 默认顺序
@@ -290,6 +322,7 @@ public sealed partial class GearAssistant
     {
         log.LogInfo("一键日常：" + text);
         dailyRecent.Add(DateTime.Now.ToString("HH:mm:ss") + " " + text);
+        DailyItemLogLine(text);
         if (dailyRecent.Count > 40) dailyRecent.RemoveAt(0);
         try { File.AppendAllText(dailyLogPath, DateTime.Now.ToString("MM-dd HH:mm:ss") + " " + text + Environment.NewLine, new System.Text.UTF8Encoding(false)); } catch { }
     }
@@ -310,6 +343,7 @@ public sealed partial class GearAssistant
         if (sendQueue != null || doomQueue != null) return "一键穿戴正在执行";
         if (verifyKind != 0 && !dailyGearBusy) return "正在向服务器回读核对";
         if (SoulAutoRunning) return "魂之盘自动打正在进行";
+        if (craftRunning) return CraftPlanBlockText;   // F10「按锻造清单制作」在跑（DailyCraft.cs）：一键日常不能开始；放在最后，制作自己判断时去掉这一条
         return "";
     }
 
@@ -353,6 +387,8 @@ public sealed partial class GearAssistant
         dailyRejects = 0;
         dailyLevel = 0;
         dailyStartedAt = DateTime.Now;
+        dailyRunList = list;
+        DailyRunBegin(from);
         netWrap = true;
         DailyLog("开始（" + from + "）：" + (only == null ? list.Count + " 项" : "只做 " + string.Join("、", list.Select(task => task.Name).ToArray())));
         dailyStatus = "进行中…";
@@ -388,9 +424,11 @@ public sealed partial class GearAssistant
             dailyCurrent = task;
             task.State = "run";
             dailyStatus = "正在做：" + task.Name;
+            DailyItemBegin(task);
             // 领任务奖励等要等后台战斗打完（只在整轮里等；这期间一键日常不发请求，玩家进战斗 / PVP 界面也照等）
             if (dailyRunFull && BgAny() && Array.IndexOf(BattleAfterIds, task.Id) >= 0)
             {
+                DailyHoldBegin();
                 DailyLog(task.Name + "：要等后台战斗打完再做（" + BgBriefAll() + "）");
                 while (BgAny() && !dailyStopAsked)
                 {
@@ -406,7 +444,8 @@ public sealed partial class GearAssistant
                     }
                 }
                 task.Live = "";
-                if (dailyStopAsked) { task.State = "skip"; task.Result = "已停止"; continue; }
+                DailyHoldEnd(true);
+                if (dailyStopAsked) { task.State = "skip"; task.Result = "已停止"; DailyItemEnd(task); continue; }
                 DailyLog(task.Name + "：后台战斗打完了，接着做");
                 dailyStatus = "正在做：" + task.Name;
             }
@@ -431,12 +470,14 @@ public sealed partial class GearAssistant
                 {
                     // 后台战斗在打时进了战斗 / PVP 界面（玩家多半是去看战报）：先暂停，离开后从这一步接着做，不整轮停下
                     DailyLog("正在战斗（或在镜中之战 / 竞技场界面里），后台战斗还在打：一键日常先暂停在「" + task.Name + "」，离开后自动接着做");
+                    DailyHoldBegin();
                     while (block == BlockBattle && !dailyStopAsked)
                     {
                         dailyStatus = "暂停：正在战斗或在 PVP 界面里，离开后接着做「" + task.Name + "」";
                         yield return new WaitForSecondsRealtime(1f);
                         block = DailyBlock();
                     }
+                    DailyHoldEnd(false);
                     if (block == "") { DailyLog("离开了战斗 / PVP 界面，接着做「" + task.Name + "」"); dailyStatus = "正在做：" + task.Name; }
                 }
                 if (block != "")
@@ -455,6 +496,7 @@ public sealed partial class GearAssistant
             if (task.State == "bg")
             {
                 // 后台战斗已开打、转到后台盯着（DailyBattle.cs BgJobDriver）：这一行打完由它写结果和日志
+                DailyItemEnd(task);
                 yield return new WaitForSecondsRealtime(0.4f);
                 continue;
             }
@@ -462,6 +504,7 @@ public sealed partial class GearAssistant
             if (task.State == "run") { task.State = task.Done > 0 ? "done" : "none"; if (task.Result == "") task.Result = task.Done > 0 ? "完成" : "没有可做的"; }
             if (task.State == "done") RememberDailyDone(task);
             DailyLog(task.Name + "：" + task.Result);
+            DailyItemEnd(task);
             if (dailyRejects >= 3) { DailyEnd("服务器累计拒绝 3 次，整轮停下（看 daily.log）", 2); yield break; }
             yield return new WaitForSecondsRealtime(0.4f);
         }
@@ -482,6 +525,7 @@ public sealed partial class GearAssistant
     void DailyEnd(string message, int level)
     {
         dailyRunning = false;
+        DailyReportEnd(message, level);   // 摘要 / 报表 / 删存活标记（DailyReport.cs）
         if (dailyGearBusy && opsMode != 0) OpsFinish("一键日常已结束，日常里的装备处理一并停下");
         dailyGearBusy = false;
         dailyCurrent = null;
@@ -732,6 +776,7 @@ public sealed partial class GearAssistant
                     var order = data["order"] as JArray;
                     dailyOrder = order == null ? null : order.Select(token => (string)token).Where(id => !string.IsNullOrEmpty(id)).ToList();
                     ApplyDailyOrder();
+                    dailyPlanRev = data["rev"] != null && data["rev"].Type == JTokenType.Integer ? (int)data["rev"] : 0;
                     dailyPlanStamp = stamp;
                 }
             }
@@ -807,14 +852,16 @@ public sealed partial class GearAssistant
                 "startedAt", dailyStartedAt == DateTime.MinValue ? null : dailyStartedAt.ToUniversalTime().ToString("o"),
                 "endedAt", dailyEndedAt == DateTime.MinValue ? null : dailyEndedAt.ToUniversalTime().ToString("o"),
                 "build", DailyBuildHash() == "" ? null : DailyBuildHash(), // 0.6.12：本进程加载的插件 DLL 哈希前 16 位，终端据此判断是不是新版
-                "tasks", tasks, "log", new JArray(dailyRecent.ToArray()),
+                "planRev", dailyPlanRev, "tasks", tasks, "log", new JArray(dailyRecent.ToArray()),
                 "remain", dailyRemain == null ? null : new JArray(dailyRemain.ToArray()),
                 "remainAt", dailyRemainAt == DateTime.MinValue ? null : dailyRemainAt.ToUniversalTime().ToString("o"),
                 // 活动一览（助手 0.6.4，DailyEvents.cs）：活动一览 / 活动收尾两项跑过才有
                 "events", dailyEvents == null ? null : new JArray(dailyEvents.ToArray()),
                 "eventsAt", dailyEventsAt == DateTime.MinValue ? null : dailyEventsAt.ToUniversalTime().ToString("o"),
                 // 后台战斗（0.0.5 之后）：开打后转到后台、一键日常接着做别的；一轮结束后还在打的也在这里
-                "background", BgStatusJson());
+                "background", BgStatusJson(),
+                // 0.1.17：结束摘要、上次意外中断、单项超时（DailyReport.cs）
+                "summary", dailySummary, "interrupted", dailyInterrupted, "stuck", dailyStuck);
             WriteAtomic(dailyStatusPath, data.ToString());
         }
         catch (Exception error) { if (!dailyStatusFailed) { dailyStatusFailed = true; log.LogWarning("写一键日常状态失败：" + error.Message); } }
@@ -832,6 +879,7 @@ public sealed partial class GearAssistant
     // 每帧：读终端文件（3 秒一次，跟着计划轮询）、写状态（运行中 1 秒一次，平时 5 秒一次）
     void TickDaily()
     {
+        TickDailyWatch();
         if (Time.realtimeSinceStartup >= nextDailyStatus)
         {
             nextDailyStatus = Time.realtimeSinceStartup + (dailyRunning || BgAny() ? 1f : 5f);
@@ -860,9 +908,9 @@ public sealed partial class GearAssistant
         GUI.enabled = !dailyRunning;
         bool on = GUILayout.Toggle(task.Enabled, task.Enabled ? "开" : "关", sSwitch ?? GUI.skin.button);
         GUI.enabled = true;
-        if (on != task.Enabled) task.Enabled = on;
+        if (on != task.Enabled) { task.Enabled = on; SaveDailyToggle(task); }
         string name = task.Enabled ? task.Name : "<color=#a0a6b0>" + task.Name + "</color>";
-        if (task.Spends) name += "  <size=11><color=#e6b450>花行动力 / 门票</color></size>";
+        if (task.Spends) name += "  <size=11><color=#e6b450>" + (task.Id == "craftweekly" ? "花材料" : "花行动力 / 门票") + "</color></size>";
         GUILayout.Label(name, sItemName ?? GUI.skin.label, GUILayout.Width(nameW));
         GUILayout.FlexibleSpace();
         Color chipColor;
@@ -1036,13 +1084,16 @@ public sealed partial class GearAssistant
             GUI.enabled = true;
             if (!dailyRunning && block != "") GUILayout.Label("现在不能开始：" + block, Colored(CWarn, false));
             if (dailyStatus != "") GUILayout.Label(dailyStatus, Colored(dailyRunning ? CGood : dailyLevel >= 2 ? CBad : dailyLevel == 1 ? CWarn : Color.white, true));
+            string stuckText = DailyStuckText(), interruptedText = DailyInterruptedText();
+            if (stuckText != "") GUILayout.Label(stuckText, Colored(CBad, true));
+            if (interruptedText != "") GUILayout.Label(interruptedText, Colored(CAmber, false));
             foreach (var job in bgJobs.Where(j => j.Detached)) GUILayout.Label("后台：" + job.Brief(), Colored(CAmber, false));
-            GUILayout.Label("按顺序调用游戏自己的「全部领取」「扫荡」等函数，不花钻石、不抽卡、不伪造战斗；断线时自动停。镜中之战 / 竞技场开打后转到后台，一键日常接着做别的，领任务奖励前等它打完；后台在打时进战斗 / PVP 界面只暂停，离开后接着做。各项开关在格鲁菲终端「日常」页改（这里勾选只管本次游戏）。", Colored(CMuted, false));
+            GUILayout.Label("按顺序调用游戏自己的「全部领取」「扫荡」等函数，不花钻石、不抽卡、不伪造战斗；断线时自动停。镜中之战 / 竞技场开打后转到后台，一键日常接着做别的，领任务奖励前等它打完；后台在打时进战斗 / PVP 界面只暂停，离开后接着做。各项开关在这里或终端「日常」页改都行，两边同步。", Colored(CMuted, false));
         });
         Card(sCard, "项目", () =>
         {
             Heading("项目");
-            GUILayout.Label("左边胶囊是开关（这里改只管本次游戏）；「▶ 执行」只做这一项，关着的也做，用来单独测试。", Colored(CMuted, false));
+            GUILayout.Label("左边胶囊是开关（这里改会写回一键日常设置，和终端「日常」页同步）；「▶ 执行」只做这一项，关着的也做，用来单独测试。", Colored(CMuted, false));
             for (int section = 0; section < DailySections.Length; section++)
             {
                 var rows = dailyTasks.Where(task => !task.Hidden && (section == 0) == task.Ready).ToList();

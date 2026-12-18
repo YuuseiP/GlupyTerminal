@@ -370,7 +370,8 @@ globalThis.BD2Art = {
     "67804": "portrait/Mamonir_3.webp",
     "67901": "portrait/Aquila_1.webp",
     "67902": "portrait/Aquila_2.webp",
-    "68001": "portrait/Valze_1.webp"
+    "68001": "portrait/Valze_1.webp",
+    "68002": "portrait/Valze_2.webp"
   },
   "gear": {
     "10010": "equipment/icon_equipment1_1.webp",
@@ -684,6 +685,7 @@ globalThis.BD2Art = {
     "132162": "equipment/000002B7A56C0560_2607022.webp",
     "132163": "equipment/icon_equipment20067_67.webp",
     "132164": "equipment/icon_equipment20066_66.webp",
+    "132172": "equipment/icon_equipment20074_74.webp",
     "132174": "equipment/icon_equipment20071_71.webp",
     "142010": "equipment/icon_equipment20001_1.webp",
     "142011": "equipment/0000021BAC3D3FF8.webp",
@@ -757,6 +759,7 @@ globalThis.BD2Art = {
     "142162": "equipment/000002B7A56C0560_2607022.webp",
     "142163": "equipment/icon_equipment20067_67.webp",
     "142164": "equipment/icon_equipment20066_66.webp",
+    "142172": "equipment/icon_equipment20074_74.webp",
     "142174": "equipment/icon_equipment20071_71.webp",
     "232013": "equipment/icon_equipment20072_72.webp",
     "242013": "equipment/icon_equipment20072_72.webp",

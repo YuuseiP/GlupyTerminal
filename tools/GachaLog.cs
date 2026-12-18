@@ -8,15 +8,15 @@ using Proto.Net;
 using UnityEngine;
 
 // 招募记录（助手 0.5.5）：把游戏「招募 → 招募记录」里服务器给的逐次记录、每个卡池的官方概率 / 保底 / 点数、当期卡池，
-// 写成 captures/account/gacha-log.json，终端「抽卡记录」页显示并算欧非（bd2-gacha.js）。混淆名对应客户端 B709BFE5…。
-// - 只读：请求就是玩家点「招募记录」按钮时游戏发的那一个（GachaMainUI.cs:3052 → ὨὣὬὡὬὣὤὢὯὥὯ.ὦὭὠὡὢὣὡὨὪὫὣ，GachaLogRequest），
-//   参数也一样（游戏已有记录里最新一条的时间 ὧὥὮὠὡὯὫὢὣὫὫ()，没有就 0 = 全部）；回应由游戏自己解析进它的记录列表 ὩὬὧὫὧὥὠὢὤὡὠ()，助手只读这个列表。
-//   招募日程没载入时先发游戏刷新日程的请求 ὩὢὡὦὯὧὪὠὩὬὮ（同 MenuUI 推广横幅 / 每日免费招募）。
+// 写成 captures/account/gacha-log.json，终端「抽卡记录」页显示并算欧非（bd2-gacha.js）。混淆名对应客户端 A7041E00…。
+// - 只读：请求就是玩家点「招募记录」按钮时游戏发的那一个（GachaMainUI.cs:3052 → ὧὫὭὯὦὪὠὡὨὨὢ.ὩὩὤὡὡὫὭὬὫὥὠ，GachaLogRequest），
+//   参数也一样（游戏已有记录里最新一条的时间 ὮὡὫὧὦὨὥὦὧὭὢ()，没有就 0 = 全部）；回应由游戏自己解析进它的记录列表 ὭὨὭὭὩὯὪὯὩὤὩ()，助手只读这个列表。
+//   招募日程没载入时先发游戏刷新日程的请求 ὯὡὢὬὢὠὬὦὥὫὪ（同 MenuUI 推广横幅 / 每日免费招募）。
 // - 文件里的记录是累积的：服务器只给最近一段，旧记录留在文件里不删（按时间 + 卡池 + 结果去重）。
 // - 概率：卡池奖励表（GachaTable.GachaRewardId → RewardGroupTable；类型 9 = 随机箱，展开到 RandomBoxTable.RewardGroupId）逐层乘比例，
-//   与游戏「招募记录 → 概率」页同一算法（ὫὬὬὨὧὭὮὧὧὧὯ.ὢὥὧὯὫὤὬὡὦὩὨ，DropType 1 的组分母为 1）。服装按角色星级分档（c5 / c4 / c3），
+//   与游戏「招募记录 → 概率」页同一算法（ὬὢὧὯὤὮὬὬὭὯὬ.ὫὮὥὧὭὬὬὥὥὦὮ，DropType 1 的组分母为 1）。服装按角色星级分档（c5 / c4 / c3），
 //   装备按「角色星级 × 装备品级」分档（e54 = 5★角色 UR，同 GachaProbabilityGroupItem）。
-// - 保底：GachaGroupTable.FixedId → GachaFixedTable 各档保底抽数，当前计数 ὨὣὬὡὬὣὤὢὯὥὯ.ὬὨὭὢὮὯὤὦὮὫὩ（同 GachaFixedInfoButton）；
+// - 保底：GachaGroupTable.FixedId → GachaFixedTable 各档保底抽数，当前计数 ὧὫὭὯὦὪὠὡὨὨὢ.ὯὦὬὪὠὩὧὩὤὦὮ（同 GachaFixedInfoButton）；
 //   记录里 GachaFixedInfos 的 ApplySortId 标出哪一抽是保底给的（同 GachaHistoryObtainedItem.IsFixedGachaItem）。
 // - 同秒先后（0.0.3）：每日免费招募一个请求抽完所有卡池，服务器记成同一时刻、先后是乱的；新到的这种批次按招募日程顺序写 seq（MarkFreeGachaOrder），
 //   旧记录的 seq 合并时保留。终端按 seq 把保底计数连起来数（bd2-gacha.js orderLogs）。
@@ -42,7 +42,7 @@ public sealed partial class GearAssistant
     {
         try
         {
-            return UiOpen(ὨὡὨὩὪὩὦὯὣὩὣ.ὦὠὫὦὫὢὮὬὥὤὭ<GachaMainUI>()) || UiOpen(ὨὡὨὩὪὩὦὯὣὩὣ.ὦὠὫὦὫὢὮὬὥὤὭ<GachaHistoryUI>()) || UiOpen(ὨὡὨὩὪὩὦὯὣὩὣ.ὦὠὫὦὫὢὮὬὥὤὭ<GachaResultUI>());
+            return UiOpen(ὫὨὨὣὠὥὢὠὪὮὣ.ὦὭὪὪὢὨὠὩὢὬὥ<GachaMainUI>()) || UiOpen(ὫὨὨὣὠὥὢὠὪὮὣ.ὦὭὪὪὢὨὠὩὢὬὥ<GachaHistoryUI>()) || UiOpen(ὫὨὨὣὠὥὢὠὪὮὣ.ὦὭὪὪὢὨὠὩὢὬὥ<GachaResultUI>());
         }
         catch { return false; }
     }
@@ -52,7 +52,7 @@ public sealed partial class GearAssistant
     {
         try
         {
-            return UiOpen(ὨὡὨὩὪὩὦὯὣὩὣ.ὦὠὫὦὫὢὮὬὥὤὭ<GachaHistoryUI>()) || UiOpen(ὨὡὨὩὪὩὦὯὣὩὣ.ὦὠὫὦὫὢὮὬὥὤὭ<GachaResultUI>());
+            return UiOpen(ὫὨὨὣὠὥὢὠὪὮὣ.ὦὭὪὪὢὨὠὩὢὬὥ<GachaHistoryUI>()) || UiOpen(ὫὨὨὣὠὥὢὠὪὮὣ.ὦὭὪὪὢὨὠὩὢὬὥ<GachaResultUI>());
         }
         catch { return true; }
     }
@@ -121,16 +121,16 @@ public sealed partial class GearAssistant
     {
         try
         {
-            if (!ὬὥὥὫὢὣὮὢὡὨὭ.ὣὨὨὮὦὥὪὥὮὢὯ(Define_ContentOpenType.ContentUnlockGacha, 1)) { gachaStatus = "招募功能还没解锁"; return; }
+            if (!ὪὮὣὫὮὮὣὩὥὯὠ.ὬὫὨὡὢὠὡὥὢὩὥ(Define_ContentOpenType.ContentUnlockGacha, 1)) { gachaStatus = "招募功能还没解锁"; return; }
             gachaError = "";
             gachaWaiting = true;
-            bool needSchedule = ὨὣὬὡὬὣὤὢὯὥὯ.ὬὧὩὩὬὧὢὨὢὩὡ == null || ὨὣὬὡὬὣὤὢὯὥὯ.ὬὧὩὩὬὧὢὨὢὩὡ.Count <= 0 || ὨὣὬὡὬὣὤὢὯὥὯ.ὮὨὮὤὨὬὢὡὣὮὩ;
+            bool needSchedule = ὧὫὭὯὦὪὠὡὨὨὢ.ὫὥὤὪὭὮὭὫὠὯὪ == null || ὧὫὭὯὦὪὠὡὨὨὢ.ὫὥὤὪὭὮὭὫὠὯὪ.Count <= 0 || ὧὫὭὯὦὪὠὡὨὨὢ.ὠὣὬὬὬὬὣὧὪὩὧ;
             if (needSchedule)
             {
                 gachaScheduleStep = true;
                 int token = ++gachaSeq;
                 gachaWaitStart = now;
-                ὨὣὬὡὬὣὤὢὯὥὯ.ὩὢὡὦὯὧὪὠὩὬὮ(() => { gachaRepliedSeq = token; });
+                ὧὫὭὯὦὪὠὡὨὨὢ.ὯὡὢὬὢὠὬὦὥὫὪ(() => { gachaRepliedSeq = token; });
                 return;
             }
             SendGachaLog(now);
@@ -150,10 +150,10 @@ public sealed partial class GearAssistant
         int token = ++gachaSeq;
         gachaWaitStart = now;
         long last = 0;
-        try { last = ὨὣὬὡὬὣὤὢὯὥὯ.ὧὥὮὠὡὯὫὢὣὫὫ(); } catch { }
+        try { last = ὧὫὭὯὦὪὠὡὨὨὢ.ὮὡὫὧὦὨὥὦὧὭὢ(); } catch { }
         try
         {
-            ὨὣὬὡὬὣὤὢὯὥὯ.ὦὭὠὡὢὣὡὨὪὫὣ(last, () => { gachaRepliedSeq = token; });
+            ὧὫὭὯὦὪὠὡὨὨὢ.ὩὩὤὡὡὫὭὬὫὥὠ(last, () => { gachaRepliedSeq = token; });
         }
         catch (Exception error)
         {
@@ -175,21 +175,21 @@ public sealed partial class GearAssistant
         {
             if (type == 11)
             {
-                var costume = ὠὥὪὩὭὪὩὧὧὨὬ.ὣὮὬὪὨὮὣὧὢὪὢ(id);
+                var costume = ὥὩὭὯὯὠὤὦὩὣὯ.ὫὥὫὭὭὭὤὬὫὠὨ(id);
                 if (costume != null)
                 {
-                    var character = ὫὡὩὤὭὠὦὯὦὤὠ.ὬὯὯὫὭὦὢὦὠὦὥ(costume.UseUniqueCharId);
+                    var character = ὠὤὫὠὪὢὭὢὯὫὬ.ὥὨὨὠὢὯὬὧὡὮὩ(costume.UseUniqueCharId);
                     if (character != null) { info["grade"] = character.Grade; info["char"] = SafeLabel(character.CharNameTextId); }
                     if ((string)info["name"] == "") info["name"] = SafeLabel(costume.CostumeNameTextId);
                 }
             }
             else if (type == 10)
             {
-                var equip = ὬὣὣὩὡὯὧὪὪὤὫ.ὡὫὩὫὪὥὢὩὣὨὮ(id);
+                var equip = ὭὭὡὥὠὭὬὥὫὪὥ.ὯὭὫὧὢὪὣὡὬὧὥ(id);
                 if (equip != null)
                 {
-                    info["egrade"] = equip.ὪὡὭὥὨὯὦὢὯὫὬ;
-                    var character = ὫὡὩὤὭὠὦὯὦὤὠ.ὬὯὯὫὭὦὢὦὠὦὥ(equip.ὧὧὫὢὤὭὤὢὭὭὢ);
+                    info["egrade"] = equip.ὧὦὦὦὬὯὡὪὬὬὣ;
+                    var character = ὠὤὫὠὪὢὭὢὯὫὬ.ὥὨὨὠὢὯὬὧὡὮὩ(equip.ὦὬὠὡὩὧὫὭὥὬὬ);
                     if (character != null) { info["grade"] = character.Grade; info["char"] = SafeLabel(character.CharNameTextId); }
                 }
             }
@@ -209,11 +209,11 @@ public sealed partial class GearAssistant
         return "o";
     }
 
-    // 与游戏 ὫὬὬὨὧὭὮὧὧὧὯ.ὢὥὧὯὫὤὬὡὦὩὨ 同一算法：类型 9 的随机箱展开到它的奖励组，按比例逐层相乘
+    // 与游戏 ὬὢὧὯὤὮὬὬὭὯὬ.ὫὮὥὧὭὬὬὥὥὦὮ 同一算法：类型 9 的随机箱展开到它的奖励组，按比例逐层相乘
     void GachaWalkReward(int rewardId, double weight, int depth, Dictionary<string, double> buckets, int pickupId, double[] pickup)
     {
         if (depth > 8 || weight <= 0) return;
-        var group = ὫὬὬὨὧὭὮὧὧὧὯ.ὤὤὯὡὦὮὬὠὣὦὪ(rewardId);
+        var group = ὬὢὧὯὤὮὬὬὭὯὬ.ὯὪὪὢὤὦὨὮὩὩὥ(rewardId);
         if (group == null) return;
         double denominator = group.DropType == 1 ? 1.0 : group.Ratio.Sum();
         if (denominator <= 0) return;
@@ -225,8 +225,8 @@ public sealed partial class GearAssistant
             if (p <= 0) continue;
             if (type == 9)
             {
-                var box = ὫὬὬὨὧὭὮὧὧὧὯ.ὧὫὢὢὥὯὦὮὥὥὫ(id);
-                if (box != null) GachaWalkReward(box.ὣὪὫὩὥὢὪὦὠὥὪ, p, depth + 1, buckets, pickupId, pickup);
+                var box = ὬὢὧὯὤὮὬὬὭὯὬ.ὫὨὮὡὨὤὯὮὦὮὤ(id);
+                if (box != null) GachaWalkReward(box.ὣὣὨὦὭὠὦὪὪὭὣ, p, depth + 1, buckets, pickupId, pickup);
                 continue;
             }
             string key = GachaGradeKey(type, id);
@@ -245,7 +245,7 @@ public sealed partial class GearAssistant
         pool = J("id", groupId);
         try
         {
-            var group = ὫὣὡὢὬὧὣὥὯὠὠ.ὮὠὣὬὫὢὪὨὯὧὬ(groupId);
+            var group = ὡὢὫὦὡὢὠὪὩὢὦ.ὧὡὮὤὥὭὪὤὩὪὬ(groupId);
             if (group == null) { pool["missing"] = true; gachaPoolCache[groupId] = pool; return pool; }
             pool["name"] = SafeLabel(group.GachaNameTextId);
             pool["type"] = group.GachaType;            // Define_GachaType：0 联合 / 1 服装 / 2 装备
@@ -265,8 +265,8 @@ public sealed partial class GearAssistant
                 pool["pickupChar"] = info["char"];
                 pool["pickupGrade"] = info["grade"];
             }
-            var one = group.OneTimeGachaId > 0 ? ὫὣὡὢὬὧὣὥὯὠὠ.ὭὦὣὣὢὤὯὥὢὪὭ(group.OneTimeGachaId) : null;
-            var ten = group.TenTimeGachaId > 0 ? ὫὣὡὢὬὧὣὥὯὠὠ.ὭὦὣὣὢὤὯὥὢὪὭ(group.TenTimeGachaId) : null;
+            var one = group.OneTimeGachaId > 0 ? ὡὢὫὦὡὢὠὪὩὢὦ.ὦὬὫὠὯὯὠὥὣὡὯ(group.OneTimeGachaId) : null;
+            var ten = group.TenTimeGachaId > 0 ? ὡὢὫὦὡὢὠὪὩὢὦ.ὦὬὫὠὯὯὠὥὣὡὯ(group.TenTimeGachaId) : null;
             // tickets：这一档能用的招募券（GachaTable.GachaTicketId，道具类型 8；游戏先用券、券不够一次的再扣钻石，同 GachaMainUI 购买确认）
             if (one != null) pool["one"] = J("id", one.Id, "count", one.GachaCount, "priceType", one.PriceType, "priceId", one.PriceId, "price", one.PriceCount, "freeDay", one.FreeCountDay, "tickets", GachaTickets(one));
             if (ten != null) pool["ten"] = J("id", ten.Id, "count", ten.GachaCount, "priceType", ten.PriceType, "priceId", ten.PriceId, "price", ten.PriceCount, "tickets", GachaTickets(ten));
@@ -287,7 +287,7 @@ public sealed partial class GearAssistant
             }
             if (group.FixedId > 0)
             {
-                var fixedTable = ὫὣὡὢὬὧὣὥὯὠὠ.ὩὫὦὮὫὣὮὯὨὩὢ(group.FixedId);
+                var fixedTable = ὡὢὫὦὡὢὠὪὩὢὦ.ὭὪὨὪὦὡὯὥὧὬὪ(group.FixedId);
                 if (fixedTable != null)
                     pool["pityMax"] = J("c4", fixedTable.G4CostumeFixedCount, "c5", fixedTable.G5CostumeFixedCount, "eSR", fixedTable.G3EquipFixedCount, "eUR", fixedTable.G4EquipFixedCount, "reset", fixedTable.IsResetFixedCount);
             }
@@ -308,7 +308,7 @@ public sealed partial class GearAssistant
     JObject GachaPool(int groupId)
     {
         var pool = (JObject)GachaPoolStatic(groupId).DeepClone();
-        try { pool["points"] = ὨὣὬὡὬὣὤὢὯὥὯ.ὣὦὬὥὣὠὠὧὣὪὤ(groupId); } catch { }
+        try { pool["points"] = ὧὫὭὯὦὪὠὡὨὨὢ.ὨὢὣὪὫὢὠὦὢὦὣ(groupId); } catch { }
         int fixedId = pool["fixedId"] == null ? 0 : (int)pool["fixedId"];
         var max = pool["pityMax"] as JObject;
         if (fixedId > 0 && max != null)
@@ -317,7 +317,7 @@ public sealed partial class GearAssistant
             for (int i = 0; i < GachaFixedKeys.Length; i++)
             {
                 if (max[GachaFixedKeys[i]] == null || (int)max[GachaFixedKeys[i]] <= 0) continue;
-                try { nowCounts[GachaFixedKeys[i]] = ὨὣὬὡὬὣὤὢὯὥὯ.ὬὨὭὢὮὯὤὦὮὫὩ(fixedId, (Define_GachaFixedType)i); } catch { }
+                try { nowCounts[GachaFixedKeys[i]] = ὧὫὭὯὦὪὠὡὨὨὢ.ὯὦὬὪὠὩὧὩὤὦὮ(fixedId, (Define_GachaFixedType)i); } catch { }
             }
             pool["pityNow"] = nowCounts;
         }
@@ -343,9 +343,9 @@ public sealed partial class GearAssistant
             foreach (var item in entry.ObtainedItems)
             {
                 if (item == null) continue;
-                int type = item.ὩὧὣὡὬὡὫὢὤὮὠ, id = item.ὢὩὠὡὭὢὠὤὣὭὯ, sort = item.ὡὭὤὡὣὥὧὭὪὤὣ;
+                int type = item.ὡὭὬὫὦὨὭὥὣὬὥ, id = item.ὮὯὣὨὬὮὣὨὮὭὩ, sort = item.ὭὨὩὬὤὯὥὠὨὣὥ;
                 var info = GachaItemInfo(type, id);
-                var row = J("sort", sort, "type", type, "id", id, "count", item.ὥὫὮὦὤὮὯὡὤὡὡ, "name", info["name"]);
+                var row = J("sort", sort, "type", type, "id", id, "count", item.ὫὭὢὯὮὥὢὧὭὧὡ, "name", info["name"]);
                 if (info["char"] != null) row["char"] = info["char"];
                 if (info["grade"] != null) row["grade"] = info["grade"];
                 if (info["egrade"] != null) row["egrade"] = info["egrade"];
@@ -357,8 +357,8 @@ public sealed partial class GearAssistant
                 ItemAutoExchangeInfo swap;
                 if (exchanged.TryGetValue(sort, out swap))
                     row["exchange"] = J("type", swap.ExchangeItemType, "id", swap.ExchangeItemId, "count", swap.ExchangeItemCount, "name", SettleItemLabel(AccountSnapshot.ItemName(swap.ExchangeItemType, swap.ExchangeItemId)));
-                if (item.ὮὯὮὬὥὤὫὧὫὯὡ != item.ὪὬὪὤὫὩὬὭὩὯὬ && (item.ὮὯὮὬὥὤὫὧὫὯὡ > 0 || item.ὪὬὪὤὫὩὬὭὩὯὬ > 0))
-                    row["upgrade"] = new JArray(item.ὮὯὮὬὥὤὫὧὫὯὡ, item.ὪὬὪὤὫὩὬὭὩὯὬ);
+                if (item.ὧὢὦὣὦὡὩὤὮὣὡ != item.ὪὨὯὡὥὦὦὭὣὥὣ && (item.ὧὢὦὣὦὡὩὤὮὣὡ > 0 || item.ὪὨὯὡὥὦὦὭὣὥὣ > 0))
+                    row["upgrade"] = new JArray(item.ὧὢὦὣὦὡὩὤὮὣὡ, item.ὪὨὯὡὥὦὦὭὣὥὣ);
                 items.Add(row);
                 keyParts.Add(type + ":" + id);
             }
@@ -376,7 +376,7 @@ public sealed partial class GearAssistant
     // （DailySettleClaim.DailyFreeGacha 与游戏 DailySettlementUI 同序）。服务器把这一批记成同一时刻、给回来的先后是乱的，
     // 而保底计数是同类卡池共用的，终端要按真实先后数「隔了几抽」：这里给本次新到的这种批次写 seq（越小越早）。
     // 只给新到的记录写：日程是现在的，刚抽完不久，卡池都还在；批次里有卡池不在当前日程就不写（终端再按别的批次推）。
-    static void MarkFreeGachaOrder(List<JObject> fresh, List<ὭὣὨὠὮὦὭὮὢὥὠ> schedules, JObject pools)
+    static void MarkFreeGachaOrder(List<JObject> fresh, List<ὪὡὮὭὭὧὨὠὨὤὫ> schedules, JObject pools)
     {
         try
         {
@@ -386,7 +386,7 @@ public sealed partial class GearAssistant
             foreach (var schedule in schedules)
             {
                 int groupId;
-                try { groupId = schedule.ὫὠὯὠὮὠὪὥὯὧὮ(); } catch { continue; }
+                try { groupId = schedule.ὪὪὡὩὡὮὫὠὬὭὯ(); } catch { continue; }
                 if (!slot.ContainsKey(groupId)) slot[groupId] = i;
                 i++;
             }
@@ -431,7 +431,7 @@ public sealed partial class GearAssistant
                     if (row["seq"] != null && row["seq"].Type == JTokenType.Integer) oldSeq[key] = (int)row["seq"];
                 }
 
-            var game = ὨὣὬὡὬὣὤὢὯὥὯ.ὩὬὧὫὧὥὠὢὤὡὠ() ?? new List<GachaHistoryLogDBInfo>();
+            var game = ὧὫὭὯὦὪὠὡὨὨὢ.ὭὨὭὭὩὯὪὯὩὤὩ() ?? new List<GachaHistoryLogDBInfo>();
             var keys = new HashSet<string>();
             var logs = new List<JObject>();
             var fresh = new List<JObject>();
@@ -458,21 +458,21 @@ public sealed partial class GearAssistant
             // 当期卡池（普通 + 阶梯），和记录里出现过的卡池
             var active = new JArray();
             var groupIds = new List<int>();
-            var schedules = new List<ὭὣὨὠὮὦὭὮὢὥὠ>();
-            try { ὨὣὬὡὬὣὤὢὯὥὯ.ὠὡὠὮὬὨὧὠὢὫὩ(ref schedules); } catch { }
+            var schedules = new List<ὪὡὮὭὭὧὨὠὨὤὫ>();
+            try { ὧὫὭὯὦὪὠὡὨὨὢ.ὪὠὢὠὬὫὬὪὤὨὤ(ref schedules); } catch { }
             foreach (var schedule in schedules)
             {
-                int groupId = schedule.ὫὠὯὠὮὠὪὥὯὧὮ();
-                var db = ὨὣὬὡὬὣὤὢὯὥὯ.ὩὠὪὩὯὭὩὤὮὭὮ(groupId);
+                int groupId = schedule.ὪὪὡὩὡὮὫὠὬὭὯ();
+                var db = ὧὫὭὯὦὪὠὡὨὨὢ.ὬὨὯὧὫὪὯὤὤὪὣ(groupId);
                 active.Add(J("group", groupId, "start", db == null ? 0 : db.StartTime, "end", db == null ? 0 : db.EndTime));
                 if (!groupIds.Contains(groupId)) groupIds.Add(groupId);
             }
-            var steps = new List<ὭὣὨὠὮὦὭὮὢὥὠ>();
-            try { ὨὣὬὡὬὣὤὢὯὥὯ.ὫὢὫὦὣὮὣὨὧὧὩ(ref steps); } catch { }
+            var steps = new List<ὪὡὮὭὭὧὨὠὨὤὫ>();
+            try { ὧὫὭὯὦὪὠὡὨὨὢ.ὧὮὩὥὢὣὨὣὢὠὩ(ref steps); } catch { }
             foreach (var schedule in steps)
             {
                 int groupId;
-                try { groupId = schedule.ὫὠὯὠὮὠὪὥὯὧὮ(); } catch { continue; }
+                try { groupId = schedule.ὪὪὡὩὡὮὫὠὬὭὯ(); } catch { continue; }
                 active.Add(J("group", groupId, "stepUp", true, "start", 0, "end", 0));
                 if (!groupIds.Contains(groupId)) groupIds.Add(groupId);
             }
@@ -484,7 +484,7 @@ public sealed partial class GearAssistant
             var totals = new JArray();
             try
             {
-                foreach (var total in ὨὣὬὡὬὣὤὢὯὥὯ.ὪὤὬὮὣὢὢὩὫὦὭ() ?? new List<GachaTotalCountInfo>())
+                foreach (var total in ὧὫὭὯὦὪὠὡὨὨὢ.ὭὮὥὣὫὧὦὢὡὩὡ() ?? new List<GachaTotalCountInfo>())
                     totals.Add(J("logType", (int)total.GachaLogType, "c5p", total.Char5PickUpCostume, "c5", total.Char5Costume, "c4", total.Char4Costume, "c3", total.Char3Costume,
                         "e54p", total.Char5PickUpEquip4, "e54", total.Char5Equip4, "e53", total.Char5Equip3, "e44", total.Char4Equip4, "e43", total.Char4Equip3, "e42", total.Char4Equip2,
                         "e34", total.Char3Equip4, "e33", total.Char3Equip3, "e32", total.Char3Equip2));
@@ -494,7 +494,7 @@ public sealed partial class GearAssistant
             long mileage = -1, equipMileage = -1;
             try
             {
-                var user = (UserDBInfo)AccountSnapshot.Prop(AccountMgr, "ὮὬὩὠὩὥὫὢὤὡὠ");
+                var user = (UserDBInfo)AccountSnapshot.Prop(AccountMgr, "ὪὨὪὩὮὨὧὮὩὦὧ");
                 if (user != null) { mileage = user.Mileage; equipMileage = user.EquipMileage; }
             }
             catch { }

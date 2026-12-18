@@ -21,14 +21,14 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("格鲁菲终端")]
 [assembly: AssemblyProduct("格鲁菲终端")]
 [assembly: AssemblyCopyright("Copyright © 2026 YuuseiP")]
-[assembly: AssemblyVersion("0.1.10.0")]
-[assembly: AssemblyFileVersion("0.1.10.0")]
-[assembly: AssemblyInformationalVersion("0.1.10")]
+[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyFileVersion("0.2.0.0")]
+[assembly: AssemblyInformationalVersion("0.2.0")]
 
 public static class Program
 {
     // 0.0.1 = 首个公开版（内部开发版号到 0.6.2 为止，之后按公开版号继续）
-    public const string AppVersion = "0.1.10"; // 版本号只改这里（同时改上面的 AssemblyVersion）
+    public const string AppVersion = "0.2.0"; // 版本号只改这里（同时改上面的 AssemblyVersion）
     public static string Root, Runtime;
 
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
@@ -178,6 +178,8 @@ public sealed class AppForm : Form
         VisibleChanged += (s, e) => { server.WindowHidden = !Visible; };
         if (startHidden) { Opacity = 0; trayHintShown = true; }   // --tray：先透明显示一下（WebView2 要窗口句柄），Shown 里马上缩回托盘
         server.FocusGameRequested += () => { try { BeginInvoke((Action)FocusGame); } catch { } };
+        // 一键日常结束 / 卡住 / 意外中断：托盘气泡（LocalServer.DailyBalloons）
+        server.BalloonRequested += (title, body, warn) => { try { BeginInvoke((Action)(() => tray.ShowBalloonTip(8000, title, body, warn ? ToolTipIcon.Warning : ToolTipIcon.Info))); } catch { } };
         // 切到终端就请游戏里的采集器刷新快照（游戏不在前台时才采，卡的那一下落在看终端的时候；LocalServer.RequestRefresh）
         Activated += (s, e) => { if (serverOk) server.RequestRefresh(); };
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnPreferenceChanged;

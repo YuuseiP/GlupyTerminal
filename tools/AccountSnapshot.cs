@@ -15,10 +15,10 @@ using UnityEngine;
 public sealed class AccountSnapshot : BaseUnityPlugin
 {
     const string CaptureVersion = "1.3.5";
-    const string Stats = "ὬὦὬὧὡὪὤὦὠὭὪ";
-    const string Gear = "ὬὣὣὩὡὯὧὪὪὤὫ";
-    const string Account = "ὬὥὥὫὢὣὮὢὡὨὭ";
-    const string CostumeData = "ὠὥὪὩὭὪὩὧὧὨὬ";
+    const string Stats = "ὤὮὪὯὠὦὤὮὤὫὧ";
+    const string Gear = "ὭὭὡὥὠὭὬὥὫὪὥ";
+    const string Account = "ὪὮὣὫὮὮὣὩὥὯὠ";
+    const string CostumeData = "ὥὩὭὯὯὠὤὦὩὣὯ";
     const BindingFlags Static = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
     static Assembly clientAssembly;
     internal static Assembly Client
@@ -306,7 +306,7 @@ public sealed class AccountSnapshot : BaseUnityPlugin
 
     internal static string Label(int id)
     {
-        string text = (string)Call("ὦὠὢὥὥὣὪὫὡὡὮ", "ὬὯὯὥὠὬὠὠὢὠὬ", id);
+        string text = (string)Call("ὢὦὢὥὣὭὤὩὯὬὨ", "ὣὪὡὢὥὭὨὥὪὭὩ", id);
         if (String.IsNullOrWhiteSpace(text)) throw new InvalidDataException("名称未就绪：" + id);
         return text;
     }
@@ -314,16 +314,16 @@ public sealed class AccountSnapshot : BaseUnityPlugin
     static Dictionary<string, double> Panel(CharDBInfo character, object awake, List<CostumeDBInfo> costumes, int binding, List<EquipDBInfo> equipment = null)
     {
         var stats = new Dictionary<string, double>();
-        var type = Client.GetType("ὠὦὮὦὠὫὩὥὯὩὣ", true);
+        var type = Client.GetType("ὦὫὨὡὢὦὫὢὩὭὤ", true);
         foreach (var stat in Enum.GetValues(type))
         {
-            var value = (double)Call(Stats, "ὫὡὪὦὥὯὩὪὣὪὩ", stat, character.Id, character.Level,
-                equipment, 0d, 0, Enum.ToObject(Client.GetType("ὯὩὯὪὢὠὪὮὣὧὦ"), 1),
+            var value = (double)Call(Stats, "ὨὠὮὩὦὧὬὤὪὥὦ", stat, character.Id, character.Level,
+                equipment, 0d, 0, Enum.ToObject(Client.GetType("ὤὨὡὠὮὣὦὩὮὤὮ"), 1),
                 null, null, costumes, binding, null, awake, false);
             if (double.IsNaN(value) || double.IsInfinity(value)) throw new InvalidDataException("角色属性无效");
             stats.Add(stat.ToString(), value);
         }
-        stats["CST_CRITICALDAMAGERATE"] += (double)Call("ὨὣὧὣὭὪὧὥὤὭὯ", "ὢὡὥὯὡὨὢὭὦὪὭ", stats["CST_CRITICALCHANCE"], true);
+        stats["CST_CRITICALDAMAGERATE"] += (double)Call("ὫὠὠὯὥὡὦὤὫὮὠ", "ὢὮὥὦὤὩὣὫὨὪὩ", stats["CST_CRITICALCHANCE"], true);
         if (stats.Count != 9 || stats["CST_HEALTH"] <= 0) throw new InvalidDataException("角色面板不完整");
         return stats;
     }
@@ -335,20 +335,20 @@ public sealed class AccountSnapshot : BaseUnityPlugin
 
     static CostumeTable CostumeTableFor(int id)
     {
-        return (CostumeTable)Call(CostumeData, "ὣὮὬὪὨὮὣὧὢὪὢ", id);
+        return (CostumeTable)Call(CostumeData, "ὫὥὫὭὭὭὤὬὫὠὨ", id);
     }
 
     static object Costume(CostumeDBInfo costume)
     {
         var table = CostumeTableFor(costume.Id);
-        var group = (CostumeNodeGroupTable)Call(CostumeData, "ὭὠὠὥὢὨὪὥὡὥὦ", costume.Id);
-        var definitions = (List<CostumeNodeTable>)Call(CostumeData, "ὨὮὭὣὡὬὤὣὣὡὯ", costume.Id) ?? new List<CostumeNodeTable>();
+        var group = (CostumeNodeGroupTable)Call(CostumeData, "ὧὨὤὦὡὠὭὣὪὭὪ", costume.Id);
+        var definitions = (List<CostumeNodeTable>)Call(CostumeData, "ὡὭὢὣὫὫὦὭὢὣὢ", costume.Id) ?? new List<CostumeNodeTable>();
         if (costume.PotentialId.Except(definitions.Select(node => node.Id)).Any() || costume.PotentialLockId.Except(costume.PotentialId).Any()
             || (group != null && group.IsActive != 0 && definitions.Count == 0)) throw new InvalidDataException("潜能树不完整：" + costume.Id);
         var nodes = definitions.OrderBy(node => node.Id).Select(node => new {
             node.Id, type = ((Define_CostumePotentialNodeType)node.NodeType).ToString(),
             unlocked = costume.PotentialId.Contains(node.Id), disabled = costume.PotentialLockId.Contains(node.Id),
-            stat = ((Define_CharStatOption)node.StatType).ToString(), percent = node.StatType != 0 && (bool)Call(Stats, "ὢὥὢὠὨὫὡὯὥὡὥ", node.StatType), definition = node
+            stat = ((Define_CharStatOption)node.StatType).ToString(), percent = node.StatType != 0 && (bool)Call(Stats, "ὤὪὬὮὡὭὠὬὮὧὬ", node.StatType), definition = node
         }).ToArray();
         return new { instance = costume.InvenIndex.ToString(), costume.Id, table.UseUniqueCharId, name = Label(table.CostumeNameTextId), costume.Level, costume.BurstLevel,
             treeActive = group != null && group.IsActive != 0, unlockedIds = costume.PotentialId.ToArray(), disabledIds = costume.PotentialLockId.ToArray(), nodes };
@@ -356,8 +356,8 @@ public sealed class AccountSnapshot : BaseUnityPlugin
 
     static object Character(CharDBInfo character, ILookup<int, CostumeDBInfo> byCharacter, ILookup<long, EquipDBInfo> byWearer)
     {
-        var table = (CharTable)Call("ὫὡὩὤὭὠὦὯὦὤὠ", "ὩὠὩὢὫὠὡὠὥὨὦ", character.Id);
-        var awake = Call("ὡὡὣὨὬὫὤὧὨὡὯ", "ὦὣὥὮὨὣὪὢὠὯὯ", character);
+        var table = (CharTable)Call("ὠὤὫὠὪὢὭὢὯὫὬ", "ὦὬὣὢὤὥὯὣὬὦὪ", character.Id);
+        var awake = Call("ὦὡὥὤὧὭὨὬὤὣὤ", "ὪὦὦὣὤὯὤὯὢὯὤ", character);
         var stats = Panel(character, awake, new List<CostumeDBInfo>(), 0);
         var owned = byCharacter[table.UniqueCharId].ToList();
         var binding = character.ConnectPotentialCostume;
@@ -379,7 +379,7 @@ public sealed class AccountSnapshot : BaseUnityPlugin
             }
             foreach (var outfit in owned)
             {
-                var nodes = (List<CostumeNodeTable>)Call(CostumeData, "ὨὮὭὣὡὬὤὣὣὡὯ", outfit.Id);
+                var nodes = (List<CostumeNodeTable>)Call(CostumeData, "ὡὭὢὣὫὫὦὭὢὣὢ", outfit.Id);
                 if (nodes == null) continue;
                 foreach (var node in nodes.Where(entry => entry.NodeType == 1 || entry.NodeType == 2))
                 {
@@ -406,12 +406,12 @@ public sealed class AccountSnapshot : BaseUnityPlugin
     static object Components(CharTable table, int level, object awake, List<CostumeDBInfo> costumes, int binding)
     {
         var components = new Dictionary<string, object>();
-        foreach (var stat in Enum.GetValues(Client.GetType("ὠὦὮὦὠὫὩὥὯὩὣ", true)))
+        foreach (var stat in Enum.GetValues(Client.GetType("ὦὫὨὡὢὦὫὢὩὭὤ", true)))
         {
-            var baseValue = (double)Call("ὥὥὣὥὡὪὧὡὦὧὯ", "ὫὡὪὦὥὯὩὪὣὪὩ", stat, table, level);
-            var collection = Call("ὠὪὪὡὡὡὩὬὠὬὮ", "ὡὤὡὧὧὤὦὮὧὧὢ", stat);
-            var potential = Call(Stats, "ὠὫὧὢὢὨὤὪὪὨὠ", stat, table, costumes, binding, (Define_BattleModeType)0);
-            var awakening = awake == null ? null : Call("ὧὣὥὭὬὪὧὦὦὥὬ", "ὩὩὬὡὯὥὤὬὧὥὯ", awake, table.UniqueCharId, stat);
+            var baseValue = (double)Call("ὬὤὣὮὡὮὣὮὨὭὩ", "ὨὠὮὩὦὧὬὤὪὥὦ", stat, table, level);
+            var collection = Call("ὯὣὢὣὨὩὪὭὭὥὪ", "ὢὪὢὠὢὬὬὢὮὭὪ", stat);
+            var potential = Call(Stats, "ὫὤὬὩὦὭὥὤὥὣὥ", stat, table, costumes, binding, (Define_BattleModeType)0);
+            var awakening = awake == null ? null : Call("ὪὧὥὨὢὥὦὯὬὡὢ", "ὮὮὣὥὪὩὫὭὥὤὯ", awake, table.UniqueCharId, stat);
             components.Add(stat.ToString(), new { baseValue, flat = Part(collection, "Item1") + Part(potential, "Item1") + (awakening == null ? 0 : Part(awakening, "Item1")),
                 ratio = Part(collection, "Item2") + Part(potential, "Item2") + (awakening == null ? 0 : Part(awakening, "Item2")) });
         }
@@ -423,26 +423,26 @@ public sealed class AccountSnapshot : BaseUnityPlugin
         if (option == null || option.GroupId == 0) return null;
         var info = item.BaseInfo;
         var rank = info.Rank.Concat(new int[3]).ToArray();
-        double value = (double)Call(Gear, "ὩὬὧὣὪὤὮὥὥὢὠ", option, info.Level, rank[0], rank[1], rank[2]);
-        double baseValue = (double)Call(Gear, "ὩὬὧὣὪὤὮὥὥὢὠ", option, 0, 0, 0, 0);
-        bool percent = (bool)Call(Stats, "ὢὥὢὠὨὫὡὯὥὡὥ", option.Id);
-        double raw = (double)Call(Gear, "ὡὩὤὢὦὧὩὣὦὯὫ", option, info.Level, rank[0], rank[1], rank[2]);
+        double value = (double)Call(Gear, "ὨὦὭὢὪὦὫὪὪὫὮ", option, info.Level, rank[0], rank[1], rank[2]);
+        double baseValue = (double)Call(Gear, "ὨὦὭὢὪὦὫὪὪὫὮ", option, 0, 0, 0, 0);
+        bool percent = (bool)Call(Stats, "ὤὪὬὮὡὭὠὬὮὧὬ", option.Id);
+        double raw = (double)Call(Gear, "ὥὦὨὦὪὭὡὧὬὦὢ", option, info.Level, rank[0], rank[1], rank[2]);
         return new { option.Id, option.GroupId, stat = ((Define_CharStatOption)option.Id).ToString(), baseValue, value, raw, percent };
     }
 
     static object Equipment(EquipDBInfo item)
     {
         var info = item.BaseInfo;
-        var table = (EquipmentTable)Call(Gear, "ὤὯὮὭὠὢὢὪὯὪὭ", info.Id);
+        var table = (EquipmentTable)Call(Gear, "ὮὯὣὤὥὧὧὡὩὣὮ", info.Id);
         return new { instance = item.InvenIndex.ToString(), owner = item.UseChar.ToString(), info.Id, name = Label(table.ItemNameTextId), info.Level, table.Grade, table.SlotType, table.QualityType, table.PrivateUniqueCharId, table.AttackType, table.IsMonsterHunt, table.GrowthGroupId, table.RankGroupId, table.OptionRerollId, subOptionGroupIds = table.SubOptionGroupId.ToArray(), rank = info.Rank.ToArray(), item.LockFlag,
             main = info.MainOption.Select(option => Option(item, option)).ToArray(),
             sub = info.SubOption.Select(option => Option(item, option)).ToArray(),
             exclusive = Option(item, info.ResolvedPrivateOption) };
     }
 
-    // 道具名。不能直接调游戏的 ὥὢὢὥὪὫὪὤὪὥὨ.ὨὪὢὪὯὩὮὪὤὪὫ：它对不认识的类型（鱼 56、生活道具 66 等）会让游戏
+    // 道具名。不能直接调游戏的 ὪὩὦὬὦὭὯὫὥὦὭ.ὨὠὥὠὭὮὤὤὠὡὪ：它对不认识的类型（鱼 56、生活道具 66 等）会让游戏
     // 弹「Data not found exception (ItemBaseDTO …)」错误窗（助手 0.5.0 一键日常实机踩到）。
-    // 这里先走不弹窗的 ὯὦὨὮὧὠὪὨὮὥὮ(类型, 编号, out 数据)，不认识的再按游戏奖励图标函数 ὪὭὢὥὯὤὠὮὧὥὢ 的做法逐类查表（都先判空，不弹窗）。
+    // 这里先走不弹窗的 ὫὨὩὦὣὤὥὫὨὨὭ(类型, 编号, out 数据)，不认识的再按游戏奖励图标函数 ὮὦὣὣὭὤὬὢὪὯὫ 的做法逐类查表（都先判空，不弹窗）。
     internal static string ItemName(int type, int id)
     {
         try { return ItemNameSafe(type, id) ?? ""; }
@@ -452,35 +452,35 @@ public sealed class AccountSnapshot : BaseUnityPlugin
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     static string ItemNameSafe(int type, int id)
     {
-        ὦὧὬὦὢὠὧὮὩὡὢ data;
-        if (ὥὢὢὥὪὫὪὤὪὥὨ.ὯὦὨὮὧὠὪὨὮὥὮ((ὪὧὥὭὪὪὠὥὡὯὪ)type, id, out data) && data != null)
-            return ὦὠὢὥὥὣὪὫὡὡὮ.ὬὯὯὥὠὬὠὠὢὠὬ(data.ὤὤὫὦὯὨὪὨὢὧὣ);
+        ὣὣὠὦὢὥὤὯὫὨὯ data;
+        if (ὪὩὦὬὦὭὯὫὥὦὭ.ὫὨὩὦὣὤὥὫὨὨὭ((ὬὢὩὮὠὫὨὨὦὦὥ)type, id, out data) && data != null)
+            return ὢὦὢὥὣὭὤὩὯὬὨ.ὣὪὡὢὥὭὨὥὪὭὩ(data.ὬὡὦὭὠὭὭὯὠὥὨ);
         switch (type)
         {
             case 56:
             {
-                FishingFishTable fish = ὮὬὮὪὣὯὩὫὨὯὢ.ὭὨὧὨὯὢὫὭὯὦὡ(id);
-                return fish != null ? ὦὠὢὥὥὣὪὫὡὡὮ.ὬὯὯὥὠὬὠὠὢὠὬ(fish.NameTextId) : "";
+                FishingFishTable fish = ὥὨὤὬὠὨὤὦὯὧὥ.ὮὢὤὠὫὦὩὡὪὯὮ(id);
+                return fish != null ? ὢὦὢὥὣὭὤὩὯὬὨ.ὣὪὡὢὥὭὨὥὪὭὩ(fish.NameTextId) : "";
             }
             case 66:
             {
-                LifeItemTable life = ὢὮὡὯὩὥὯὡὫὯὪ.ὯὭὭὤὫὧὮὣὡὡὡ(id);
-                return life != null ? ὦὠὢὥὥὣὪὫὡὡὮ.ὬὯὯὥὠὬὠὠὢὠὬ(life.NameTextId) : "";
+                LifeItemTable life = ὥὬὪὣὦὮὨὣὥὦὫ.ὢὨὥὤὣὬὪὯὫὬὣ(id);
+                return life != null ? ὢὦὢὥὣὭὤὩὯὬὨ.ὣὪὡὢὥὭὨὥὪὭὩ(life.NameTextId) : "";
             }
             case 9:   // 随机箱：背包取名走 RandomBoxTable.ItemNameRandomBoxTextId → RandomBoxTextTable；游戏自己的取表函数查不到会弹窗，先直接查原始表确认两行都在
             {
-                var raw = gamfs.Singleton<RawDataManager>.ὦὣὨὬὯὭὭὦὧὢὡ;
+                var raw = gamfs.Singleton<RawDataManager>.ὯὥὣὭὮὡὯὠὨὭὦ;
                 if (raw == null) return "";
-                RandomBoxTable box = raw.GetValueObject<RandomBoxTable>(ὤὪὭὮὢὩὩὢὤὢὪ.DB_COMMON, "RandomBoxTable", id);
+                RandomBoxTable box = raw.GetValueObject<RandomBoxTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_COMMON, "RandomBoxTable", id);
                 if (box == null || box.ItemNameRandomBoxTextId == 0) return "";
-                RandomBoxTextTable text = raw.GetValueObject<RandomBoxTextTable>(ὤὪὭὮὢὩὩὢὤὢὪ.DB_COMMON, "RandomBoxTextTable", "id", box.ItemNameRandomBoxTextId);
-                return text != null ? ὦὠὢὥὥὣὪὫὡὡὮ.ὬὩὩὠὯὦὮὦὡὧὦ(box.ItemNameRandomBoxTextId) : "";
+                RandomBoxTextTable text = raw.GetValueObject<RandomBoxTextTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_COMMON, "RandomBoxTextTable", "id", box.ItemNameRandomBoxTextId);
+                return text != null ? ὢὦὢὥὣὭὤὩὯὬὨ.ὪὣὤὮὣὮὣὥὪὡὣ(box.ItemNameRandomBoxTextId) : "";
             }
             case 25: case 65: case 67: case 74:   // 游戏函数里这几类查不到只留空、不弹窗
             {
-                ὬὮὡὭὤὥὤὦὤὭὡ icon;
+                ὩὯὩὭὨὨὬὨὯὥὣ icon;
                 string name, sprite;
-                ὥὢὢὥὪὫὪὤὪὥὨ.ὪὭὢὥὯὤὠὮὧὥὢ(type, id, out icon, out name, out sprite);
+                ὪὩὦὬὦὭὯὫὥὦὭ.ὮὦὣὣὭὤὬὢὪὯὫ(type, id, out icon, out name, out sprite);
                 return name ?? "";
             }
         }
@@ -504,22 +504,22 @@ public sealed class AccountSnapshot : BaseUnityPlugin
         return balances;
     }
 
-    // 游戏货币查询函数 ὬὥὥὫὢὣὮὢὡὨὭ.ὢὮὠὫὢὦὡὮὦὮὧ(货币类型, false)（与一键日常「今天还剩」读免费票同一个），
-    // 类型编号见客户端枚举 ὪὧὥὭὪὪὠὥὡὯὪ：救赎之塔门票 35 / 38，约会行动力 41 / 42，黄金竞技场票 52 / 53
+    // 游戏货币查询函数 ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(货币类型, false)（与一键日常「今天还剩」读免费票同一个），
+    // 类型编号见客户端枚举 ὬὢὩὮὠὫὨὨὦὦὥ：救赎之塔门票 35 / 38，约会行动力 41 / 42，黄金竞技场票 52 / 53
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     static void ExtraBalances(Dictionary<string, long> balances)
     {
         var map = new[] {
-            new KeyValuePair<string, ὪὧὥὭὪὪὠὥὡὯὪ>("救赎之塔免费门票", ὪὧὥὭὪὪὠὥὡὯὪ.RoguelikeTicketFree),
-            new KeyValuePair<string, ὪὧὥὭὪὪὠὥὡὯὪ>("救赎之塔付费门票", ὪὧὥὭὪὪὠὥὡὯὪ.RoguelikeTicketPaid),
-            new KeyValuePair<string, ὪὧὥὭὪὪὠὥὡὯὪ>("黄金竞技场免费票", ὪὧὥὭὪὪὠὥὡὯὪ.ColosseumTicketFree),
-            new KeyValuePair<string, ὪὧὥὭὪὪὠὥὡὯὪ>("黄金竞技场付费票", ὪὧὥὭὪὪὠὥὡὯὪ.ColosseumTicketPaid),
-            new KeyValuePair<string, ὪὧὥὭὪὪὠὥὡὯὪ>("约会免费行动力", ὪὧὥὭὪὪὠὥὡὯὪ.FreeDatingAP),
-            new KeyValuePair<string, ὪὧὥὭὪὪὠὥὡὯὪ>("约会储备行动力", ὪὧὥὭὪὪὠὥὡὯὪ.StackDatingAP),
+            new KeyValuePair<string, ὬὢὩὮὠὫὨὨὦὦὥ>("救赎之塔免费门票", ὬὢὩὮὠὫὨὨὦὦὥ.RoguelikeTicketFree),
+            new KeyValuePair<string, ὬὢὩὮὠὫὨὨὦὦὥ>("救赎之塔付费门票", ὬὢὩὮὠὫὨὨὦὦὥ.RoguelikeTicketPaid),
+            new KeyValuePair<string, ὬὢὩὮὠὫὨὨὦὦὥ>("黄金竞技场免费票", ὬὢὩὮὠὫὨὨὦὦὥ.ColosseumTicketFree),
+            new KeyValuePair<string, ὬὢὩὮὠὫὨὨὦὦὥ>("黄金竞技场付费票", ὬὢὩὮὠὫὨὨὦὦὥ.ColosseumTicketPaid),
+            new KeyValuePair<string, ὬὢὩὮὠὫὨὨὦὦὥ>("约会免费行动力", ὬὢὩὮὠὫὨὨὦὦὥ.FreeDatingAP),
+            new KeyValuePair<string, ὬὢὩὮὠὫὨὨὦὦὥ>("约会储备行动力", ὬὢὩὮὠὫὨὨὦὦὥ.StackDatingAP),
         };
         foreach (var pair in map)
         {
-            try { balances[pair.Key] = ὬὥὥὫὢὣὮὢὡὨὭ.ὢὮὠὫὢὦὡὮὦὮὧ(pair.Value, false); }
+            try { balances[pair.Key] = ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(pair.Value, false); }
             catch { }
         }
     }
@@ -640,15 +640,15 @@ public sealed class AccountSnapshot : BaseUnityPlugin
     static object[] Catalog()
     {
         var args = new object[] { null };
-        Call("ὮὠὭὯὨὤὢὯὠὦὡ", "ὦὥὢὠὦὦὦὪὢὢὢ", args);
+        Call("ὡὯὧὢὬὭὣὤὯὮὦ", "ὡὤὬὧὬὦὮὩὯὫὣ", args);
         var recipes = new Dictionary<int, EquipmentMakingTable>();
         var craftOdds = new Dictionary<int, object>();
         foreach (var recipe in ((List<EquipmentMakingTable>)args[0]).OrderBy(row => row.Id))
         {
-            var box = Call("ὫὬὬὨὧὭὮὧὧὧὯ", "ὧὫὢὢὥὯὦὮὥὥὫ", recipe.ResultItemId);
+            var box = Call("ὬὢὧὯὤὮὬὬὭὯὬ", "ὫὨὮὡὨὤὯὮὦὮὤ", recipe.ResultItemId);
             if (box == null) continue;
-            var groupId = box.GetType().GetField("ὣὪὫὩὥὢὪὦὠὥὪ", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).GetValue(box);
-            var rewards = (RewardGroupTable)Call("ὫὬὬὨὧὭὮὧὧὧὯ", "ὤὤὯὡὦὮὬὠὣὦὪ", groupId);
+            var groupId = box.GetType().GetField("ὣὣὨὦὭὠὦὪὪὭὣ", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).GetValue(box);
+            var rewards = (RewardGroupTable)Call("ὬὢὧὯὤὮὬὬὭὯὬ", "ὯὪὪὢὤὦὨὮὩὩὥ", groupId);
             if (rewards == null) continue;
             long totalWeight = 0;
             for (int i = 0; i < rewards.Ratio.Count; i++) totalWeight += rewards.Ratio[i];
@@ -686,18 +686,18 @@ public sealed class AccountSnapshot : BaseUnityPlugin
 
     // ---------- 珍藏集（1.3.3 起） ----------
     // 反编译确认（客户端 ef23d8ce）：
-    //   已收录记录 = ὪὩὠὢὫὧὠὮὬὢὢ.ὭὧὮὦὦὤὨὮὣὤὭ：Dictionary<分类枚举, Dictionary<图鉴表 Id, PictorialBookDBInfo>>，登录时 IntroUI 发 PictorialBookInfoRequest 拉齐，之后只增不减；
+    //   已收录记录 = ὮὬὨὮὤὣὠὩὭὢὨ.ὣὮὥὢὧὪὪὭὩὩὫ：Dictionary<分类枚举, Dictionary<图鉴表 Id, PictorialBookDBInfo>>，登录时 IntroUI 发 PictorialBookInfoRequest 拉齐，之后只增不减；
     //   分类枚举名 Character / Talent / Equipment / Cooking / Item / Alchemy / Costume；
     //   游戏里的百分比 = 已收录条数 / 图鉴表总行数（装备 / 天赋按 CensorshipManager 隐藏行剔除，食谱 / 收集品 / 炼金不剔除）；
-    //   珍藏集增益当前值 ὪὩὠὢὫὧὠὮὬὢὢ.ὤὨὡὡὣὤὣὧὣὤὨ(stat)，上限 ὬὦὬὧὡὪὤὦὠὭὪ.ὢὯὣὭὥὨὣὡὡὠὭ(stat)，显示哪几项由 ὠὪὪὡὡὡὩὬὠὬὮ.ὥὦὪὯὢὦὯὭὨὮὪ(false, 珍藏集) 决定。
+    //   珍藏集增益当前值 ὮὬὨὮὤὣὠὩὭὢὨ.ὦὮὯὫὥὦὫὡὩὪὡ(stat)，上限 ὤὮὪὯὠὦὤὮὤὫὧ.ὡὩὠὢὬὭὣὩὪὭὬ(stat)，显示哪几项由 ὯὣὢὣὨὩὪὭὭὥὪ.ὣὡὨὥὨὡὨὦὨὣὢ(false, 珍藏集) 决定。
     // 只导出没收录的条目（名称、品阶、获取途径），已收录的只给计数；任何一步失败都只记进 errors，不影响整份快照。
-    const string BookType = "ὪὩὠὢὫὧὠὮὬὢὢ";
-    const string BookOwned = "ὭὧὮὦὦὤὨὮὣὤὭ";
+    const string BookType = "ὮὬὨὮὤὣὠὩὭὢὨ";
+    const string BookOwned = "ὣὮὥὢὧὪὪὭὩὩὫ";
 
     static string SafeLabel(int id)
     {
         if (id <= 0) return "";
-        try { return (string)Call("ὦὠὢὥὥὣὪὫὡὡὮ", "ὬὯὯὥὠὬὠὠὢὠὬ", id) ?? ""; }
+        try { return (string)Call("ὢὦὢὥὣὭὤὩὯὬὨ", "ὣὪὡὢὥὭὨὥὪὭὩ", id) ?? ""; }
         catch { return ""; }
     }
 
@@ -839,8 +839,8 @@ public sealed class AccountSnapshot : BaseUnityPlugin
         object[] buffs = new object[0];
         try
         {
-            var stats = (List<Define_CharStatOption>)Call("ὠὪὪὡὡὡὩὬὠὬὮ", "ὥὦὪὯὢὦὯὭὨὮὪ", false, Define_BuffCategory.BuffCategoryCollection);
-            buffs = stats.Select(stat => (object)new { stat = stat.ToString(), current = (double)Call(BookType, "ὤὨὡὡὣὤὣὧὣὤὨ", stat), max = (double)Call(Stats, "ὢὯὣὭὥὨὣὡὡὠὭ", stat) }).ToArray();
+            var stats = (List<Define_CharStatOption>)Call("ὯὣὢὣὨὩὪὭὭὥὪ", "ὣὡὨὥὨὡὨὦὨὣὢ", false, Define_BuffCategory.BuffCategoryCollection);
+            buffs = stats.Select(stat => (object)new { stat = stat.ToString(), current = (double)Call(BookType, "ὦὮὯὫὥὦὫὡὩὪὡ", stat), max = (double)Call(Stats, "ὡὩὠὢὬὭὣὩὪὭὬ", stat) }).ToArray();
         }
         catch (Exception error) { errors.Add("珍藏集增益读取失败：" + error.Message); }
 
@@ -879,7 +879,7 @@ public sealed class AccountSnapshot : BaseUnityPlugin
             if (list.Count == 0)
             {
                 var args = new object[] { null };
-                Call("ὮὠὭὯὨὤὢὯὠὦὡ", "ὦὥὢὠὦὦὦὪὢὢὢ", args);
+                Call("ὡὯὧὢὬὭὣὤὯὮὦ", "ὡὤὬὧὬὦὮὩὯὫὣ", args);
                 list = (List<EquipmentMakingTable>)args[0] ?? new List<EquipmentMakingTable>();
                 errors.Add("配方整表读不到，改用锻造界面列表");
             }
@@ -889,12 +889,12 @@ public sealed class AccountSnapshot : BaseUnityPlugin
                 string problem = null;
                 try
                 {
-                    var box = Call("ὫὬὬὨὧὭὮὧὧὧὯ", "ὧὫὢὢὥὯὦὮὥὥὫ", recipe.ResultItemId);
+                    var box = Call("ὬὢὧὯὤὮὬὬὭὯὬ", "ὫὨὮὡὨὤὯὮὦὮὤ", recipe.ResultItemId);
                     if (box == null) problem = "没有对应的盒子道具";
                     else
                     {
-                        var groupId = box.GetType().GetField("ὣὪὫὩὥὢὪὦὠὥὪ", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).GetValue(box);
-                        var group = (RewardGroupTable)Call("ὫὬὬὨὧὭὮὧὧὧὯ", "ὤὤὯὡὦὮὬὠὣὦὪ", groupId);
+                        var groupId = box.GetType().GetField("ὣὣὨὦὭὠὦὪὪὭὣ", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).GetValue(box);
+                        var group = (RewardGroupTable)Call("ὬὢὧὯὤὮὬὬὭὯὬ", "ὯὪὪὢὤὦὨὮὩὩὥ", groupId);
                         if (group == null) problem = "没有对应的奖励组";
                         else
                         {
@@ -947,11 +947,11 @@ public sealed class AccountSnapshot : BaseUnityPlugin
     static object[] Values(int group, int level, int rank1, int rank2, int rank3)
     {
         if (group <= 0) return new object[0];
-        var rows = (List<EquipmentOptionTable>)Call(Gear, "ὦὡὤὦὩὨὬὤὤὫὮ", group);
+        var rows = (List<EquipmentOptionTable>)Call(Gear, "ὮὪὤὡὮὨὠὯὩὯὨ", group);
         return rows.Select(row => {
             var option = new EquipOptionInfo { Id = row.Id, GroupId = group };
-            double raw = (double)Call(Gear, "ὡὩὤὢὦὧὩὣὦὯὫ", option, level, rank1, rank2, rank3);
-            bool percent = (bool)Call(Stats, "ὢὥὢὠὨὫὡὯὥὡὥ", row.Id);
+            double raw = (double)Call(Gear, "ὥὦὨὦὪὭὡὧὬὦὢ", option, level, rank1, rank2, rank3);
+            bool percent = (bool)Call(Stats, "ὤὪὬὮὡὭὠὬὮὧὬ", row.Id);
             return (object)new { row.Id, row.GroupId, stat = ((Define_CharStatOption)row.Id).ToString(), weight = row.GetRatio, raw, percent, value = percent ? raw * 100 : raw };
         }).ToArray();
     }
@@ -976,13 +976,13 @@ public sealed class AccountSnapshot : BaseUnityPlugin
         // 条目数签名每轮都记（只是几次反射取值，很便宜），请求到时签名多半已稳定，不用再等 3 轮；重算放在下面的请求判断之后
         try
         {
-            var user = (UserDBInfo)Prop(Account, "ὮὬὩὠὩὥὫὢὤὡὠ");
+            var user = (UserDBInfo)Prop(Account, "ὪὨὪὩὮὨὧὮὩὦὧ");
             if (user == null || user.OwnerIndex <= 0) return;
-            var roster = (Dictionary<long, CharDBInfo>)Client.GetType(Account).GetField("ὤὣὬὣὪὧὤὨὢὠὠ", Static).GetValue(null);
-            var gear = (EquipDBInfo[])Prop("ὬὬὣὥὡὭὦὩὠὤὨ", "ὫὩὣὣὤὪὪὥὯὭὨ");
-            var outfits = (Dictionary<long, CostumeDBInfo>)Client.GetType("ὡὨὧὩὫὡὣὮὪὡὭ").GetField("ὮὤὦὨὧὢὭὥὮὫὨ", Static).GetValue(null);
+            var roster = (Dictionary<long, CharDBInfo>)Client.GetType(Account).GetField("ὢὠὫὠὥὣὩὡὨὮὦ", Static).GetValue(null);
+            var gear = (EquipDBInfo[])Prop("ὬὪὤὧὪὩὣὪὨὬὮ", "ὯὩὧὩὢὬὬὣὫὬὤ");
+            var outfits = (Dictionary<long, CostumeDBInfo>)Client.GetType("ὦὧὬὥὬὢὯὣὦὭὥ").GetField("ὣὥὬὤὩὤὦὧὮὮὢ", Static).GetValue(null);
             if (roster == null || roster.Count == 0 || gear == null || gear.Length == 0 || outfits == null || outfits.Count == 0) return;
-            var items = (List<ItemDBInfo>)Prop(Account, "ὡὣὦὬὨὠὠὩὭὫὣ");
+            var items = (List<ItemDBInfo>)Prop(Account, "ὨὢὫὣὭὬὭὭὧὨὪ");
             if (items == null) return;
             string signature = user.OwnerIndex + ":" + roster.Count + ":" + gear.Length + ":" + outfits.Count + ":" + items.Count;
             if (stable != signature) { stable = signature; passes = 0; }
@@ -1006,9 +1006,9 @@ public sealed class AccountSnapshot : BaseUnityPlugin
             var costumes = outfits.Values.OrderBy(entry => entry.InvenIndex).ToArray();
             var byCharacter = costumes.ToLookup(entry => CostumeTableFor(entry.Id).UseUniqueCharId);
             var byWearer = gear.ToLookup(entry => entry.UseChar);
-            var battleType = "ὨὣὧὣὭὪὧὥὤὭὯ";
-            var limits = new { critCap = (double)Prop(battleType, "ὡὧὥὫὫὡὪὪὡὤὢ") * 100,
-                critConversion = (double)Prop(battleType, "ὢὪὧὠὢὤὢὦὭὡὬ"), attackCap = (int)Prop(battleType, "ὮὤὩὩὡὯὨὭὢὮὬ") };
+            var battleType = "ὫὠὠὯὥὡὦὤὫὮὠ";
+            var limits = new { critCap = (double)Prop(battleType, "ὮὮὤὡὡὩὦὢὬὯὦ") * 100,
+                critConversion = (double)Prop(battleType, "ὩὡὠὡὣὡὤὬὦὭὤ"), attackCap = (int)Prop(battleType, "ὬὩὫὦὦὭὫὪὦὧὭ") };
             var snapshot = new { schema = 3, generator = CaptureVersion, client = ClientLock.Mvid, capturedAt = now, mode = "empty-equipment-list", characterCount = characters.Length, gearCount = gear.Length, costumeCount = costumes.Length,
                 costumes = costumes.Select(Costume).ToArray(), characters = characters.Select(entry => Character(entry, byCharacter, byWearer)).ToArray(), gear = gear.OrderBy(entry => entry.InvenIndex).Select(Equipment).ToArray(),
                 resources = Resources(user, items, balances), catalog = Catalog(), economy = Economy(), limits, collection = CollectionSafe(), crafting = CraftingSafe() };

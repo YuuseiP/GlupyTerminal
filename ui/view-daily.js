@@ -8,8 +8,12 @@
 // 开关和选项都以 captures/account/daily-plan.json 为准：页面打开时读一次，改了就整份写回（助手 3 秒内读到，下一轮生效）。
 // 页面上的开关不照助手报来的 enabled 显示：助手 3 秒读一次计划、平时 5 秒才写一次状态，页面 3 秒拉一次状态，
 // 照它显示的话刚拨的开关会被旧状态弹回去，这时再拨别的项还会按旧状态整份重写计划、把前一次改动冲掉（12-04 修）。
-// 助手报来的和计划不一样时，在那一项旁边标「游戏里现在：开 / 关」（助手还没读到，或在 F10 里临时改过）。
+// 0.1.19 起两边同步、只有一份真相：F10 里拨开关也写回 daily-plan.json，计划带 rev（终端和 F10 每写一次 +1），助手在状态里报 planRev。
+// 页面发现 planRev 比自己读到的新就重读计划；存的时候先读最新的再改（排队，一次一份），不会冲掉 F10 刚改的。
+// 助手报来的和计划不一样、且助手还没读到这一版（planRev 小于页面的；旧助手没有 planRev 时按存完 8 秒内算）时标「同步中」，其余时候不标。
 // 助手 0.6.4 起 daily-status.json 多 events / eventsAt（「活动一览 / 活动收尾」两项写），页面显示「活动一览」卡片。
+// 助手 0.1.17 起：顶部有「卡住 / 意外中断」警示条（daily-status.json 的 stuck / interrupted），并有「今日报表」卡片：
+// 按天、按轮列每项的结果、耗时和当时的日志，保留最近 7 天，数据来自助手写的 captures/account/daily-report.json（页面直接读，运行中 15 秒、平时 60 秒最多读一次）。
 (function () {
   'use strict';
   const h = App.h;
@@ -25,6 +29,7 @@
 
   // ---- daily-plan.json：开关（off / on，只记与默认不同的项）和选项（options）----
   let planOptions = null, planOff = null, planOn = null, planOrder = null, planTested = null, planLoad = null, planSeq = 0;
+  let planRev = 0, planSavedAt = 0, saveChain = Promise.resolve(); // 0.1.19：计划版本号、上次存的时间、存盘排队
   // 0.6.11：「活动小游戏」「活动兑换（箱子）」合成「活动兑换 / 小游戏」（eventspend）。旧计划的开关迁过来（和助手读计划的规则相同）：
   // 兑换的开关给合并项；小游戏的开关给选项 eventSpendGames（没设过才迁）；旧 id 迁完就去掉
   function migrateEventSpend(off, on, options) {
@@ -52,6 +57,7 @@
       migrateEventSpend(planOff, planOn, planOptions);
       planOrder = Array.isArray(plan?.order) ? plan.order.map(String) : null; // 0.6.11：执行顺序，没存过就是 null（助手报来的默认顺序）
       planTested = new Set(Array.isArray(plan?.tested) ? plan.tested.map(String) : []); // 待测试页点过「已实现」的项（只页面用，助手不读）
+      planRev = Number.isInteger(plan?.rev) ? plan.rev : 0;
     } catch { planOptions = planOptions ?? {}; }
   }
   // 同时有几处要读时共用一次（以前第二处直接返回，存的时候选项可能还没读到）
@@ -223,8 +229,15 @@
     'main': { title: '日常项目', sub: '按顺序做；重复执行时先查游戏状态，已经做过的自动跳过。默认开关和默认顺序是作者自己在用的一套（12-09），「恢复默认顺序」回到这个顺序' },
     'todo': { title: '未实现', sub: '旧做法，还没按你的要求逐项改好，默认关闭（可以手动打开试）' },
   };
-  async function savePlan(d, changedId, on, optionPatch, orderIds, testedPatch) {
-    if (planOff === null) await loadPlan();
+  // 一次只存一份：连着拨几项时排队，后一次在前一次写完的文件上改
+  function savePlan(...args) {
+    const job = saveChain.then(() => savePlanNow(...args));
+    saveChain = job.catch(() => {});
+    return job;
+  }
+  async function savePlanNow(d, changedId, on, optionPatch, orderIds, testedPatch) {
+    if (planLoad) await planLoad;
+    await readPlan(); // 先读最新的（F10 里可能刚改过），再在上面改
     if (planOff === null) { // 读不到计划文件（本地服务没响应）：退回按助手报来的开关算
       planOff = new Set(); planOn = new Set();
       for (const t of d?.tasks ?? []) if ((t.enabled === true) !== defaultOf(t)) (t.enabled ? planOn : planOff).add(t.id);
@@ -242,9 +255,17 @@
     // 先改页面上的，连着拨几项时后一次在前一次的基础上改；没存上再按文件读回来
     if (orderIds !== undefined) planOrder = orderIds; // undefined = 不改顺序；null = 恢复默认
     planOff = off; planOn = onSet; planOptions = options; planTested = tested; planSeq++;
-    const ok = await post('/api/daily-plan', { kind: 'daily-plan', at: new Date().toISOString(), off: [...off], on: [...onSet], options, order: planOrder, tested: [...tested] });
-    if (!ok) await loadPlan();
+    const rev = planRev + 1;
+    planRev = rev; planSavedAt = Date.now();
+    const ok = await post('/api/daily-plan', { kind: 'daily-plan', rev, at: new Date().toISOString(), by: 'terminal', off: [...off], on: [...onSet], options, order: planOrder, tested: [...tested] });
+    if (!ok) { planSavedAt = 0; await loadPlan(); }
     return ok;
+  }
+
+  // 助手还没读到页面这一版计划：新助手看 planRev，旧助手（没有 planRev）按存完 8 秒内算
+  function syncing() {
+    const d = daily();
+    return Number.isInteger(d?.planRev) ? d.planRev < planRev : Date.now() - planSavedAt < 8000;
   }
 
   const lastText = t => {
@@ -262,9 +283,9 @@
     const result = t.state === 'run' || t.state === 'bg' ? `<span class="warn-text">${esc(t.live || t.result || (t.state === 'bg' ? '在后台打…' : '正在做…'))}</span>`
       : t.state ? esc(t.result ?? '') : `<span class="faint">${esc(lastText(t))}</span>`;
     const on = isOn(t);
-    // 游戏开着、助手报来的和计划不一样：刚改的助手还没读到（3 秒读、5 秒报），或在 F10 里临时改过（只管本次游戏）
-    const live = pluginOn() && planOff !== null && (t.enabled === true) !== on
-      ? ` <span class="tag warn" title="刚改的设置助手 3 秒内读到、5 秒内报上来；一直不变多半是在游戏 F10 里临时改过（只管本次游戏）">游戏里现在：${t.enabled ? '开' : '关'}</span>` : '';
+    // 游戏开着、助手报来的和计划不一样、且助手还没读到这一版：标「同步中」（3 秒读、5 秒报）。读到了还不一样不标（以计划为准）
+    const live = pluginOn() && planOff !== null && (t.enabled === true) !== on && syncing()
+      ? ` <span class="tag warn" title="刚改的设置助手 3 秒内读到、5 秒内报上来">同步中</span>` : '';
     return `<tr class="${on ? '' : 'faint'}" data-row="${esc(t.id)}" data-group="${groupOf(t)}">
       <td><label class="switch"><input type="checkbox" data-act="daily-toggle" data-id="${esc(t.id)}" ${on ? 'checked' : ''} ${running ? 'disabled' : ''}><i></i><span>${on ? '开' : '关'}</span></label></td>
       <td>${t.state === 'bg'
@@ -273,7 +294,7 @@
         ? `<button class="btn sm danger" data-act="daily-stop-one" data-id="${esc(t.id)}" title="中断正在做的这一项并停下这一轮（在后台打的战斗不停，要停点它那一行的「中断」或顶部「中断」）">中断</button>`
         : `<button class="btn sm" data-act="daily-one" data-id="${esc(t.id)}" ${canRun ? '' : 'disabled'} title="只做这一项（关着的也做），用来单独测试">执行</button>`}</td>
       <td class="nowrap">${gripHtml(t, move)}</td>
-      <td><b>${esc(t.name)}</b>${showGroup && t.group ? ` <span class="tag">${esc(t.group)}</span>` : ''}${t.spends ? ' <span class="tag warn">花行动力 / 门票</span>' : ''}${'defaultOn' in t && !t.defaultOn ? ' <span class="tag">默认关</span>' : ''}${live}<br><small class="faint">${esc(t.desc ?? '')}</small></td>
+      <td><b>${esc(t.name)}</b>${showGroup && t.group ? ` <span class="tag">${esc(t.group)}</span>` : ''}${t.spends ? ` <span class="tag warn">${t.id === 'craftweekly' ? '花材料' : '花行动力 / 门票'}</span>` : ''}${'defaultOn' in t && !t.defaultOn ? ' <span class="tag">默认关</span>' : ''}${live}<br><small class="faint">${esc(t.desc ?? '')}</small></td>
       <td class="nowrap">${label ? `<span class="tag ${cls}">${label}</span>` : '<span class="faint">—</span>'}</td>
       <td><small>${result}</small>${t.alert ? `<div class="daily-alert">★ ${esc(t.alert)}</div>` : ''}</td></tr>`;
   }
@@ -309,6 +330,76 @@
           <td>${who}${e.note ? `<br><small class="faint">${esc(e.note)}</small>` : ''}</td>
           <td><small>${esc(e.state || '')}</small>${e.leftover ? `<br><small ${soon ? 'style="color:var(--bad)"' : 'class="muted"'}>${soon ? '★ ' : ''}${esc(e.leftover)}</small>` : ''}</td></tr>`;
       }).join('')}</tbody></table></div>`);
+  }
+
+  // ---- 顶部警示（助手 0.1.17 起 daily-status.json 的 stuck / interrupted）----
+  function alertsHtml(d) {
+    let out = '';
+    const s = d?.stuck;
+    if (s) {
+      const min = Math.floor(Number(s.seconds) / 60), lim = Math.round(Number(s.limit) / 60);
+      out += `<div class="note bad" style="margin-top:16px">⚠ 「${esc(s.name || s.id)}」已经做了 ${min} 分钟（上限 ${lim} 分钟），可能卡住了；助手不会自动停，可以点「中断」或去游戏 F10 看日志。</div>`;
+    }
+    const i = d?.interrupted;
+    if (i) {
+      out += `<div class="note warn-note" style="margin-top:16px">上次一键日常意外中断：停在第 ${esc(i.index)}/${esc(i.total)} 项（${esc(i.name || i.id)}），${esc(when(i.startedAt))} 开始，最后心跳 ${esc(when(i.beat))}；游戏在这一项进行时关闭或崩溃了。</div>`;
+    }
+    return out;
+  }
+
+  // ---- 今日报表（助手 0.1.17 起写 captures/account/daily-report.json，保留最近 7 天）----
+  let report = null, reportDay = null, reportReadAt = 0, reportLoading = false;
+  let reportSeen = { runId: null, running: null, cur: null };
+  async function loadReport(force) {
+    if (reportLoading) return;
+    const running = !!daily()?.running;
+    if (!force && Date.now() - reportReadAt < (running ? 15000 : 60000)) return;
+    reportLoading = true;
+    try {
+      const r = await fetch('/captures/account/daily-report.json?at=' + Date.now(), { cache: 'no-store' });
+      report = r.ok ? await r.json() : null;
+    } catch { /* 本地服务没响应：保留上次读到的 */ }
+    reportLoading = false;
+    reportReadAt = Date.now();
+  }
+  const pad2 = n => String(n).padStart(2, '0');
+  const ymd = dt => `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+  const hm = s => { const t = new Date(s); return Number.isFinite(t.getTime()) ? `${pad2(t.getHours())}:${pad2(t.getMinutes())}` : '?'; };
+  const secText = n => { n = Math.round(Number(n)) || 0; return n <= 0 ? '—' : n < 60 ? `${n} 秒` : `${Math.floor(n / 60)} 分 ${n % 60} 秒`; };
+  function reportHtml(rep, day, now) {
+    const today = ymd(now || new Date());
+    const yest = ymd(new Date((now || new Date()).getTime() - 86400000));
+    const days = rep && rep.kind === 'daily-report' && Array.isArray(rep.days) ? rep.days : [];
+    const sel = day || today;
+    const dayLabel = x => x === today ? '今天' : x === yest ? '昨天' : String(x).slice(5);
+    const dayList = days.map(x => x.date).filter(Boolean);
+    if (!dayList.includes(today)) dayList.unshift(today);
+    const seg = `<span class="seg">${dayList.map(x => `<button data-act="report-day" data-v="${esc(x)}" class="${x === sel ? 'on' : ''}">${esc(dayLabel(x))}</button>`).join('')}</span>`;
+    const cur = days.find(x => x.date === sel);
+    const runs = cur && Array.isArray(cur.runs) ? cur.runs.slice().reverse() : []; // 新的排前
+    if (!runs.length) return `<div style="margin-bottom:10px">${seg}</div><div class="list"><div class="muted">${sel === today ? '今天还没跑过一键日常' : `${esc(sel)} 没跑过一键日常`}</div></div>`;
+    let nDone = 0, nFail = 0;
+    const shown = run => (Array.isArray(run.items) ? run.items : []).filter(it => it && it.state !== 'skip');
+    runs.forEach(run => shown(run).forEach(it => { if (it.state === 'done') nDone++; else if (it.state === 'fail') nFail++; }));
+    const runHtml = run => {
+      const items = shown(run);
+      const skipped = (Array.isArray(run.items) ? run.items : []).length - items.length;
+      const tags = `${run.interrupted ? ' <span class="tag bad">意外中断</span>' : ''}${run.stopped ? ' <span class="tag">已停止</span>' : ''}`;
+      const head = `<div style="margin:14px 0 6px"><b>${esc(hm(run.startedAt))}–${esc(run.endedAt ? hm(run.endedAt) : '…')}</b> · ${run.full ? '整轮' : '单项'}${run.message ? ` · ${esc(run.message)}` : ''}${tags}${skipped > 0 ? ` <small class="muted">另有 ${skipped} 项没选 / 已关闭</small>` : ''}</div>`;
+      if (!items.length) return `${head}<div class="muted"><small>这一轮没有记录项目</small></div>`;
+      const rows = items.map(it => {
+        const [label, cls] = STATE[it.state] ?? [esc(it.state || ''), ''];
+        const log = Array.isArray(it.log) && it.log.length ? `<details><summary>${it.log.length} 行</summary>${it.log.map(l => `<div><small>${esc(l)}</small></div>`).join('')}</details>` : '<span class="faint">—</span>';
+        const res = it.state === 'fail' ? `<span style="color:var(--bad)">${esc(it.result || '')}</span>` : esc(it.result || '');
+        return `<tr><td><b>${esc(it.name || it.id)}</b></td><td class="nowrap"><span class="tag ${cls}">${label}</span></td><td class="nowrap">${esc(secText(it.seconds))}</td><td><small>${res}</small></td><td>${log}</td></tr>`;
+      }).join('');
+      return `${head}<div class="table-wrap"><table class="t"><thead><tr><th>项目</th><th style="width:110px">状态</th><th style="width:96px">耗时</th><th>结果</th><th style="width:100px">日志</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    };
+    return `<div style="margin-bottom:10px">${seg}</div>
+      <div class="muted"><small>${esc(dayLabel(sel))}共跑了 ${runs.length} 轮 · 合计完成 ${nDone} 项、失败 ${nFail} 项</small></div>${runs.map(runHtml).join('')}`;
+  }
+  function reportCard() {
+    return foldCard('report', '<h2>今日报表</h2><span class="muted">每项结果、耗时和当时的日志，保留最近 7 天；来自 captures/account/daily-report.json</span>', `<div class="list">${reportHtml(report, reportDay, new Date())}</div>`);
   }
 
   function optionsHtml(tasks, running) {
@@ -395,6 +486,8 @@
       ${!d ? `<div class="empty-state">还没有收到助手的日常清单：需要游戏内助手 0.4.0 起（关游戏后用 <code>tools/snapshot.ps1 -Action Install</code> 安装），进游戏后这里会列出全部项目。</div>`
         : `${buildNoteHtml(d)}${before060 ? '<div class="note warn-note" style="margin-top:16px">这份清单来自 0.6.0 之前的助手：0.6.0 新做的那批（小屋、活动任务 / 商店 / 兑换 / 小游戏、自动战斗、好感名单等）要关游戏装上助手 0.6.0、进一次游戏后才会出现在这里。</div>' : ''}${oldPlugin ? '<div class="note warn-note" style="margin-top:16px">这份清单来自旧版助手（0.4.1 及之前），还没分「已实现 / 未实现」：关游戏装上助手 0.4.2、进游戏后，这里会换成新清单，默认只开「随从奖励」。</div>' : ''}
           ${!on && !oldPlugin ? `<div class="note" style="margin-top:16px">下面是游戏里助手上次报来的清单${App.status?.plugin?.name ? `（${esc(App.status.plugin.name)}${App.status.plugin.at ? `，${esc(when(App.status.plugin.at))}` : ''}）` : ''}。清单由游戏里的助手提供，终端只是照着显示：装了新版助手后，要进一次游戏这里才会换成新清单。</div>` : ''}
+          ${alertsHtml(d)}
+          ${reportCard()}
           ${remainHtml}
           ${eventsHtml(d)}
           ${friendHtml()}
@@ -412,9 +505,14 @@
       lastKey = keyOf(); render(el);
       if (planOptions === null && !planLoad) loadPlan().then(() => { if (App.view === 'daily') { App.dirty.add('daily'); App.keepScroll = true; App.render(); } });
       if (!friendReadAt) loadFriend(true).then(() => { if (App.view === 'daily' && friend) { App.dirty.add('daily'); App.keepScroll = true; App.render(); } });
+      if (!reportReadAt) loadReport(true).then(() => { if (App.view === 'daily' && report) { App.dirty.add('daily'); App.keepScroll = true; App.render(); } });
     },
     async action(name, act) {
       const d = daily();
+      if (name === 'report-day') {
+        reportDay = act.dataset.v || null;
+        App.dirty.add('daily'); App.keepScroll = true; App.render();
+      }
       if (name === 'daily-start') {
         act.disabled = true;
         // 每日精炼 / 每日分解要用养成页的清单：快照更新过就先自动重新同步给助手
@@ -554,12 +652,22 @@
   // 状态变了（助手每秒写一次）才重画，避免打断勾选
   function keyOf() {
     const d = daily();
-    return JSON.stringify([pluginOn(), d?.running, d?.status, d?.block, d?.remainAt, d?.remain?.length, d?.eventsAt, JSON.stringify(d?.events ?? null), d?.build, JSON.stringify(installed), Math.floor(Date.now() / 600000), JSON.stringify(d?.battle ?? null), JSON.stringify(d?.background ?? null), d?.log?.length, d?.log?.at?.(-1), (d?.tasks ?? []).map(t => [t.id, t.ready, t.untested, t.defaultOn, t.enabled, t.state, t.result, t.live, t.lastAt]), friend?.at, JSON.stringify(planOptions), [...(planOff ?? [])].join(), [...(planOn ?? [])].join(), JSON.stringify(planOrder), [...(planTested ?? [])].join()]);
+    return JSON.stringify([pluginOn(), d?.running, d?.status, d?.block, d?.remainAt, d?.remain?.length, d?.eventsAt, JSON.stringify(d?.events ?? null), d?.build, JSON.stringify(installed), Math.floor(Date.now() / 600000), JSON.stringify(d?.battle ?? null), JSON.stringify(d?.background ?? null), d?.log?.length, d?.log?.at?.(-1), (d?.tasks ?? []).map(t => [t.id, t.ready, t.untested, t.defaultOn, t.enabled, t.state, t.result, t.live, t.lastAt]), friend?.at, JSON.stringify(planOptions), [...(planOff ?? [])].join(), [...(planOn ?? [])].join(), JSON.stringify(planOrder), [...(planTested ?? [])].join(), report?.at, reportDay, JSON.stringify([d?.summary?.runId, d?.stuck, d?.interrupted]), d?.planRev, planRev, syncing()]);
   }
   setInterval(() => {
     if (App.view !== 'daily') return;
     loadFriend();
     loadInstalled();
+    // 0.1.19：助手读到的计划比页面的新（F10 里拨过开关），重读计划
+    const pr = daily()?.planRev;
+    if (Number.isInteger(pr) && pr > planRev && !planLoad) loadPlan();
+    // 报表：一轮结束（summary.runId 变）、开始 / 停止、当前项变了就马上重读；否则运行中 15 秒、不运行 60 秒读一次
+    const dd = daily();
+    const curItem = (dd?.tasks ?? []).find(t => t.state === 'run')?.id ?? null;
+    const seen = { runId: dd?.summary?.runId ?? null, running: !!dd?.running, cur: curItem };
+    const changed = seen.runId !== reportSeen.runId || seen.running !== reportSeen.running || seen.cur !== reportSeen.cur;
+    reportSeen = seen;
+    loadReport(changed);
     if (document.activeElement?.matches?.('input[data-optnum]')) return; // 正在填数字：重画会把没存的输入冲掉，等离开输入框
     const key = keyOf();
     if (key === lastKey) return;

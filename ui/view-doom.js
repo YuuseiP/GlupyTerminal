@@ -84,6 +84,60 @@
     return w ? h.gi({ Id: w.refId ?? w.Id, name: w.name, Grade: w.grade ?? r.grade, QualityType: Math.max(0, w.quality ?? 0), PrivateUniqueCharId: w.exclusive ?? 0 }, 'sm', { click: false }) : '';
   };
 
+  // 制作进度：F10 助手写 captures/account/craft-status.json；进这页读一次，停留时 5 秒一次
+  let cstat = null, cstatLoading = false;
+  async function loadCraftStatus() {
+    if (cstatLoading) return;
+    cstatLoading = true;
+    try {
+      const r = await fetch(`/captures/account/craft-status.json?at=${Date.now()}`, { cache: 'no-store' });
+      cstat = r.ok ? await r.json() : null;
+    } catch { /* 本地服务没响应：保留上次读到的 */ }
+    cstatLoading = false;
+  }
+  let cstatAt = 0;
+  async function refreshCraftStatus() {
+    const before = JSON.stringify(cstat);
+    cstatAt = Date.now();
+    await loadCraftStatus();
+    if (JSON.stringify(cstat) !== before && App.view === 'doom' && App.param === 'craft') { App.dirty.add('doom'); App.keepScroll = true; App.render(); }
+  }
+  setInterval(() => { if (App.view === 'doom' && App.param === 'craft') refreshCraftStatus(); }, 5000);
+  function craftStatusHtml() {
+    const s = cstat;
+    if (!s || s.kind !== 'craft-status') return '';
+    const items = Array.isArray(s.items) ? s.items : [];
+    const log = Array.isArray(s.log) ? s.log.slice(-10).reverse() : [];
+    const state = s.running ? '<span class="tag info">进行中</span>' : `<span class="tag ${s.level === 2 ? 'bad' : s.level === 1 ? 'warn' : ''}">${esc(s.message || '未在制作')}</span>`;
+    const msg = s.running && s.message ? ` <small class="${s.level === 2 ? 'bad' : s.level === 1 ? 'warn' : 'muted'}">${esc(s.message)}</small>` : '';
+    const cp = App.store.craftPushed;
+    const stale = s.planCreatedAt && cp && s.planCreatedAt !== cp
+      ? `<div class="note warn-note">游戏里助手用的是旧计划（同步于 ${h.when(s.planCreatedAt)}），重新同步后它下次开始时按新计划从头算。</div>` : '';
+    return `<div class="section-title"><h2>制作进度</h2><span class="muted">F10 助手更新于 ${h.when(s.at)}</span></div>
+      ${stale}
+      <div class="note">${state}${msg}</div>
+      ${items.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>配方</th><th>已做 / 计划</th></tr></thead><tbody>
+        ${items.map(i => `<tr><td><b>${esc(i.name ?? i.recipeId)}</b></td><td class="num">${esc(i.made ?? 0)} / ${esc(i.want ?? 0)}</td></tr>`).join('')}
+      </tbody></table></div>` : ''}
+      ${log.length ? `<details class="more-list" open><summary>最近日志（${log.length} 行）</summary><ul class="list">${log.map(l => `<li><div class="grow"><small style="white-space:normal">${esc(typeof l === 'string' ? l : JSON.stringify(l))}</small></div></li>`).join('')}</ul></details>` : ''}`;
+  }
+  async function pushCraft() {
+    const a = App.analysis;
+    if (!a) return App.toast('还没有分析结果');
+    const p = craftPlan(a);
+    const items = p.rows.filter(r => r.crafts > 0 && Number.isFinite(r.crafts)).map(r => ({ recipeId: r.recipe.id, name: r.name, grade: r.grade, slot: r.slot, crafts: r.crafts }));
+    if (!items.length) return App.toast('没有要做的锻造');
+    try {
+      const body = { kind: 'craft-plan', createdAt: new Date().toISOString(), basis: p.basis, items };
+      const reply = await fetch('/api/craft-plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+      if (!reply.ok) throw new Error(reply.error);
+      App.store.craftPushed = body.createdAt;
+      App.saveStore();
+      App.toast('已同步：进游戏在 F10「养成」页点「开始制作」');
+      App.dirty.add('doom'); App.keepScroll = true; App.render();
+    } catch (error) { App.toast(`锻造清单同步失败：${error.message}（格鲁菲终端需更新）`); }
+  }
+
   function craft(a) {
     const p = craftPlan(a);
     const t = p.totals;
@@ -139,7 +193,13 @@
         ${[...bySource].map(([k, v]) => `<div class="note" style="margin:8px 0 4px"><b>${esc(k)}</b> ${v.length} 件</div><div class="chips">${v.map(i => h.gi({ Id: i.refId, name: i.name, Grade: i.grade, QualityType: Math.max(0, i.quality ?? 0), PrivateUniqueCharId: i.exclusive }, 'sm', { click: false })).join('')}</div>`).join('')}
       </details>` : '';
 
-    return `${head}${partialNote}${kpis}
+    const pushItems = p.rows.filter(r => r.crafts > 0 && Number.isFinite(r.crafts));
+    const cpushed = App.store.craftPushed;
+    const push = `<div class="toolbar">
+        <button class="btn primary" data-act="craft-push" ${pushItems.length ? '' : 'disabled'}>${cpushed ? '重新同步给 F10 助手制作' : '同步给 F10 助手制作'}</button>
+        <small>${cpushed ? `已于 ${h.when(cpushed)}同步 · ` : ''}F10 助手按这份计划调游戏制作界面自己的「制作」按钮逐个做，只花材料，材料不够就停；炼金不会自动做，「炼金可补」的要先自己炼</small>
+      </div>${craftStatusHtml()}`;
+    return `${head}${partialNote}${kpis}${push}
       <div class="section-title"><h2>每件装备至少搓几次</h2><span class="muted">按配方列出珍藏集还缺的品质和单次出率；「保底」= 缺几种就至少几次，「期望」「九成把握」按不等概率集卡算；末日空格先用这些顺带搓出的同部位装备填</span></div>
       <div class="table-wrap"><table class="t"><thead><tr><th>装备（配方）</th><th>珍藏集缺的品质 · 出率</th><th>保底</th><th>期望</th><th>九成把握</th><th>末日补位</th><th>计划搓</th><th>材料</th></tr></thead><tbody>
         ${p.rows.map(recipeRow).join('') || '<tr><td colspan="8" class="muted">没有能锻造补上的缺口</td></tr>'}
@@ -189,6 +249,8 @@
     render(el, param) {
       const a = App.analysis;
       const tab = BODY[param] ? param : 'plan';
+      if (!a) { el.innerHTML = '<div class="empty-state">还没有账号分析结果（缺账号快照）。</div>'; return; }
+      if (tab === 'craft' && Date.now() - cstatAt > 4000) refreshCraftStatus();
       el.innerHTML = `<div class="page-head"><div class="titles"><div class="eyebrow">自动化 · 末日之书</div><h1>末日之书</h1>
         <p class="lede">全员穿满拿支援 bonus、4 个 C 位按伤害精配，一键同步给游戏内助手穿上；缺的装备按配方算锻造次数和材料。</p></div></div>
         ${tabs(tab, a)}${BODY[tab](a)}`;
@@ -196,6 +258,7 @@
     action(name, el) {
       const v = el.dataset.v;
       if (name === 'doom-push') return void App.pushDoomPlan();
+      if (name === 'craft-push') return void pushCraft();
       if (name === 'craft-basis') ui.basis = v;
       else if (name === 'craft-fill') ui.fillGrade = Number(v);
       else return;

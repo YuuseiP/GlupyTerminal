@@ -9,13 +9,13 @@ using Proto.Net;
 using UnityEngine;
 
 // 好感（Friendship）：判断每件好感服装现在能不能涨好感、卡在哪一步（助手 0.5.4）。
-// 全部用游戏自己的判断函数（静态类 ὮὫὨὧὪὩὯὧὨὤὨ，客户端 B709BFE5…），机制见 docs/planner/friendship.md：
+// 全部用游戏自己的判断函数（静态类 ὮὫὨὨὨὨὢὯὬὨὪ，客户端 A7041E00…），机制见 docs/planner/friendship.md：
 // - 好感按「好感服装」算（FriendshipCostumeTable，一件服装一行，键 = 好感服装编号），等级 / 经验在 FriendshipDBInfo（登录时 FriendshipInfoRequest 载入）。
-// - 当前等级上限 ὮὯὬὢὪὦὢὦὬὭὣ(编号, out 原因)：没拥有服装 → 1（原因 1）；角色没觉醒（CharAwakeDBInfo.IsAwake）→ FriendshipMaxLevel1（原因 2）；
+// - 当前等级上限 ὩὫὯὣὣὯὧὠὠὢὮ(编号, out 原因)：没拥有服装 → 1（原因 1）；角色没觉醒（CharAwakeDBInfo.IsAwake）→ FriendshipMaxLevel1（原因 2）；
 //   服装潜能节点没全开（CostumeNodeTable 条数 ≠ 已解锁 PotentialId 条数）→ FriendshipMaxLevel2（原因 3）；都满足 → FriendshipMaxLevel3（原因 0）。
-//   等级 ≥ 上限就涨不了（ὡὣὫὪὣὯὫὡὪὪὯ），咨询 / 送礼的经验都进不去。
-// - 咨询：每件服装每天 1 次（ὩὦὬὡὥὥὯὦὬὧὨ，按每日重置时间看 LastCounselingDate），全体共用咨询次数 FriendshipApFree + FriendshipApStack；
-//   快速咨询要这件服装已做过 QuickCounselingUnlockCount 段普通咨询（ὥὭὥὯὩὨὫὭὯὭὢ）。可快速咨询 = ὮὠὫὤὣὬὯὨὮὡὨ（同时排除上面全部情况）。
+//   等级 ≥ 上限就涨不了（ὨὣὠὨὫὪὬὪὤὮὯ），咨询 / 送礼的经验都进不去。
+// - 咨询：每件服装每天 1 次（ὩὪὤὡὡὯὠὪὦὫὫ，按每日重置时间看 LastCounselingDate），全体共用咨询次数 FriendshipApFree + FriendshipApStack；
+//   快速咨询要这件服装已做过 QuickCounselingUnlockCount 段普通咨询（ὡὯὦὣὬὪὣὠὢὫὯ）。可快速咨询 = ὬὣὢὮὧὠὢὯὠὯὭ（同时排除上面全部情况）。
 // 结果写 captures/account/friendship.json，终端「日常」页「好感」卡片显示。全部未实机验证。
 public sealed partial class GearAssistant
 {
@@ -36,38 +36,38 @@ public sealed partial class GearAssistant
 
     static string SafeLabel(int textId)
     {
-        try { return SettleItemLabel(ὦὠὢὥὥὣὪὫὡὡὮ.ὬὯὯὥὠὬὠὠὢὠὬ(textId)) ?? ""; } catch { return ""; }
+        try { return SettleItemLabel(ὢὦὢὥὣὭὤὩὯὬὨ.ὣὪὡὢὥὭὨὥὪὭὩ(textId)) ?? ""; } catch { return ""; }
     }
 
     // 只读：逐件好感服装调游戏的判断函数。每件都先自己判空（游戏的 DataNotFound 断言会弹错误窗）
     static List<FriendRow> ScanFriendship()
     {
         var rows = new List<FriendRow>();
-        var ids = ὥὩὩὯὨὥὫὮὧὩὨ.ὬὢὠὣὯὫὯὡὨὫὡ() ?? new List<int>();
+        var ids = ὥὯὡὮὫὡὮὣὤὠὦ.ὩὩὤὪὦὣὠὪὭὩὤ() ?? new List<int>();
         foreach (int id in ids)
         {
-            var friendTable = ὥὩὩὯὨὥὫὮὧὩὨ.ὨὥὯὮὤὡὠὬὨὠὢ(id);
+            var friendTable = ὥὯὡὮὫὡὮὣὤὠὦ.ὦὨὬὮὠὧὧὦὪὭὧ(id);
             if (friendTable == null) continue;
-            var costumeTable = ὠὥὪὩὭὪὩὧὧὨὬ.ὣὮὬὪὨὮὣὧὢὪὢ(friendTable.CostumeId);
+            var costumeTable = ὥὩὭὯὯὠὤὦὩὣὯ.ὫὥὫὭὭὭὤὬὫὠὨ(friendTable.CostumeId);
             if (costumeTable == null) continue;
             var row = new FriendRow { Id = id, CostumeId = friendTable.CostumeId, UniqueCharId = costumeTable.UseUniqueCharId, Costume = SafeLabel(costumeTable.CostumeNameTextId) };
-            var charTable = ὫὡὩὤὭὠὦὯὦὤὠ.ὬὯὯὫὭὦὢὦὠὦὥ(costumeTable.UseUniqueCharId);
+            var charTable = ὠὤὫὠὪὢὭὢὯὫὬ.ὥὨὨὠὢὯὬὧὡὮὩ(costumeTable.UseUniqueCharId);
             if (charTable != null) row.Char = SafeLabel(charTable.CharNameTextId);
-            row.Owned = ὮὫὨὧὪὩὯὧὨὤὨ.ὩὨὢὪὮὮὤὩὦὦὨ(id, false);
+            row.Owned = ὮὫὨὨὨὨὢὯὬὨὪ.ὮὤὬὭὤὠὡὨὧὭὩ(id, false);
             if (!row.Owned) { row.Block = "unowned"; rows.Add(row); continue; }
-            var info = ὮὫὨὧὪὩὯὧὨὤὨ.ὨὯὫὩὠὬὪὥὫὮὨ(id);
+            var info = ὮὫὨὨὨὨὢὯὬὨὪ.ὪὠὦὣὠὣὫὡὪὣὪ(id);
             row.Level = info == null ? 1 : info.Level;   // 与游戏一样：拥有但还没有好感记录的按 Lv1、0 经验
             row.Exp = info == null ? 0 : info.Exp;
             int reason;
-            row.Cap = ὮὫὨὧὪὩὯὧὨὤὨ.ὮὯὬὢὪὦὢὦὬὭὣ(id, out reason, true);
-            row.Awake = ὮὫὨὧὪὩὯὧὨὤὨ.ὧὪὩὠὯὧὩὥὥὬὭ(id);
-            row.PotentialFull = ὮὫὨὧὪὩὯὧὨὤὨ.ὧὣὯὥὨὦὬὦὬὠὪ(id);
-            var levelTable = ὥὩὩὯὨὥὫὮὧὩὨ.ὮὬὣὦὤὧὠὭὭὧὧ(id, row.Level);
+            row.Cap = ὮὫὨὨὨὨὢὯὬὨὪ.ὩὫὯὣὣὯὧὠὠὢὮ(id, out reason, true);
+            row.Awake = ὮὫὨὨὨὨὢὯὬὨὪ.ὮὯὮὯὯὥὫὮὭὨὤ(id);
+            row.PotentialFull = ὮὫὨὨὨὨὢὯὬὨὪ.ὩὥὧὨὫὣὠὩὯὬὠ(id);
+            var levelTable = ὥὯὡὮὫὡὮὣὤὠὦ.ὫὪὡὠὬὮὤὨὫὥὡ(id, row.Level);
             row.Need = levelTable == null ? 0 : levelTable.RequiredExpNextLevel;
-            row.TodayLeft = ὮὫὨὧὪὩὯὧὨὤὨ.ὩὦὬὡὥὥὯὦὬὧὨ(id) > 0;
-            row.Sessions = ὮὫὨὧὪὩὯὧὨὤὨ.ὡὫὩὮὤὮὪὯὠὨὬ(id);
-            row.QuickUnlocked = ὮὫὨὧὪὩὯὧὨὤὨ.ὥὭὥὯὩὨὫὭὯὭὢ(id);
-            row.CanQuick = ὮὫὨὧὪὩὯὧὨὤὨ.ὮὠὫὤὣὬὯὨὮὡὨ(id);
+            row.TodayLeft = ὮὫὨὨὨὨὢὯὬὨὪ.ὩὪὤὡὡὯὠὪὦὫὫ(id) > 0;
+            row.Sessions = ὮὫὨὨὨὨὢὯὬὨὪ.ὭὦὩὩὧὯὩὣὤὢὫ(id);
+            row.QuickUnlocked = ὮὫὨὨὨὨὢὯὬὨὪ.ὡὯὦὣὬὪὣὠὢὫὯ(id);
+            row.CanQuick = ὮὫὨὨὨὨὢὯὬὨὪ.ὬὣὢὮὧὠὢὯὠὯὭ(id);
             if (row.Level < row.Cap) row.Block = "grow";
             else row.Block = reason == 2 ? "awake" : reason == 3 ? "potential" : reason == 1 ? "unowned" : "max";
             rows.Add(row);
@@ -77,7 +77,7 @@ public sealed partial class GearAssistant
 
     static long FriendshipAp()
     {
-        try { return ὮὫὨὧὪὩὯὧὨὤὨ.ὬὬὬὤὥὢὢὪὮὡὤ(); } catch { return -1; }
+        try { return ὮὫὨὨὨὨὢὯὬὨὪ.ὢὥὣὪὣὠὤὥὦὭὯ(); } catch { return -1; }
     }
 
     // 登录、服装列表到了之后等 20 秒（好感数据随登录批量包到；停在标题画面不算，0.1.9），之后每 10 分钟、一键日常每轮结束后（friendshipDirty）、
@@ -86,7 +86,7 @@ public sealed partial class GearAssistant
     void FriendshipNotReady() { friendshipReadyAt = 0f; }
     static bool CostumesReady()
     {
-        try { var costumes = ὡὨὧὩὫὡὣὮὪὡὭ.ὯὧὭὫὦὢὨὠὭὮὪ; return costumes != null && costumes.Count > 0; }
+        try { var costumes = ὦὧὬὥὬὢὯὣὦὭὥ.ὫὭὯὪὧὭὠὭὪὤὩ; return costumes != null && costumes.Count > 0; }
         catch { return false; }
     }
 
@@ -109,7 +109,7 @@ public sealed partial class GearAssistant
         try
         {
             var rows = ScanFriendship();
-            var def = ὥὡὢὩὬὧὭὧὢὫὠ.ὤὨὩὠὨὧὯὠὣὪὠ;
+            var def = ὧὩὫὯὨὨὩὧὮὯὫ.ὭὧὤὨὠὡὧὢὭὩὧ;
             var items = new JArray();
             foreach (var row in rows)
                 items.Add(J("id", row.Id, "costumeId", row.CostumeId, "uniqueCharId", row.UniqueCharId, "char", row.Char, "costume", row.Costume,
@@ -135,7 +135,7 @@ public sealed partial class GearAssistant
     }
 
     // 快速咨询（默认关，auto-daily.md §6 R3）：只挑「还能涨好感、今天没咨询过、已解锁快速咨询」的服装，离升级最近的先做；
-    // 调玩家在好感界面点「快速咨询」时游戏调的同一个函数 ὬὭὮὩὭὬὣὣὥὯὫ(编号, 已做过的随机一段, 回调)（FriendshipManageUI.cs:1880-1898）。
+    // 调玩家在好感界面点「快速咨询」时游戏调的同一个函数 ὠὨὯὦὩὫὡὬὥὣὭ(编号, 已做过的随机一段, 回调)（FriendshipManageUI.cs:1880-1898）。
     // 结果写角色名、服装名、等级变化和经验。
     // 终端写进 daily-plan.json options.counselList 的好感服装编号（FriendshipCostumeTable 的键，与 friendship.json 的 id 相同），保持顺序、去重
     List<int> CounselList()
@@ -188,15 +188,15 @@ public sealed partial class GearAssistant
         foreach (var pick in picks)
         {
             if (dailyStopAsked || done.Count >= 30) break;
-            if (!ὮὫὨὧὪὩὯὧὨὤὨ.ὮὠὫὤὣὬὯὨὮὡὨ(pick.Id)) continue;   // 次数刚用完等，游戏自己的判断为准
-            var sessions = ὮὫὨὧὪὩὯὧὨὤὨ.ὡὧὥὥὠὧὣὯὮὦὭ(pick.Id);
+            if (!ὮὫὨὨὨὨὢὯὬὨὪ.ὬὣὢὮὧὠὢὯὠὯὭ(pick.Id)) continue;   // 次数刚用完等，游戏自己的判断为准
+            var sessions = ὮὫὨὨὨὨὢὯὬὨὪ.ὤὥὯὧὭὨὫὣὤὬὣ(pick.Id);
             if (sessions == null || sessions.Count == 0) continue;
             int id = pick.Id, session = sessions[random.Next(sessions.Count)], gained = -1;
             int beforeLevel = pick.Level;
-            Action<List<ὢὣὠὣὪὦὯὬὯὬὨ>, bool, int> callback = (rewards, correct, exp) => { gained = exp; };
-            yield return DailySend(t, "快速咨询 " + pick.Label, () => ὮὫὨὧὪὩὯὧὨὤὨ.ὬὭὮὩὭὬὣὣὥὯὫ(id, session, callback));
+            Action<List<ὣὦὭὠὥὯὨὧὬὦὯ>, bool, int> callback = (rewards, correct, exp) => { gained = exp; };
+            yield return DailySend(t, "快速咨询 " + pick.Label, () => ὮὫὨὨὨὨὢὯὬὨὪ.ὠὨὯὦὩὫὡὬὥὣὭ(id, session, callback));
             if (!DailyOk()) { if (dailySent) break; continue; }
-            var info = ὮὫὨὧὪὩὯὧὨὤὨ.ὨὯὫὩὠὬὪὥὫὮὨ(id);
+            var info = ὮὫὨὨὨὨὢὯὬὨὪ.ὪὠὦὣὠὣὫὡὪὣὪ(id);
             int afterLevel = info == null ? beforeLevel : info.Level;
             string text = pick.Label + (afterLevel > beforeLevel ? " Lv" + beforeLevel + "→" + afterLevel : " Lv" + afterLevel) + (gained >= 0 ? " +" + gained : "");
             done.Add(text);
