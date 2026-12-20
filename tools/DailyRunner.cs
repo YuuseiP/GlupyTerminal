@@ -278,6 +278,11 @@ public sealed partial class GearAssistant
         if (main != null && wrap != null) wrap.Enabled = main.Enabled;
         var battleWrap = dailyTasks.FirstOrDefault(task => task.Id == "battlewrap");
         if (battleWrap != null) battleWrap.Enabled = dailyTasks.Any(task => (task.Id == "pvpauto" || task.Id == "colosseumauto") && task.Enabled);
+        if (!TradeEnabled)
+        {
+            var tradeItem = dailyTasks.FirstOrDefault(task => task.Id == "trade");
+            if (tradeItem != null) tradeItem.Enabled = false;
+        }
     }
 
     // 没列进 order 的项（存顺序之后助手新加的，例如「自动打补打」）接在默认顺序里它前面最近一个已列出的项后面，
@@ -343,6 +348,7 @@ public sealed partial class GearAssistant
         if (sendQueue != null || doomQueue != null) return "一键穿戴正在执行";
         if (verifyKind != 0 && !dailyGearBusy) return "正在向服务器回读核对";
         if (SoulAutoRunning) return "魂之盘自动打正在进行";
+        if (tradeRunning && tradeTask == null) return "跑商正在进行";   // TradeRunner.cs：F10 / 终端单独开的跑商
         if (craftRunning) return CraftPlanBlockText;   // F10「按锻造清单制作」在跑（DailyCraft.cs）：一键日常不能开始；放在最后，制作自己判断时去掉这一条
         return "";
     }
@@ -373,6 +379,12 @@ public sealed partial class GearAssistant
         // only = 单项执行（终端 / F10 每项的「执行」按钮）：玩家点名要做的，关着的也做；其他项的上次结果原样留着
         FollowHiddenTasks();
         var list = dailyTasks.Where(task => only == null ? task.Enabled : only.Contains(task.Id)).ToList();
+        if (!TradeEnabled && list.RemoveAll(task => task.Id == "trade") > 0)
+        {
+            TradeBlocked("一键日常 · " + from);
+            DailyLog("跑商还没开放（" + from + "）");
+            if (list.Count == 0) { dailyStatus = "没开始：跑商还没开放"; dailyLevel = 1; return; }
+        }
         if (list.Count == 0) { dailyStatus = only == null ? "没开始：所有项目都关着" : "没开始：助手清单里没有这一项"; dailyLevel = 1; return; }
         // 上一轮开的后台战斗还在打的那几项（State = bg）原样留着，这一轮不重开、不清结果
         foreach (var task in only == null ? dailyTasks : list)
@@ -466,6 +478,17 @@ public sealed partial class GearAssistant
                 if (inner != null) { stack.Push(inner); continue; }
                 yield return top.Current;
                 block = DailyBlock();
+                if (block != "" && tradeRunning && tradeTask == task)
+                {
+                    // 跑商项（TradeRunner.cs）自己会等战斗 / 剧情、出错会收尾（关界面、回卡带）：不在这里丢下它（冷审 M1）。
+                    // 战斗交给它等；别的阻塞让它停下、收完尾再结束这一轮（最多再给 5 分钟）
+                    if (block != BlockBattle && !tradeStopAsked) TradeStop("一键日常（" + block + "）");
+                    if (block == BlockBattle) tradeDrainStart = 0f;   // 战斗交给跑商自己等，不计时
+                    else if (tradeDrainStart <= 0f) tradeDrainStart = Time.realtimeSinceStartup;
+                    if (tradeDrainStart <= 0f || Time.realtimeSinceStartup - tradeDrainStart < 300f) block = "";
+                    else { TradeSay("一键日常等跑商收尾超过 5 分钟，丢下它"); tradeRunning = false; tradeStopAsked = false; tradeFinishing = false; tradeTask = null; craftWatch = false; tradeDrainStart = 0f; block = "跑商收尾超时"; }
+                }
+                else tradeDrainStart = 0f;
                 if (block == BlockBattle && BgAny())
                 {
                     // 后台战斗在打时进了战斗 / PVP 界面（玩家多半是去看战报）：先暂停，离开后从这一步接着做，不整轮停下
@@ -910,7 +933,7 @@ public sealed partial class GearAssistant
         GUI.enabled = true;
         if (on != task.Enabled) { task.Enabled = on; SaveDailyToggle(task); }
         string name = task.Enabled ? task.Name : "<color=#a0a6b0>" + task.Name + "</color>";
-        if (task.Spends) name += "  <size=11><color=#e6b450>" + (task.Id == "craftweekly" ? "花材料" : "花行动力 / 门票") + "</color></size>";
+        if (task.Spends) name += "  <size=11><color=#e6b450>" + (task.Id == "craftweekly" ? "花材料" : task.Id == "trade" ? "卖物品 / 花天赋神药和金币" : "花行动力 / 门票") + "</color></size>";
         GUILayout.Label(name, sItemName ?? GUI.skin.label, GUILayout.Width(nameW));
         GUILayout.FlexibleSpace();
         Color chipColor;

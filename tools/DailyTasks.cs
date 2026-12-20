@@ -28,16 +28,16 @@ public sealed partial class GearAssistant
     //   → ③ 活动：活动一览 → 领取（活动扫荡、「领取奖励和代币」= 烟花、商店免费、活动任务）→ 花掉（「领取活动兑换奖励」= 小游戏、兑换：代币领到手再兑）
     //   → ④ 任务类奖励（每日 / 每周 → 成就 → 通行证：任务给通行证经验）→ ⑤ 邮件（通行证等奖励发进邮箱）
     //   → ⑥ 活动收尾（再领一次活动任务、新到的代币再兑、快结束还有剩的标红）→ 今日任务 → 今天还剩
-    static readonly string[] DailyUntestedIds = { "myroom", "supporter", "huntdispatch", "level", "counsel", "story", "eventsweep", "roguesweep", "eventmission", "achieve", "pass", "mail", "eventspend", "pvpauto", "colosseumauto", "todayquest", "craftweekly" };
+    static readonly string[] DailyUntestedIds = { "myroom", "supporter", "huntdispatch", "level", "counsel", "story", "eventsweep", "roguesweep", "eventmission", "achieve", "pass", "mail", "eventspend", "pvpauto", "colosseumauto", "todayquest", "craftweekly", "trade" };
     // 12-09 用户定：作者当天的 daily-plan.json 开关就是默认。默认关的只有这几项；「狩猎派遣收队」（huntdispatch）同时隐藏，
     // 终端和 F10 都不列，隐藏后拨不了开关，所以必须默认关（计划里手动 on 了才做）
-    static readonly string[] DailyDefaultOffIds = { "huntdispatch", "myroom", "story", "todayquest", "colosseumauto", "craftweekly" };   // craftweekly：实机验证后再默认开
+    static readonly string[] DailyDefaultOffIds = { "huntdispatch", "myroom", "story", "todayquest", "colosseumauto", "craftweekly", "trade" };   // craftweekly：实机验证后再默认开
     // 默认顺序（12-09 用户定，= 作者当天 daily-plan.json 的 order；隐藏的「自动打补打」接在「活动收尾」后面，和它在旧默认顺序里的位置一致）。
     // 下面 list.Add 的先后只是按功能分段写，建完清单后按这张表重排；表里没有的项（以后新加的）排在它在 list.Add 里前一项的后面
     static readonly string[] DailyDefaultOrder = {
         "colosseumauto", "pvpauto", "customer", "followers", "guild", "statue", "cafe", "trap", "life", "freegacha",
         "counsel", "supporter", "huntdispatch", "level", "myroom", "story", "dailyrefine", "dailymelt", "craftweekly", "hunt", "roguesweep",
-        "eventsweep", "eventmission", "mission", "achieve", "pass", "mail", "eventwrap", "battlewrap", "todayquest", "eventspend", "remain" };
+        "eventsweep", "eventmission", "mission", "achieve", "pass", "mail", "eventwrap", "battlewrap", "trade", "todayquest", "eventspend", "remain" };
 
     List<DailyTask> BuildDailyTasks()
     {
@@ -67,8 +67,8 @@ public sealed partial class GearAssistant
         // 通行证每天要精炼、分解装备（助手 0.5.2，tools/DailyGear.cs）；清单来自终端养成页同步的 gear-ops.json
         list.Add(NewTask("dailyrefine", GGear, "每日精炼（通行证）", "每天精炼一件：先挑养成页「有用」清单里还没精炼到目标（≤ 18 分）的，专武优先；都到位了就挑任意一件专武只精炼 1 次（连续精炼 目标 24、次数 1，精炼不会掉分），没有专武再挑别的满级装备。同一天做过就跳过", DailyRefine));
         list.Add(NewTask("dailymelt", GGear, "每日分解（通行证）", "养成页分解清单（规划器判定没用的）先强化到分解档位再分解；游戏锁 / 本地锁 / 穿戴中 / 末日之书穿戴 / 保护名单的绝不分解。今天免费招募刚抽到的装备：先让采集器马上出快照、等终端按新快照重新同步清单（最多 90 秒）再一起分；终端没开就只分清单里已有的", DailyMelt));
-        // 每周任务「制作装备」（trade-daily-plan.md §2.2 D5，tools/DailyCraft.cs）：调游戏装备制作界面自己的「制作」按钮，只花材料和游戏制作本来要的天赋药
-        var craftWeekly = NewTask("craftweekly", GGearWeek, "周常制作装备", "本周任务里有「制作装备」（条件 20：做某品阶装备 N 件）或「进入制作界面」（条件 44）且还没完成时才做：与背包里点「装备制作」相同打开制作界面（条件 44 开一次就关）；条件 20 在品阶符合、天赋已解锁、材料够的配方里挑每件材料总数最少的，调游戏界面自己的「制作」按钮做差的件数（一般 1 件），每做完一个任务就刷新任务核对进度涨了，最后关掉制作界面。只花材料和游戏制作本来要的天赋药（免费资源），不花钻石 / 付费货币；材料不够、背包满、天赋等级不够时不做，结果写清原因；本周已完成的记「已做过」；本周已经为某个任务做够了件数、进度却没涨的不再重复做。默认关，实机验证过再打开", DailyCraftWeekly);
+        // 每周任务「制作装备」（trade-daily-plan.md §2.2 D5，tools/DailyCraft.cs）：调游戏装备制作界面自己的「制作」按钮，只花材料和游戏制作本来要的天赋神药
+        var craftWeekly = NewTask("craftweekly", GGearWeek, "周常制作装备", "本周任务里有「制作装备」（条件 20：做某品阶装备 N 件）或「进入制作界面」（条件 44）且还没完成时才做：与背包里点「装备制作」相同打开制作界面（条件 44 开一次就关）；条件 20 在品阶符合、天赋已解锁、材料够的配方里挑每件材料总数最少的，调游戏界面自己的「制作」按钮做差的件数（一般 1 件），每做完一个任务就刷新任务核对进度涨了，最后关掉制作界面。只花材料和游戏制作本来要的天赋神药（免费资源），不花钻石 / 付费货币；材料不够、背包满、天赋等级不够时不做，结果写清原因；本周已完成的记「已做过」；本周已经为某个任务做够了件数、进度却没涨的不再重复做。默认关，实机验证过再打开", DailyCraftWeekly);
         craftWeekly.Spends = true; list.Add(craftWeekly);
         var hunt = NewTask("hunt", GSettle, "狩猎（狩猎场 / 冒险航线：哥布林遗迹 · 史莱姆王国 · 圣石洞穴）", "与每日结算狩猎四行相同（后三行就是冒险航线 / 天空之路，用扫荡打，不进野外地图）、地点用游戏每行默认选的那一关：火把全给圣石洞穴；米饭全给带「+100%」加成的行（几行都有就平分），都没加成时给狩猎场", DailySettleHunt);
         hunt.Spends = true; list.Add(hunt);
@@ -110,6 +110,9 @@ public sealed partial class GearAssistant
         battleWrap.Hidden = true; battleWrap.Spends = true; list.Add(battleWrap);
         // ---- 最后：列出今天还没做的 ----
         // 今日任务：游戏没有今日任务的快速通关（IsQuickPlay 是主线 / 支线剧情的），只读状态（tools/DailyEventPlay.cs）
+        // 跑商（助手 0.1.21，tools/TradeRunner.cs）：按终端跑商页的设置跑一轮，排在领奖、邮件后面（任务 / 邮件发来的食材也一起算）
+        var trade = NewTask("trade", "跑商", "跑商", "按终端跑商页的设置跑一轮：砍价 + 买东西（助手按利润挑货、接管收藏一次买完，天赋神药不够先买）→ 吸收（终端挑的卡带）→ 料理（成品今天是出售日、卖价高于买素材的钱，缺素材先买）→ 出售（今天是出售日的，扣保留量）→ 偷窃（本周没偷过的 NPC）→ 循环砍价。只调游戏界面自己的按钮；钻石和抽卡相关的不碰，天赋神药 / 金币可设保留下限（默认不限）；做完回到开始时的卡带。默认关，实机验证过再打开", DailyTrade);
+        trade.Hidden = !TradeEnabled; trade.Spends = true; list.Add(trade);
         list.Add(NewTask("todayquest", GRemain, "今日任务（只看状态）", "游戏没有今日任务的快速通关，只能在任务板接了去做：这里只查还能接几个、进行中几个（与打开任务板时发的查询相同），不改任何进度", DailyTodayQuest));
         list.Add(NewTask("remain", GRemain, "今天还剩", "最后再查一遍：每日结算里还剩的行、游戏「内容捷径」页里今天还能打的玩法、没完成的每日 / 每周任务、剩下的免费票和行动力；只列出来，不自动打", DailyRemain));
         foreach (var task in list)

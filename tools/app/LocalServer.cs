@@ -36,9 +36,11 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
     public event Action FocusGameRequested;
     public event Action<string, string, bool> BalloonRequested;   // 标题、正文、是否警告（托盘气泡，BD2App 订阅）
 
+    static Action<string> writeLog;   // 写文件重试到底还失败时记日志（终端 terminal.log）
     public LocalServer(string root)
     {
         Root = root;
+        writeLog = message => UpdateCore.LogTerminal(root, message);
         account = Path.Combine(root, "captures", "account");
         guides = Path.Combine(root, "captures", "guides");
         stateFile = Path.Combine(root, "captures", "app-state.json");
@@ -223,8 +225,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
     {
         string staging = file + ".srv.tmp";
         File.WriteAllText(staging, text, new UTF8Encoding(false));
-        if (File.Exists(file)) File.Replace(staging, file, null);
-        else File.Move(staging, file);
+        UpdateCore.ReplaceFile(staging, file, writeLog);
     }
 
     // 只服务本机页面：Host 必须是本机端口（防 DNS 重绑定），写操作的 Origin 必须为空（F10 插件 / node）或本机。
@@ -283,6 +284,8 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             case "/api/daily-plan": if (request.Method == "POST") { SaveDaily(stream, request, "daily-plan", "daily-plan.json"); return; } break;
             case "/api/daily-run": if (request.Method == "POST") { SaveDaily(stream, request, "daily-run", "daily-run.json"); return; } break;
             case "/api/soul-run": if (request.Method == "POST") { SaveDaily(stream, request, "soul-run", "soul-run.json"); return; } break;
+            case "/api/trade-plan": if (request.Method == "POST") { SaveDaily(stream, request, "trade-plan", "trade-plan.json"); return; } break;
+            case "/api/trade-run": if (request.Method == "POST") { SaveDaily(stream, request, "trade-run", "trade-run.json"); return; } break;
             case "/api/snapshot-request": if (request.Method == "POST") { RequestSnapshot(stream); return; } break;
             case "/api/open-item": if (request.Method == "POST") { OpenItem(stream, request); return; } break;
             case "/api/gk": if (request.Method == "POST") { Proxy(stream, request); return; } break;
@@ -292,6 +295,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             case "/api/cid-names": CidNames(stream, request); return;
             case "/api/store": if (request.Method == "POST") { SaveStore(stream, request); return; } lock (fileLock) SendJson(stream, 200, LoadStore()); return;
             case "/api/store-rev": StoreRevision(stream); return;
+            case "/api/files": FileRevisions(stream); return;   // 页面自动刷新：captures/account 下各文件的修改时间（ui/app.js 每 3 秒查一次）
             case "/api/launch-game":
                 if (request.Method == "POST") { string error = LaunchGame(); SendJson(stream, 200, error == "" ? Obj("ok", true) : Obj("ok", false, "error", error)); return; }
                 break;
@@ -490,7 +494,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
     SoulDecider soul;
 
     // ---- 一键日常：daily-plan.json（各项开关、选项）、daily-run.json（开始 / 停止一轮，nonce 区分），F10 助手轮询执行 ----
-    // 魂之盘自动打的开始 / 停止（soul-run.json）格式相同，也走这里
+    // 魂之盘自动打的开始 / 停止（soul-run.json）格式相同，也走这里；跑商的设置（trade-plan.json）和开始 / 停止（trade-run.json）同样
     void SaveDaily(Stream stream, Request request, string kind, string file)
     {
         if (request.Body.Length > 200000) { SendJson(stream, 413, Obj("ok", false, "error", "数据过大")); return; }
@@ -499,10 +503,11 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
         catch { SendJson(stream, 400, Obj("ok", false, "error", "JSON 无效")); return; }
         object value;
         if (data == null || !data.TryGetValue("kind", out value) || (value as string) != kind) { SendJson(stream, 400, Obj("ok", false, "error", "格式不符")); return; }
-        if (kind != "daily-plan" && (!data.TryGetValue("nonce", out value) || !(value is string) || ((string)value).Length == 0)) { SendJson(stream, 400, Obj("ok", false, "error", "缺 nonce")); return; }
+        if (kind != "daily-plan" && kind != "trade-plan" && (!data.TryGetValue("nonce", out value) || !(value is string) || ((string)value).Length == 0)) { SendJson(stream, 400, Obj("ok", false, "error", "缺 nonce")); return; }
         Directory.CreateDirectory(account);
         lock (fileLock) WriteAtomic(Path.Combine(account, file), request.Text);
         if (kind == "soul-run") Post(Str(data, "action") == "stop" ? "魂之盘自动打：已通知 F10 助手停止" : "魂之盘自动打：已通知 F10 助手开始");
+        if (kind == "trade-run") Post(Str(data, "action") == "stop" ? "跑商：已通知 F10 助手停止" : "跑商：已通知 F10 助手开始");
         if (kind == "daily-run") Post(Str(data, "action") == "stop" ? "一键日常：已通知 F10 助手停止" : "一键日常：已通知 F10 助手开始");
         SendJson(stream, 200, Obj("ok", true));
     }
@@ -761,6 +766,28 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             if (migrate) Post("已从浏览器导入旧设置（" + store.Count + " 项）");
         }
         SendJson(stream, 200, Obj("ok", true, "rev", rev.ToString()));
+    }
+
+    // 自动刷新接口：{ ok, files: { "trade-data.json": 修改时间毫秒, … } }，只列 captures/account 顶层的 .json / .log，不读内容
+    void FileRevisions(Stream stream)
+    {
+        var sb = new StringBuilder("{\"ok\":true,\"files\":{");
+        bool first = true;
+        try
+        {
+            if (Directory.Exists(account))
+                foreach (var file in new DirectoryInfo(account).GetFiles())
+                {
+                    if (file.Extension != ".json" && file.Extension != ".log") continue;
+                    long ms = (long)(file.LastWriteTimeUtc - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds;
+                    if (!first) sb.Append(',');
+                    first = false;
+                    sb.Append('"').Append(file.Name.Replace("\\", "\\\\").Replace("\"", "\\\"")).Append("\":").Append(ms);
+                }
+        }
+        catch { }
+        sb.Append("}}");
+        SendRawJson(stream, sb.ToString());
     }
 
     void StoreRevision(Stream stream)
@@ -1728,7 +1755,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             }
             string staging = file + ".srv.tmp";
             File.WriteAllText(staging, text, new UTF8Encoding(HasBom(old)));
-            File.Replace(staging, file, null);
+            UpdateCore.ReplaceFile(staging, file, writeLog);
         }
         Post("已保存 MOD 设置：" + name);
         SendJson(stream, 200, Obj("ok", true, "mtime", File.GetLastWriteTimeUtc(file).Ticks.ToString(), "running", GameRunning()));

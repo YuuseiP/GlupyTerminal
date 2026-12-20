@@ -162,6 +162,7 @@ public sealed partial class GearAssistant : MonoBehaviour
         InitMeltGuard(); // 游戏里手动分解时拦下受保护装备（GearMeltGuard.cs）
         InitVerify();    // 服务器回读的回应诊断（GearVerify.cs）
         InitDaily(folder); // 一键日常（DailyRunner.cs / DailyTasks.cs）
+        InitTrade(folder); // 跑商（TradeRunner.cs / TradeGame.cs）
         try { InitSoulWager(folder); } catch (Exception error) { soulHook = "初始化失败：" + error.Message; log.LogWarning("魂之盘记录：" + error); } // 魂之盘只读记录（SoulWager.cs）
         try { InitSoulAuto(folder); } catch (Exception error) { soulAuto = null; log.LogWarning("魂之盘自动打：" + error); } // 默认关，F10「日常」页手动开（SoulAuto.cs）
     }
@@ -422,12 +423,14 @@ public sealed partial class GearAssistant : MonoBehaviour
             // 只读写本地文件：心跳照写（规划器能看到「游戏数据未载入」），游戏里的东西一概不碰
             if (Time.realtimeSinceStartup >= nextBeat) { nextBeat = Time.realtimeSinceStartup + 2f; WriteHeartbeat(); }
             try { TickDaily(); } catch { }
+            try { TickTrade(); } catch { }
             FriendshipNotReady();
             GachaNotReady();
             return;
         }
         try { PumpOps(); } catch (Exception error) { OpsFinish("一键升级出错已停止：" + error.Message); }
         try { TickDaily(); } catch (Exception error) { Guard("TickDaily", error); }
+        try { TickTrade(); } catch (Exception error) { Guard("TickTrade", error); }
         try { TickFriendship(); } catch (Exception error) { Guard("TickFriendship", error); }
         try { TickGacha(); } catch (Exception error) { Guard("TickGacha", error); }
         try { RefreshOpsCounts(); } catch { }
@@ -474,7 +477,7 @@ public sealed partial class GearAssistant : MonoBehaviour
             var beat = new JObject();
             beat["at"] = DateTime.UtcNow.ToString("o");
             beat["plugin"] = "1.3.5 / 助手 " + AssistantVersion;
-            beat["gameData"] = gameReady ? "已载入" : "未载入（标题 / 断线中，助手暂停）";
+            beat["gameData"] = !gameReady ? "未载入（标题 / 断线中，助手暂停）" : LoggedIn() ? "已载入" : "已载入，还没登录（标题界面）";
             beat["bepinexManager"] = PluginHost.ManagerState;
             beat["doomDangling"] = doomDangling;
             beat["battleHook"] = battleHook ? (battleReleased ? "已退出战斗" : "战斗中") : battleHookError;
@@ -517,8 +520,7 @@ public sealed partial class GearAssistant : MonoBehaviour
     {
         string staging = file + ".game.tmp";
         File.WriteAllText(staging, text, new System.Text.UTF8Encoding(false));
-        if (File.Exists(file)) File.Replace(staging, file, null);
-        else File.Move(staging, file);
+        AccountSnapshot.ReplaceFile(staging, file);
     }
 
     // 每秒刷新一次显示用的数据，OnGUI 只负责画

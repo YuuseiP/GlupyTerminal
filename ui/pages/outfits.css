@@ -1,0 +1,12 @@
+/* outfits 页专用的结构样式：只写位置、尺寸、排版，颜色一律用主题变量（规则见 docs/planner/ui-structure.md）。 */
+#view-outfits .fig[data-act] { cursor: pointer; }
+#view-outfits .fig[data-act]:hover span { color: var(--text); }
+
+#view-outfits .sec-body .toolbar { margin-bottom: 4px; }
+#view-outfits .sec > table.t td.top, #view-outfits .sec > table.t td.top.nowrap { vertical-align: top; }
+#view-outfits .cols2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: var(--gap); align-items: start; }
+#view-outfits .sec > ul.list { padding: 0 var(--pad) var(--pad); }
+#view-outfits .layout-side .sec > ul.list { padding: 0; }
+#view-outfits .layout-side .list li .grow > div { white-space: normal; }
+#view-outfits .layout-side .sec-body { padding: 0 0 12px; }
+#view-outfits .layout-side .list li { align-items: flex-start; }

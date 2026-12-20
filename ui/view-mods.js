@@ -85,7 +85,7 @@
     }
     if (entry.type === 'Boolean' || isYesNo(entry)) {
       const on = entry.type === 'Boolean' ? value.toLowerCase() === 'true' : value === 'Yes';
-      return `<label class="switch"><input type="checkbox" ${data} data-kind="${entry.type === 'Boolean' ? 'bool' : 'yesno'}" ${on ? 'checked' : ''}><i></i><span>${on ? '开' : '关'}</span></label>`;
+      return `<input type="checkbox" class="sw" ${data} data-kind="${entry.type === 'Boolean' ? 'bool' : 'yesno'}" aria-label="${on ? '开' : '关'}" ${on ? 'checked' : ''}>`;
     }
     if (entry.values?.length && entry.flags) {
       const set = new Set(value.split(',').map(v => v.trim()));
@@ -114,10 +114,14 @@
     const defText = entry.def == null ? '' : valueName(file, entry, entry.def) || '（空）';
     const def = entry.def != null ? `<span title="${esc(defText)}">默认 ${esc(defText.length > 28 ? `${defText.slice(0, 12)}…${defText.slice(-12)}` : defText)}</span>${range}` : '';
     const reset = changed && !zh.readonly && !zh.action && !locked(entry) ? `<button class="btn sm ghost" data-act="mod-default" data-id="${esc(entryId(file, entry))}">恢复默认</button>` : '';
-    return `<div class="mrow${pending ? ' pending' : changed ? ' changed' : ''}">
-      <div class="mlabel"><b>${esc(name)}</b>${name !== entry.key ? ` <small class="faint">${esc(entry.key)}</small>` : ''}${desc ? `<small>${esc(desc).replace(/\n/g, '<br>')}</small>` : ''}</div>
-      <div class="mctl">${control(file, entry)}</div>
-      <div class="mdef"><small class="faint">${def}</small>${pending ? '<span class="tag accent">未保存</span>' : changed ? '<span class="tag info">已改</span>' : ''}${reset}</div>
+    const longDesc = desc && (desc.length > 36 || desc.includes('\n'));
+    const small = desc && !longDesc ? esc(desc) : '';
+    const help = longDesc ? `<span class="help" title="${esc(desc)}">?</span>` : '<span></span>';
+    const keyNote = name !== entry.key ? `<span class="faint mkey">${esc(entry.key)}</span>` : '';
+    return `<div class="frow mrow${pending ? ' pending' : changed ? ' changed' : ''}">
+      <div class="f-label">${esc(name)}${keyNote}${small ? `<small>${small}</small>` : ''}</div>
+      <div class="f-ctl">${control(file, entry)}${def ? `<small class="faint mdef">${def}</small>` : ''}${pending ? '<span class="tag warn">未保存</span>' : changed ? '<span class="tag info">已改</span>' : ''}${reset}</div>
+      ${help}
     </div>`;
   }
 
@@ -138,7 +142,7 @@
       shown += rows.length;
       if (!rows.length) return '';
       const zhName = sectionName(file, section.name);
-      return `<h3>${esc(zhName)}${zhName !== section.name && section.name ? ` <small class="faint">${esc(section.name)}</small>` : ''}</h3>${rows.map(e => row(file, e)).join('')}`;
+      return `<div class="sec-sub">${esc(zhName)}${zhName !== section.name && section.name ? ` <small class="faint">${esc(section.name)}</small>` : ''}</div>${rows.map(e => row(file, e)).join('')}`;
     }).join('');
     const orphans = file.parsed.orphans;
     if (!shown && (query || state.onlyChanged)) return '';
@@ -149,26 +153,26 @@
       changed ? `<span class="tag info">${changed} 项改过默认值</span>` : '',
       orphans.length ? `<span class="tag">${orphans.length} 条残留</span>` : '',
     ].join('');
-    return `<details class="card mod" data-file="${esc(file.name)}" ${open ? 'open' : ''}>
-      <summary><b>${esc(pluginName(file))}</b> <small class="faint">${esc(file.parsed.plugin || file.name)}${file.parsed.version ? ` v${esc(file.parsed.version)}` : ''}</small>${tags}</summary>
-      ${file.plugin.desc ? `<p class="muted mdesc">${esc(file.plugin.desc)}</p>` : ''}
-      ${file.unloaded ? '<div class="note">上次启动游戏时没有加载这个插件（BepInEx 日志里没有它），改这里不会有任何效果。确认不用了可以到配置目录里删掉这份文件。</div>' : ''}
-      ${sections || '<div class="empty-state">没有可改的选项</div>'}
-      ${orphans.length && !filtering ? `<details class="more-list"><summary>${orphans.length} 条残留：插件已经不读这些键，改了不会生效</summary>
+    return `<details class="fgroup mod" data-file="${esc(file.name)}" ${open ? 'open' : ''}>
+      <summary><h3>${esc(pluginName(file))}</h3><small>${esc(file.parsed.plugin || file.name)}${file.parsed.version ? ` v${esc(file.parsed.version)}` : ''}${file.plugin.desc ? ` · ${esc(file.plugin.desc)}` : ''}</small>${tags}</summary>
+      ${file.unloaded ? '<div class="alert warn"><b>未加载</b><span>上次启动游戏时没有加载这个插件（BepInEx 日志里没有它），改这里不会有任何效果。确认不用了可以到配置目录里删掉这份文件。</span></div>' : ''}
+      ${sections || '<div class="empty">没有可改的选项</div>'}
+      ${orphans.length && !filtering ? `<details class="mod-orphan"><summary>${orphans.length} 条残留：插件已经不读这些键，改了不会生效</summary>
         <ul class="list mod-orphans">${orphans.map(e => `<li><div class="grow"><div><span class="faint">[${esc(e.section)}]</span> ${esc(e.key)} = <b>${esc(e.value)}</b></div></div></li>`).join('')}</ul>
-        <div class="toolbar" style="margin-top:8px"><button class="btn sm" data-act="mod-clean" data-file="${esc(file.name)}">清理这份文件的残留</button><small class="muted">清理前会自动备份原文件</small></div>
+        <div class="mod-orphan-tools"><button class="btn sm" data-act="mod-clean" data-file="${esc(file.name)}">清理这份文件的残留</button><small class="muted">清理前会自动备份原文件</small></div>
       </details>` : ''}
     </details>`;
   }
 
   function render(el) {
     if (!el.dataset.bound) bind(el);
+    const head = (sub, actions = '') => `<div class="ph"><div class="ph-titles"><h1>MOD 设置</h1><p class="ph-sub">${sub}</p></div><div class="ph-actions">${actions}</div></div>`;
     if (state.error) {
-      el.innerHTML = `<div class="page-head"><div class="titles"><div class="eyebrow">系统 · MOD</div><h1>MOD 设置</h1></div></div><div class="empty-state">${esc(state.error)}<div style="margin-top:12px"><button class="btn" data-act="mod-reload">重新读取</button></div></div>`;
+      el.innerHTML = `${head('读不到游戏的 MOD 配置', '<button class="btn" data-act="mod-reload">重新读取</button>')}<div class="alert bad"><b>读取失败</b><span>${esc(state.error)}</span></div>`;
       return;
     }
     if (!state.data) {
-      el.innerHTML = '<div class="page-head"><div class="titles"><div class="eyebrow">系统 · MOD</div><h1>MOD 设置</h1></div></div><div class="loading">正在读取游戏的 MOD 配置…</div>';
+      el.innerHTML = `${head('正在读取游戏的 MOD 配置…')}<div class="empty">正在读取…</div>`;
       if (!state.loading) load().then(() => refresh());
       return;
     }
@@ -176,18 +180,16 @@
     const orphanTotal = state.files.reduce((n, f) => n + f.parsed.orphans.length, 0);
     const cards = state.files.map(card).join('');
     const keycodes = state.files.flatMap(f => f.parsed.entries).find(e => e.values?.length > 60);
-    el.innerHTML = `<div class="page-head"><div class="titles"><div class="eyebrow">系统 · MOD</div><h1>MOD 设置</h1></div></div>
-      <p class="lede">游戏 <code>BepInEx/config</code> 下全部插件的设置，中文显示、全部展开，改完点底部「保存」。每次保存前都会把原文件备份到 <code>captures/modcfg-backup</code>。</p>
-      ${running ? '<div class="note warn-note"><b>游戏正在运行。</b>BepInEx 只在启动时读配置，这里的改动<b>下次启动游戏才生效</b>。在那之前别在游戏内 F8 窗口里改设置：游戏会用它内存里的值整份重写文件，把这里的改动冲掉。</div>' : '<div class="note">游戏没在运行：保存后下次启动游戏生效。</div>'}
-      <div class="toolbar" style="margin-top:12px">
+    el.innerHTML = `${head('游戏 BepInEx/config 下全部插件的设置，中文显示；改完点底部「保存」，每次保存前原文件都备份到 captures/modcfg-backup。', `<button class="btn" data-act="mod-reload">重新读取</button>
+        <button class="btn ghost" data-act="open" data-target="modcfg">打开配置目录</button>
+        <button class="btn ghost" data-act="open" data-target="modcfg-backup">打开备份目录</button>
+        ${orphanTotal ? `<button class="btn ghost" data-act="mod-clean-all" title="删掉所有插件已经不读的旧键（比如之前直接在 cfg 里加的中文键）">清理全部残留（${orphanTotal} 条）</button>` : ''}`)}
+      ${running ? '<div class="alert warn"><b>游戏正在运行</b><span>BepInEx 只在启动时读配置，这里的改动下次启动游戏才生效。在那之前别在游戏内 F8 窗口里改设置：游戏会用它内存里的值整份重写文件，把这里的改动冲掉。</span></div>' : '<div class="alert info"><b>游戏没在运行</b><span>保存后下次启动游戏生效。</span></div>'}
+      <div class="mod-filter">
         <input type="search" id="modQuery" placeholder="搜索选项（中文或英文）" value="${esc(state.query)}">
         <span class="seg"><button data-act="mod-filter" data-only="0" class="${state.onlyChanged ? '' : 'on'}">全部</button><button data-act="mod-filter" data-only="1" class="${state.onlyChanged ? 'on' : ''}">只看改过的</button></span>
-        <button class="btn sm" data-act="mod-reload">重新读取</button>
-        <button class="btn sm ghost" data-act="open" data-target="modcfg">打开配置目录</button>
-        <button class="btn sm ghost" data-act="open" data-target="modcfg-backup">打开备份目录</button>
-        ${orphanTotal ? `<button class="btn sm ghost" data-act="mod-clean-all" title="删掉所有插件已经不读的旧键（比如之前直接在 cfg 里加的中文键）">清理全部残留（${orphanTotal} 条）</button>` : ''}
       </div>
-      ${cards || '<div class="empty-state">没有匹配的选项</div>'}
+      <div class="mod-list">${cards || '<div class="empty">没有匹配的选项</div>'}</div>
       ${keycodes ? `<datalist id="mod-keycodes">${keycodes.values.map(v => `<option value="${esc(v)}">`).join('')}</datalist>` : ''}
       <div class="mod-savebar${state.pending.size ? ' show' : ''}">
         <span><b>${state.pending.size}</b> 项改动未保存${running ? '（下次启动游戏生效）' : ''}</span>

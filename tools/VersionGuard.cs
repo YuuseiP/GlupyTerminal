@@ -89,8 +89,7 @@ public sealed class VersionGuard : MonoBehaviour
             beat["gameDir"] = Path.GetDirectoryName(Application.dataPath);
             string path = Path.Combine(folder, "assistant-status.json"), staging = path + ".tmp";
             File.WriteAllText(staging, beat.ToString());
-            if (File.Exists(path)) File.Replace(staging, path, null);
-            else File.Move(staging, path);
+            AccountSnapshot.ReplaceFile(staging, path);
         }
         catch (Exception error) { Warn("心跳", error); }
     }

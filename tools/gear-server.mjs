@@ -288,6 +288,13 @@ function startServer() {
         res.writeHead(204); res.end(); return;
       }
 
+      // 页面自动刷新（与 tools/app/LocalServer.cs 的 /api/files 同协议）：captures/account 顶层 .json / .log 的修改时间
+      if (reqUrl.pathname === '/api/files') {
+        const dir = path.join(ROOT, 'captures', 'account'), files = {};
+        try { for (const n of fs.readdirSync(dir)) if (/\.(json|log)$/.test(n)) { try { const st = fs.statSync(path.join(dir, n)); if (st.isFile()) files[n] = Math.floor(st.mtimeMs); } catch { } } } catch { }
+        return sendJson(res, 200, { ok: true, files });
+      }
+
       if (reqUrl.pathname === '/api/ping') {
         return sendJson(res, 200, { ok: true, port: PORT, version: 1 });
       }

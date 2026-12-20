@@ -1,0 +1,17 @@
+/* doom 页专用的结构样式：只写位置、尺寸、排版，颜色一律用主题变量（规则见 docs/planner/ui-structure.md）。 */
+#view-doom .doom-scroll { overflow-x: auto; }
+#view-doom .sec-fold > .doom-scroll > table.t { border-top: 0; }
+#view-doom .sec-fold > .doom-scroll { padding: 0 var(--pad) var(--pad); }
+#view-doom .sec-fold > .doom-scroll > table.t { margin: 0 calc(var(--pad) * -1); width: calc(100% + var(--pad) * 2); }
+#view-doom .doom-gain { color: var(--good); }
+#view-doom .doom-q { padding: 0 4px; margin-right: 3px; }
+#view-doom .doom-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+#view-doom .doom-state { margin: 0; padding: 0 var(--pad) 10px; }
+#view-doom .doom-log { padding: 0 var(--pad) 8px; }
+#view-doom .doom-log > summary { cursor: pointer; color: var(--muted); padding: 6px 0; }
+#view-doom .doom-note { margin: 0; padding: 4px 0 10px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+#view-doom .sec .doom-lines > li { grid-template-columns: auto minmax(0, 1fr); padding-left: var(--pad); padding-right: var(--pad); }
+#view-doom .doom-seg { display: inline-flex; gap: 4px; }
+#view-doom .doom-seg .btn[aria-pressed=true] { background: var(--panel-3); border-color: var(--text); }
+#view-doom .layout-side .sec > table.t { border-top: 0; }
+#view-doom .sec-body h3 { display: flex; align-items: baseline; gap: 8px; }

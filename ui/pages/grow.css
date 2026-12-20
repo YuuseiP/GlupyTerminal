@@ -1,0 +1,7 @@
+/* grow 页专用的结构样式：只写位置、尺寸、排版，颜色一律用主题变量（规则见 docs/planner/ui-structure.md）。 */
+#view-grow .grow-scroll { overflow-x: auto; }
+#view-grow .sec-fold > .grow-scroll > table.t { border-top: 0; }
+#view-grow .sec-body h3 { display: flex; align-items: baseline; gap: 8px; }
+#view-grow .sec-body h3:first-child { margin-top: 0; }
+#view-grow .grow-note { margin: 0; padding: 4px 0 8px; color: var(--muted); line-height: 1.6; }
+#view-grow .sec-body .chips { display: flex; flex-wrap: wrap; gap: 6px; }

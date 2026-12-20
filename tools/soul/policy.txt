@@ -5,4 +5,9 @@
 4 brain:soul-a.net@arr=40,lockEps=0.01,near=24,far=8,beam=3,swap=2,sell=2
 5 brain:soul-b.net@arr=40,lockEps=0.01,near=48,far=16,beam=3,swap=2,sell=2
 11 sim
+16 brain:soul-w2.net@arr=40,lockEps=0.01
+17 brain:soul-w2.net@arr=40,lockEps=0.01
+18 brain:soul-w2.net@arr=40,lockEps=0.01
+19 brain:soul-w2.net@arr=40,lockEps=0.01
+20 brain:soul-w2.net@arr=40,lockEps=0.01
 * brain:soul.net@arr=40,lockEps=0.01

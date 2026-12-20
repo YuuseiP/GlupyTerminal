@@ -154,6 +154,9 @@ public sealed class Features
 public sealed class Brain
 {
     public Net net;
+
+    // 网络输入维度达到 126 才用新布局（第 16～20 组有自己的位置）；更小的旧网络仍按旧布局
+    public bool NL => net == null || net.dim[0] >= 126;
     public bool par;
     public Random rng = new Random(1);
     public int near = 4,
@@ -512,10 +515,10 @@ public sealed class Brain
         return o;
     }
 
-    public const int DIM = 121; // 前 80 第一版；80～103 强化潜力、商店、大关；104～115 耐力收支；116～120 第 1～5 组；102、103 账号整体练度
+    public const int DIM = 126; // 前 80 第一版；80～103 强化潜力、商店、大关；104～115 耐力收支；116～120 第 1～5 组；102、103 账号整体练度；121～125 第 16～20 组（新布局）。网络输入维度小于 126 时按旧布局：第 16～20 组不另设位置
 
     // nt = 即将看到的商店第 1 格是不是必出地块：1 是、0 不是
-    public static float[] X(Features o, int s, int coin, int life, int rolls, float nt)
+    public static float[] X(Features o, int s, int coin, int life, int rolls, float nt, bool nl = true)
     {
         var x = new float[DIM];
         x[Math.Clamp(life, 1, 5) - 1] = 1;
@@ -585,7 +588,9 @@ public sealed class Brain
         x[93] = o.nu == 0 ? 0 : o.inv / (float)o.nu / 10f;
         x[94] = o.max / 15f;
         x[95] = nt;
-        if (o.grp >= 11)
+        if (nl && o.grp >= 16)
+            x[105 + o.grp] = 1;
+        else if (o.grp >= 11)
             x[85 + o.grp] = 1;
         else
         {
@@ -625,7 +630,7 @@ public sealed class Brain
             return 1;
         if (net != null)
         {
-            float q = Sig(net.Run(X(o, s, coin, life, rolls, nt), out float tl));
+            float q = Sig(net.Run(X(o, s, coin, life, rolls, nt, NL), out float tl));
             return lam > 0 ? q - lam * tl * TU : q;
         }
         float a = 0,
@@ -1415,7 +1420,7 @@ public sealed class Brain
             pl.value = cur.battle ? B(cur.f, g, cur.coin, (float)pl.win, g.cfg) : W(cur.f, g, cur.coin, out _);
             lam = l0;
             int rf = cur.battle ? 0 : g.RefreshCost;
-            net.Run(X(cur.f, g.s, cur.coin - rf, g.life, cur.battle ? g.rolls : g.rolls + 1, g.NextTile ? 1 : 0), out float tl);
+            net.Run(X(cur.f, g.s, cur.coin - rf, g.life, cur.battle ? g.rolls : g.rolls + 1, g.NextTile ? 1 : 0, NL), out float tl);
             pl.left = tl * TU;
             if (gu > 0 && canQuit && !(g.s == 1 && g.rolls == 0 && g.tries == 0) && pl.value < gu * pl.left)
             {

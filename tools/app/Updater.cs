@@ -96,8 +96,34 @@ public static class UpdateCore
         Directory.CreateDirectory(Path.GetDirectoryName(path));
         string staging = path + ".upd.tmp";
         File.WriteAllText(staging, Json.Serialize(data), new UTF8Encoding(false));
-        if (File.Exists(path)) File.Replace(staging, path, null);
-        else File.Move(staging, path);
+        ReplaceFile(staging, path, null);
+    }
+
+    // 终端里所有「临时文件 → 正式文件」的替换都走这里。目标被别的进程短暂占用（F10 助手每 3 秒读）时
+    // File.Replace 会报 IOException（1175 无法删除要被替换的文件）或 UnauthorizedAccessException，隔一会儿再试：
+    // 最多 10 次、间隔 40ms。最后一次仍失败：用 log 记一行带路径的日志（可为 null），原样抛出。
+    public static void ReplaceFile(string staging, string path, Action<string> log)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                if (File.Exists(path)) File.Replace(staging, path, null);
+                else File.Move(staging, path);
+                return;
+            }
+            catch (Exception error)
+            {
+                if (!(error is IOException) && !(error is UnauthorizedAccessException)) throw;
+                if (attempt >= 10)
+                {
+                    if (log != null) log("写文件失败（已重试 " + attempt + " 次）：" + path + "：" + error.Message);
+                    try { File.Delete(staging); } catch { }
+                    throw;
+                }
+                Thread.Sleep(40);
+            }
+        }
     }
 
     public static Dictionary<string, object> ReadState(string root)

@@ -95,8 +95,35 @@ public sealed class AccountSnapshot : BaseUnityPlugin
     {
         string staging = path + ".tmp";
         File.WriteAllText(staging, contents);
-        if (File.Exists(path)) File.Replace(staging, path, null);
-        else File.Move(staging, path);
+        ReplaceFile(staging, path);
+    }
+
+    // 插件里所有「临时文件 → 正式文件」的替换都走这里。目标被别的进程短暂占用（终端读、F10 助手读）时
+    // File.Replace 会报 IOException（1175 无法删除要被替换的文件）或 UnauthorizedAccessException，隔一会儿再试。
+    // 可能在 Unity 主线程上：最多 10 次、间隔 40ms，合计最多等约 0.36 秒。最后一次仍失败：记一行带路径的日志，原样抛出。
+    internal static BepInEx.Logging.ManualLogSource FileLog;
+    internal static void ReplaceFile(string staging, string path)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                if (File.Exists(path)) File.Replace(staging, path, null);
+                else File.Move(staging, path);
+                return;
+            }
+            catch (Exception error)
+            {
+                if (!(error is IOException) && !(error is UnauthorizedAccessException)) throw;
+                if (attempt >= 10)
+                {
+                    if (FileLog != null) FileLog.LogWarning("写文件失败（已重试 " + attempt + " 次）：" + path + "：" + error.Message);
+                    try { File.Delete(staging); } catch { }
+                    throw;
+                }
+                System.Threading.Thread.Sleep(40);
+            }
+        }
     }
 
     void PublishLatest(string name, object snapshot)
@@ -115,6 +142,7 @@ public sealed class AccountSnapshot : BaseUnityPlugin
     {
         // 助手组件不挂在 BepInEx 管理对象上：2.40.15 客户端（没装 BDX 时）启动第 0 帧就把管理对象清掉，挂在上面的每帧逻辑全停、也不报错。
         // 改挂到插件自己建的隐藏对象（PluginHost），快照也由它每帧调用；建不成才退回管理对象。
+        FileLog = Logger;
         var host = PluginHost.Launch(gameObject, Logger);
         // 只动 Unity 的 QualitySettings、不碰游戏代码，所以放在客户端版本核对之前：版本没适配时也照样生效
         var forceVSyncOff = Config.Bind("Display", "ForceVSyncOff", false, "强制关闭垂直同步（vSyncCount = 0，帧率上限仍照游戏设置）。12-03 实测：窗口化、两块屏刷新率不同（300 Hz + 60 Hz）时，游戏的垂直同步档卡不住帧率（138～257 帧/秒），画面约 2～3 倍速；关掉则完全照游戏设置");
@@ -493,7 +521,7 @@ public sealed class AccountSnapshot : BaseUnityPlugin
     {
         var balances = new Dictionary<string, long> {
             {"金币", user.Gold}, {"免费钻石", user.FreeJewelry}, {"付费钻石", user.Jewelry}, {"希望粉末", user.HopePowder},
-            {"天赋药", user.Catalyst}, {"免费米饭", user.FreeHuntingAp}, {"额外米饭", user.BonusHuntingAp}, {"勋章", user.Medal},
+            {"天赋神药", user.Catalyst}, {"免费米饭", user.FreeHuntingAp}, {"额外米饭", user.BonusHuntingAp}, {"勋章", user.Medal},
             {"恶魔城货币", user.EvilCastleCoin}, {"公会币", user.GuildCoin}, {"装备里程", user.EquipMileage}, {"抽卡里程", user.Mileage},
             {"镜中之战免费票", user.PvpTicket}, {"镜中之战储备票", user.PvpTicketStack}, {"餐厅币", user.CafeteriaCoin},
             {"钓鱼币", user.FishingCoin}, {"黄金竞技场币", user.ColosseumCoin}, {"小游戏币", user.MiniGameCoin},
@@ -987,6 +1015,7 @@ public sealed class AccountSnapshot : BaseUnityPlugin
             string signature = user.OwnerIndex + ":" + roster.Count + ":" + gear.Length + ":" + outfits.Count + ":" + items.Count;
             if (stable != signature) { stable = signature; passes = 0; }
             if (++passes < 3) return;
+            TradeData.Poll(folder, items, Logger);   // 跑商数据（0.1.20）：自己限流，只读不发请求
             if (captured && !requested && !RefreshAsked && !refreshAsked) return;
             if (refreshAsked) RemoveRequest(refresh); // 一个请求只采一次：采完、状态没变、采集出错都不再重试
             var balances = Balances(user);

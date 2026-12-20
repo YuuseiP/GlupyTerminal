@@ -1,0 +1,15 @@
+/* feedback 页专用的结构样式：只写位置、尺寸、排版，颜色一律用主题变量（规则见 docs/planner/ui-structure.md）。 */
+#view-feedback .fgroup .frow .fb-input { width: 100%; max-width: 640px; box-sizing: border-box; padding: 7px 10px; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--sunken); color: var(--text); resize: vertical; line-height: 1.55; }
+#view-feedback .fgroup .frow .fb-input:focus { outline: none; border-color: var(--accent-line); }
+#view-feedback #fb-rec .alert, #view-feedback #fb-result .alert { margin: 10px 0; }
+#view-feedback #fb-rec .toolbar, #view-feedback #fb-result .toolbar { display: flex; gap: 8px; margin: 10px 0; }
+#view-feedback #fb-result .fb-sus ul { margin: 6px 0 0; padding-left: 20px; }
+#view-feedback #fb-result .fb-steps { margin: 12px 0; padding-left: 22px; }
+#view-feedback #fb-result .fb-steps li { margin: 10px 0; }
+#view-feedback #fb-result .fb-steps li .btn { margin-right: 10px; text-decoration: none; }
+#view-feedback #fb-result .fb-steps li span { color: var(--muted); }
+#view-feedback #fb-result .fb-files { margin: 10px 0; }
+#view-feedback #fb-result .fb-files summary, #view-feedback #fb-result h3 { cursor: pointer; color: var(--muted); font-size: 13px; }
+#view-feedback #fb-result ul.list { list-style: none; padding: 0; margin: 6px 0; }
+#view-feedback #fb-result ul.list li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+#view-feedback #fb-result ul.list .grow { flex: 1; min-width: 0; }

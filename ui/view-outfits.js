@@ -50,7 +50,12 @@
   }
 
   function tabs(active, counts) {
-    return `<nav class="tabs">${TABS.map(([key, label]) => `<a href="#outfits${key ? `/${key}` : ''}" class="${key === active ? 'on' : ''}">${label}<span class="count">${counts[key] || ''}</span></a>`).join('')}</nav>`;
+    return `<nav class="subtabs">${TABS.map(([key, label]) => `<a role="tab" tabindex="0" href="#outfits${key ? `/${key}` : ''}" class="${key === active ? 'on' : ''}">${label}<span class="count">${counts[key] || ''}</span></a>`).join('')}</nav>`;
+  }
+
+  // 一个分区：h2 + 一行小字 + 右侧工具；flush = 内容是贴边的表格 / 清单
+  function sec(title, hint, tools, body, flush) {
+    return `<section class="sec"><div class="sec-head"><h2>${title}</h2>${hint ? `<span class="sec-hint">${hint}</span>` : ''}${tools ? `<div class="sec-tools">${tools}</div>` : ''}</div>${flush ? body : `<div class="sec-body">${body}</div>`}</section>`;
   }
 
   // ---------- 练度与减费 ----------
@@ -140,7 +145,7 @@
   }
 
   function levelsTable(list) {
-    if (!list.length) return '<div class="empty-state">没有符合条件的服装</div>';
+    if (!list.length) return '<div class="empty"><b>没有符合条件的服装</b>放宽上面的筛选，或切到「含未拥有」。</div>';
     const head = '<thead><tr><th>角色</th><th>服装</th><th>强化节点（SP / CD）</th><th>现在</th><th>推荐 / 毕业等级</th><th>下一个减费</th><th>潜能</th></tr></thead>';
     const cells = e => `<td><span class="who">${face(e.owned, e.uid)}<span><b class="${e.owned ? '' : 'faint'}">${esc(e.item.skin)}</b><br><small>${tierText(e.item)} · ${esc(e.item.tag || '—')}</small></span></span></td>
         <td>${grid(e.item, e.p)}</td>
@@ -154,7 +159,7 @@
       if (lv.tierBy && lv.tierBy !== 'tier') parts.push(`${esc(LV_TIER.find(([v]) => v === lv.tierBy)[1])} ${esc(TIER_ORDER.includes(item[lv.tierBy]) && item[lv.tierBy] ? item[lv.tierBy] : '—')}`);
       return parts.join(' · ');
     };
-    const roleCell = (e, span = 1) => `<td${span > 1 ? ` rowspan="${span}"` : ''} class="nowrap" style="vertical-align:top"><b>${esc(e.item.role)}</b><br><small class="muted">${esc(e.item.attr)}·${esc(e.item.dmg)}伤 · ${esc(e.item.pos)}</small></td>`;
+    const roleCell = (e, span = 1) => `<td${span > 1 ? ` rowspan="${span}"` : ''} class="nowrap top"><b>${esc(e.item.role)}</b><br><small class="muted">${esc(e.item.attr)}·${esc(e.item.dmg)}伤 · ${esc(e.item.pos)}</small></td>`;
     // 一组服装的表格行：选了「离…最近」就平铺按还差几件排，否则按角色分组
     const rowsHtml = sub => {
       const dist = lvDist[lv.sort];
@@ -178,7 +183,7 @@
         return sub.length ? `<tr class="tiersec"><th colspan="7">${t ? `${esc(label)} ${t}` : `${esc(label)} 没有评级`}<small> · ${sub.length} 套</small></th></tr>${rowsHtml(sub)}` : '';
       }).join('');
     } else body = rowsHtml(list);
-    return `<div class="table-wrap"><table class="t lvtable">${head}<tbody>${body}</tbody></table></div>`;
+    return `<table class="t lvtable">${head}<tbody>${body}</tbody></table>`;
   }
 
   function levelsView(all) {
@@ -190,29 +195,28 @@
     if (q) list = list.filter(e => `${e.item.role}${e.item.skin}${e.item.brief}`.includes(q));
     const n = key => mine.filter(lvMatch[key]).length;
     const low = mine.filter(e => e.p.state === 'low').length, half = mine.filter(e => e.p.state === 'min').length;
-    const kpi = (key, cls, value, label) => `<div class="kpi ${cls}" data-act="lv-show" data-v="${key}" title="只看这些">${value}<span>${label}</span></div>`;
+    const fig = (key, cls, value, label) => `<div class="fig ${cls}" data-act="lv-show" data-v="${key}" title="只看这些"><span>${label}</span><b>${value}</b></div>`;
     const snapAt = App.snapshot?.capturedAt ? h.when(App.snapshot.capturedAt) : '';
-    return `<div class="kpis">
-        ${kpi('all', '', `<b>${mine.length}<small> / ${all.length}</small></b>`, '套已拥有（wiki 收录）')}
-        ${kpi('done', 'good', `<b>${n('done')}</b>`, '套已毕业 / 到推荐')}
-        ${kpi('gap', half ? 'warn' : '', `<b>${half}</b>`, '套到保底、没毕业')}
-        ${kpi('gap', low ? 'bad' : '', `<b>${low}</b>`, '套没到保底 / 推荐')}
-        ${kpi('cut', 'accent', `<b>${n('cut')}</b>`, '套还有减费档没拿')}
-        ${kpi('pot', n('pot') ? 'warn' : '', `<b>${n('pot')}</b>`, '套潜能减费 / 减 CD 没点')}
-      </div>
-      <div class="toolbar">
+    const toolbar = `<div class="toolbar">
         <input type="search" id="lvSearch" placeholder="搜角色 / 服装 / 定位简述" value="${esc(lv.q)}">
         <span class="seg">${ELS.map(x => `<button data-act="lv-el" data-v="${x}" class="${lv.els.has(x) ? 'on' : ''}">${x}</button>`).join('')}</span>
         <span class="seg">${LV_SHOW.map(([v, t]) => `<button data-act="lv-show" data-v="${v}" class="${lv.show === v ? 'on' : ''}">${t}</button>`).join('')}</span>
         <span class="seg">${[['owned', '已拥有'], ['all', '含未拥有']].map(([v, t]) => `<button data-act="lv-scope" data-v="${v}" class="${lv.scope === v ? 'on' : ''}">${t}</button>`).join('')}</span>
         <span class="seg" title="按 wiki 梯度分组（综合 / 推图 / BOSS / 末日 / PVP），组内按右边选的方式排序">${LV_TIER.map(([v, t]) => `<button data-act="lv-tier" data-v="${v}" class="${lv.tierBy === v ? 'on' : ''}">${v ? `${t} T 表` : t}</button>`).join('')}</span>
         <span class="seg" title="按角色分组，或按还差几件从少到多平铺">${LV_SORT.map(([v, t]) => `<button data-act="lv-sort" data-v="${v}" class="${lv.sort === v ? 'on' : ''}">${t}</button>`).join('')}</span>
-        <span class="muted" style="margin-left:auto">${list.length} 套</span>
-      </div>
-      <div class="note tip" style="margin:0 0 12px">强化节点每格是那一档的 SP / CD，<span class="good-text"><b>绿字</b></span> = 比上一档少（减费 / 减 CD 档），<span class="info-text"><b>蓝框</b></span> = 游戏里现在的等级，「潜」= 满破满潜（+5 且潜能点满）。最后一行是 wiki 投入建议里的等级：写了两档以上的，最低一档是「保底」、最高一档是「毕业」；只写了一档的标「推荐」。
-        SP / CD、梯度和投入建议来自 GameKee wiki；等级和潜能来自游戏快照${snapAt ? `（${esc(snapAt)}）` : ''}，在游戏里强化或点潜能后，切回终端会自动刷新（状态栏也能手动快照）。「现在 SP」在潜能减费节点点满时按 wiki 的「潜」列减掉。</div>
-      ${levelsTable(list)}
-      ${App.outfitMatch?.extra?.length ? `<div class="note">另有 ${App.outfitMatch.extra.length} 套已拥有的服装 wiki 表没收录（多为低星或新服装），这里不列。</div>` : ''}`;
+      </div>`;
+    const answer = `<div class="answer">
+        ${fig('all', '', `${mine.length}<small> / ${all.length} 套</small>`, '已拥有（wiki 收录）')}
+        ${fig('done', 'good', `${n('done')}<small>套</small>`, '已毕业 / 到推荐')}
+        ${fig('gap', half + low ? (low ? 'bad' : 'warn') : '', `${half + low}<small>套</small><small class="fig-note">到保底 ${half} · 没到保底 ${low}</small>`, '没毕业')}
+        ${fig('cut', '', `${n('cut')}<small>套</small><small class="fig-note">潜能没点 ${n('pot')} 套</small>`, '还有减费档没拿')}
+      </div>`;
+    const foot = `<footer class="page-foot"><details><summary>数据来源与说明</summary><div class="foot-body"><div>SP / CD、梯度和投入建议来自 GameKee wiki；等级和潜能来自游戏快照${snapAt ? `（${esc(snapAt)}）` : ''}，在游戏里强化或点潜能后，切回终端会自动刷新（状态栏也能手动快照）。「现在 SP」在潜能减费节点点满时按 wiki 的「潜」列减掉。</div>
+        ${App.outfitMatch?.extra?.length ? `<div>另有 ${App.outfitMatch.extra.length} 套已拥有的服装 wiki 表没收录（多为低星或新服装），这里不列。</div>` : ''}</div></details></footer>`;
+    return `${answer}
+      <div class="layout single"><div class="layout-main">
+      ${sec('服装练度', `${list.length} 套 · 强化节点每格是那一档的 SP / CD，绿字 = 减费档，蓝框 = 现在的等级`, '', `<div class="sec-body">${toolbar}</div>${levelsTable(list)}`, true)}
+      </div></div>${foot}`;
   }
 
   // ---------- 抽取规划 ----------
@@ -232,25 +236,24 @@
         <small>${esc(e.item.tag)} · ${esc(e.item.tier || '—')} · wiki：${esc(e.item.inv || '—')}${next ? ` · 下一个减费 +${next}（SP ${esc(e.item.sp[next - 1])}→${esc(e.item.sp[next])}）` : ''}</small></div>
         <span class="end"><b>${lvText(e.p.level)} → +${tgt}</b><br><small>差 ${tgt - e.p.level} 件</small></span></li>`;
     };
-    const card = (title, sub, list) => `<section class="card"><header><h2>${title}</h2><small>${sub}</small></header>${list.length ? `<ul class="list">${list.map(li).join('')}</ul>` : '<p class="muted">这一档已经清空了</p>'}</section>`;
+    const card = (title, sub, list) => sec(title, sub, '', list.length ? `<ul class="list">${list.map(li).join('')}</ul>` : '<div class="empty"><b>这一档已经清空了</b></div>', false);
     const lineName = line === 'goal' ? '毕业线' : '保底线';
-    return `<div class="kpis">
-        <div class="kpi ${mustOk === must.length ? 'good' : 'warn'}"><b>${mustOk}<small> / ${must.length}</small></b><span>「必抽」已到保底线</span></div>
-        <div class="kpi ${p1.length + p2.length ? 'warn' : 'good'}"><b>${total(p1) + total(p2)}</b><span>必抽 + 建议抽还差几件（${lineName}）</span></div>
-        <div class="kpi"><b>${total(p3)}</b><span>可抽 / 开图鉴还差几件</span></div>
-        <div class="kpi ${free.length ? 'warn' : 'good'}"><b>${free.length}</b><span>套免费送的没领满</span></div>
+    const fig = (cls, value, label, note = '') => `<div class="fig ${cls}"><span>${label}</span><b>${value}${note ? `<small class="fig-note">${note}</small>` : ''}</b></div>`;
+    return `<div class="answer">
+        ${fig(mustOk === must.length ? 'good' : 'warn', `${mustOk}<small> / ${must.length}</small>`, '「必抽」已到保底线')}
+        ${fig(p1.length + p2.length ? 'warn' : 'good', `${total(p1) + total(p2)}<small>件</small>`, '必抽 + 建议抽还差', lineName)}
+        ${fig('', `${total(p3)}<small>件</small>`, '可抽 / 开图鉴还差')}
+        ${fig(free.length ? 'warn' : 'good', `${free.length}<small>套</small>`, '免费送的没领满')}
       </div>
-      <div class="toolbar">
-        <span class="seg">${[['min', '保底线'], ['goal', '毕业线']].map(([v, t]) => `<button data-act="pull-line" data-v="${v}" class="${line === v ? 'on' : ''}">${t}</button>`).join('')}</span>
-        <span class="muted">按 wiki 抽取标签分档，档内按「标签 × 梯度」排，同分辅助优先（辅助在魔兽 / 会战跨队通用）。保底 / 毕业线取自 wiki 投入建议里最低 / 最高的 +N。</span>
-        <button class="btn sm ghost" data-act="pull-copy" style="margin-left:auto" title="已拥有的服装，一行一套「角色 服装 +N」">复制练度文本</button>
-      </div>
-      <div class="cards">
+      <div class="layout single"><div class="layout-main">
+        ${sec('抽取线', '按 wiki 抽取标签分档，档内按「标签 × 梯度」排，同分辅助优先；保底 / 毕业线取自 wiki 投入建议里最低 / 最高的 +N', `<span class="seg">${[['min', '保底线'], ['goal', '毕业线']].map(([v, t]) => `<button data-act="pull-line" data-v="${v}" class="${line === v ? 'on' : ''}">${t}</button>`).join('')}</span><button class="btn sm" data-act="pull-copy" title="已拥有的服装，一行一套「角色 服装 +N」">复制练度文本</button>`, '', true)}
+        <div class="cols2">
         ${card('第一优先 · 必抽', `共差 ${total(p1)} 件`, p1)}
         ${card('第二优先 · 建议抽', `共差 ${total(p2)} 件`, p2)}
         ${card('有余力 · 可抽 / 开图鉴', `共差 ${total(p3)} 件`, p3)}
         ${card('免费送的，记得领满', `${free.length} 套没到 +5`, free)}
-      </div>`;
+        </div>
+      </div></div>`;
   }
 
   // ---------- C 设定 ----------
@@ -286,7 +289,7 @@
   }
 
   function table(list, base) {
-    if (!list.length) return '<div class="empty-state">没有符合条件的服装</div>';
+    if (!list.length) return '<div class="empty"><b>没有符合条件的服装</b>放宽上面的筛选，或切到「含未拥有」。</div>';
     const groups = new Map();
     for (const e of list) { if (!groups.has(e.who)) groups.set(e.who, []); groups.get(e.who).push(e); }
     const total = new Map();
@@ -295,7 +298,7 @@
       const rows = groups.get(who).sort((x, y) => Number(x.row[16]) - Number(y.row[16]));
       const t = total.get(who) ?? { n: rows.length, c: 0 };
       return rows.map((e, i) => `<tr>
-        ${i === 0 ? `<td rowspan="${rows.length}" style="vertical-align:top"><b>${esc(who)}</b><br><small class="muted">${esc(e.row[1])}·${esc(e.row[2])}伤 · ${t.c} / ${t.n} 套算 C</small></td>` : ''}
+        ${i === 0 ? `<td rowspan="${rows.length}" class="top"><b>${esc(who)}</b><br><small class="muted">${esc(e.row[1])}·${esc(e.row[2])}伤 · ${t.c} / ${t.n} 套算 C</small></td>` : ''}
         <td><span class="who">${face(e.owned, e.uid)}<span><b class="${e.owned ? '' : 'faint'}">${esc(e.skin)}</b><br><small>${e.owned ? `+${e.level}` : '<span class="faint">未拥有</span>'}</small></span></span></td>
         <td class="nowrap"><small>${esc(e.row[3])}</small></td>
         <td><small>${esc(e.row[12] || '—')}</small></td>
@@ -303,7 +306,7 @@
         <td class="nowrap">${toggle(e)}</td>
         <td><span class="chips">${tags(e)}</span></td></tr>`).join('');
     }).join('');
-    return `<div class="table-wrap"><table class="t"><thead><tr><th>角色</th><th>服装</th><th>wiki 定位</th><th>定位简述</th><th>梯度</th><th>算不算 C</th><th>备注</th></tr></thead><tbody>${body}</tbody></table></div>`;
+    return `<table class="t"><thead><tr><th>角色</th><th>服装</th><th>wiki 定位</th><th>定位简述</th><th>梯度</th><th>算不算 C</th><th>备注</th></tr></thead><tbody>${body}</tbody></table>`;
   }
 
   function effects() {
@@ -311,14 +314,13 @@
     const carry = a?.carry ?? [];
     const doomC = a?.doom?.carries ?? [];
     const names = list => list.slice(0, 14).map(esc).join('、') + (list.length > 14 ? ` 等 ${list.length} 人` : '');
-    return `<section class="card" style="margin-bottom:16px">
-      <header><h2>现在的结果</h2><small>改完立即重算</small></header>
-      <ul class="list">
-        <li><span class="tag accent">主C适配</span><div class="grow" style="white-space:normal"><div><b>${carry.length} 名角色</b>拥有算 C 的服装，每个部位精配一件装备（服装练度高的先挑） <a href="#gear/carry">看配装 →</a></div><small>${names(carry.map(c => c.profile.name)) || '—'}</small></div></li>
-        <li><span class="tag accent">末日之书</span><div class="grow" style="white-space:normal"><div><b>第三排 4C</b>只从算 C 的输出服装里挑（生命 C 放第一排），第一排 9 辅从其余服装里挑 <a href="#doom/lineup">看阵容 →</a></div><small>穿戴计划的主 C：${names(doomC.map(c => c.name)) || '—'}</small></div></li>
-        <li><span class="tag accent">配队</span><div class="grow" style="white-space:normal"><div><b>按此轴配装</b>：攻略这条轴用的服装都不算 C 的角色按辅助配（防御 / 血量优先，排在主 C 之后分装备）</div><small>没改过的服装照旧按 wiki 定位和定位简述判断；欲望之塔「辅助抗性」检查也按这里</small></div></li>
+    return `<section class="sec"><div class="sec-head"><h2>现在的结果</h2><span class="sec-hint">改完立即重算</span></div>
+      <ul class="list sec-body">
+        <li><span class="tag accent">主C适配</span><div class="grow"><div><b>${carry.length} 名角色</b>拥有算 C 的服装，每个部位精配一件装备（服装练度高的先挑） <a href="#gear/carry">看配装 →</a></div><small>${names(carry.map(c => c.profile.name)) || '—'}</small></div></li>
+        <li><span class="tag accent">末日之书</span><div class="grow"><div><b>第三排 4C</b>只从算 C 的输出服装里挑（生命 C 放第一排），第一排 9 辅从其余服装里挑 <a href="#doom/lineup">看阵容 →</a></div><small>穿戴计划的主 C：${names(doomC.map(c => c.name)) || '—'}</small></div></li>
+        <li><span class="tag accent">配队</span><div class="grow"><div><b>按此轴配装</b>：攻略这条轴用的服装都不算 C 的角色按辅助配（防御 / 血量优先，排在主 C 之后分装备）</div><small>没改过的服装照旧按 wiki 定位和定位简述判断；欲望之塔「辅助抗性」检查也按这里</small></div></li>
       </ul>
-      <div class="note">主C适配决定哪些装备「有用」：改完后养成页的强化 / 精炼 / 分解清单会跟着重算，但已经同步给 F10 助手的清单（gear-ops.json）不会自己变——去 <a href="#grow">养成</a> 重新同步，或者等下一份快照自动同步。</div>
+      <div class="sec-body"><small class="muted">主C适配决定哪些装备「有用」：改完后养成页的强化 / 精炼 / 分解清单会跟着重算，但已经同步给 F10 助手的清单（gear-ops.json）不会自己变——去 <a href="#grow">养成</a> 重新同步，或者等下一份快照自动同步。</small></div>
     </section>`;
   }
 
@@ -335,32 +337,30 @@
     const overN = Object.keys(O.getCOverrides()).length;
     const oddMine = mine.filter(e => e.odd);
     const extra = App.outfitMatch?.extra?.length ?? 0;
-    return `<div class="kpis">
-        <div class="kpi"><b>${mine.length}</b><span>套已拥有（对上 wiki）</span></div>
-        <div class="kpi accent"><b>${mine.filter(e => e.c).length}</b><span>套算 C</span></div>
-        <div class="kpi"><b>${mine.filter(e => !e.c).length}</b><span>套按辅助</span></div>
-        <div class="kpi ${overN ? 'good' : ''}"><b>${overN}</b><span>套手动改过</span></div>
-        <div class="kpi ${oddMine.length ? 'warn' : ''}"><b>${oddMine.length}</b><span>套和定位简述对不上</span></div>
+    const fig = (cls, value, label) => `<div class="fig ${cls}"><span>${label}</span><b>${value}</b></div>`;
+    return `<div class="answer">
+        ${fig('', `${mine.length}<small>套</small>`, '已拥有（对上 wiki）')}
+        ${fig('', `${mine.filter(e => e.c).length}<small>套</small>`, '算 C')}
+        ${fig('', `${mine.filter(e => !e.c).length}<small>套</small>`, '按辅助')}
+        ${fig(oddMine.length ? 'warn' : '', `${oddMine.length}<small>套</small>`, '和定位简述对不上')}
       </div>
-      ${effects()}
-      <div class="toolbar">
+      <div class="layout"><div class="layout-main">
+        ${sec('逐套设定', `${list.length} 套 · 手动改过 ${overN} 套`, `<button class="btn sm" data-act="c-hint-all" ${oddMine.length ? '' : 'disabled'} title="已拥有、和 wiki 定位简述对不上的服装，按简述改（如「最厚盾辅」改成辅助）">对不上的按简述改（${oddMine.length}）</button><button class="btn sm ghost" data-act="c-reset-all" ${overN ? '' : 'disabled'}>全部恢复跟随 wiki</button>`,
+          `<div class="sec-body"><div class="toolbar">
         <input type="search" id="outfitSearch" placeholder="搜角色 / 服装 / 定位简述" value="${esc(ui.q)}">
         <span class="seg">${SHOW.map(([v, t]) => `<button data-act="c-show" data-v="${v}" class="${ui.show === v ? 'on' : ''}">${t}</button>`).join('')}</span>
         <span class="seg">${[['owned', '已拥有'], ['all', '含未拥有']].map(([v, t]) => `<button data-act="c-scope" data-v="${v}" class="${ui.scope === v ? 'on' : ''}">${t}</button>`).join('')}</span>
-        <span class="muted" style="margin-left:auto">${list.length} 套</span>
-        <button class="btn sm" data-act="c-hint-all" ${oddMine.length ? '' : 'disabled'} title="已拥有、和 wiki 定位简述对不上的服装，按简述改（如「最厚盾辅」改成辅助）">对不上的按简述改（${oddMine.length}）</button>
-        <button class="btn sm ghost" data-act="c-reset-all" ${overN ? '' : 'disabled'}>全部恢复跟随 wiki</button>
-      </div>
-      ${table(list, base)}
-      <div class="note">「简述像辅助 / 像 C」是按 wiki 定位简述猜的（写了「辅 / 坦克 / 回血 / 奶 / 拐」算辅助，「自拐」不算；写了「c / 输出」算 C；两样都写的不猜），只是提示，不会自动改。
-        改回和 wiki 一样就不再记录（跟随 wiki）。${extra ? `wiki 表没收录的 ${extra} 套服装不在这里（这些角色没有 wiki 定位，配装按面板判断）。` : ''}</div>`;
+      </div></div>${table(list, base)}`, true)}
+      </div><div class="layout-side">${effects()}</div></div>
+      <footer class="page-foot"><details><summary>说明</summary><div class="foot-body"><div>「简述像辅助 / 像 C」是按 wiki 定位简述猜的（写了「辅 / 坦克 / 回血 / 奶 / 拐」算辅助，「自拐」不算；写了「c / 输出」算 C；两样都写的不猜），只是提示，不会自动改。
+        改回和 wiki 一样就不再记录（跟随 wiki）。${extra ? `wiki 表没收录的 ${extra} 套服装不在这里（这些角色没有 wiki 定位，配装按面板判断）。` : ''}</div></div></details></footer>`;
   }
 
   // ---------- 页面 ----------
   const LEDE = {
-    '': '每套服装各等级的 SP / CD、减费档和潜能，对照 GameKee wiki 推荐的保底 / 毕业等级；当前等级和潜能按游戏快照显示。',
-    pull: '还差哪些服装、各差几件：按 wiki 抽取标签（必抽 / 建议抽 / 可抽）和梯度排优先级，当前等级取自游戏快照。',
-    c: '逐套设定哪些服装算 C（输出位）。默认跟 GameKee wiki 的「定位」走，但 wiki 是按角色整体标的——黛安娜三套都写「输出」、黎维塔三套都写「生命c」——这里可以一套一套改。设定存在本地（captures/app-state.json），不改 wiki 数据。',
+    '': '每套服装各等级的 SP / CD 和减费档，对照 wiki 推荐的保底 / 毕业等级。',
+    pull: '还差哪些服装、各差几件，按 wiki 抽取标签和梯度排优先级。',
+    c: '逐套设定哪些服装算 C（输出位），默认跟 wiki「定位」走，这里可以一套一套改；设定存在本地，不改 wiki 数据。',
   };
 
   App.register('outfits', {
@@ -373,8 +373,7 @@
         c: Object.keys(O.getCOverrides()).length,
       };
       const body = tab === 'pull' ? pullView(all) : tab === 'c' ? cView(entries()) : levelsView(all);
-      el.innerHTML = `<div class="page-head"><div class="titles"><div class="eyebrow">分析 · 服装</div><h1>服装</h1>
-        <p class="lede">${LEDE[tab]}</p></div></div>
+      el.innerHTML = `<div class="ph"><div class="ph-titles"><h1>服装</h1><p class="ph-sub">${LEDE[tab]}</p></div></div>
         ${tabs(tab, counts)}${body}`;
       bindSearch(el, 'lvSearch', v => { lv.q = v; });
       bindSearch(el, 'outfitSearch', v => { ui.q = v; });

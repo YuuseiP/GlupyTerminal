@@ -1,0 +1,7 @@
+/* settings 页专用的结构样式：只写位置、尺寸、排版，颜色一律用主题变量（规则见 docs/planner/ui-structure.md）。 */
+#view-settings #appearance { padding: 13px var(--pad) var(--pad); }
+#view-settings #appearance > header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+#view-settings #appearance > header h2 { font-size: 14.5px; font-weight: 600; }
+#view-settings .upd-notes { white-space: pre-wrap; max-height: 260px; overflow: auto; font-size: 12px; margin: 8px 0 0; }
+#view-settings #update .f-ctl .muted, #view-settings #art .f-ctl .muted { min-width: 0; overflow-wrap: anywhere; }
+#view-settings .fgroup > .empty { border-top: 1px solid var(--line); }

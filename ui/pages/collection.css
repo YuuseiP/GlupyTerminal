@@ -1,0 +1,8 @@
+/* collection 页专用的结构样式：只写位置、尺寸、排版，颜色一律用主题变量（规则见 docs/planner/ui-structure.md）。 */
+:is(#view-collection, #view-home) .col-routes { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
+:is(#view-collection, #view-home) .col-ent { display: flex; align-items: center; gap: 10px; min-width: 0; }
+:is(#view-collection, #view-home) .col-ent small { display: block; color: var(--muted); font-size: 12.5px; }
+:is(#view-collection, #view-home) .col-sum { display: block; margin-left: 8px; color: var(--faint); font-size: 12.5px; font-weight: 400; }
+:is(#view-collection, #view-home) details.cgroup .rows { margin-left: 18px; }
+:is(#view-collection, #view-home) details.cgroup .rows > li:first-child { border-top: 0; }
+:is(#view-collection, #view-home) .sec .sec-body > .progress { margin-bottom: 4px; }

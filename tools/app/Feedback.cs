@@ -109,6 +109,8 @@ public sealed partial class LocalServer
         list.Add(new KeyValuePair<string, string>("daily.log", Path.Combine(account, "daily.log")));
         list.Add(new KeyValuePair<string, string>("gear-ops.log", Path.Combine(account, "gear-ops.log")));
         list.Add(new KeyValuePair<string, string>("soul-auto.log", Path.Combine(account, "soul-auto.log")));
+        list.Add(new KeyValuePair<string, string>("trade.log", Path.Combine(account, "trade.log")));
+        list.Add(new KeyValuePair<string, string>("map-progress.json", Path.Combine(account, "map-progress.json")));   // 跑图按图进度（助手 0.1.29）；跑图日志在 trade.log
         list.Add(new KeyValuePair<string, string>("terminal.log", TerminalLogFile()));
         list.Add(new KeyValuePair<string, string>("guide-sync.log", Path.Combine(LogDir(), "guide-sync.log")));
         list.Add(new KeyValuePair<string, string>("art-refresh.log", Path.Combine(LogDir(), "art-refresh.log")));
@@ -313,6 +315,7 @@ public sealed partial class LocalServer
         AddTail(entries, texts, "logs/daily.log", Path.Combine(account, "daily.log"), 256, tails ? "daily.log" : null, "一键日常日志");
         AddTail(entries, texts, "logs/gear-ops.log", Path.Combine(account, "gear-ops.log"), 128, tails ? "gear-ops.log" : null, "升级 / 精炼 / 分解日志");
         AddTail(entries, texts, "logs/soul-auto.log", Path.Combine(account, "soul-auto.log"), 128, tails ? "soul-auto.log" : null, "魂之盘自动打日志");
+        AddTail(entries, texts, "logs/trade.log", Path.Combine(account, "trade.log"), 128, tails ? "trade.log" : null, "跑商日志");
         AddTail(entries, texts, "logs/soul-wager.jsonl", Path.Combine(account, "soul-wager.jsonl"), 256, null, "魂之盘对局记录（最近的一段）");
         AddTail(entries, texts, "logs/terminal.log", TerminalLogFile(), 256, tails ? "terminal.log" : null, "终端事件日志");
         AddTail(entries, texts, "logs/guide-sync.log", Path.Combine(LogDir(), "guide-sync.log"), 256, "guide-sync.log", "最近几次攻略库同步的完整输出");
@@ -600,7 +603,7 @@ public sealed partial class LocalServer
     static List<string> KeyLines(Dictionary<string, string> texts, int perSource, DateTime since)
     {
         var all = new List<string>();
-        foreach (string key in new[] { "BepInEx-LogOutput.log", "daily.log", "gear-ops.log", "guide-sync.log", "terminal.log" })
+        foreach (string key in new[] { "BepInEx-LogOutput.log", "daily.log", "gear-ops.log", "trade.log", "guide-sync.log", "terminal.log" })
         {
             string text;
             if (!texts.TryGetValue(key, out text) || text == null) continue;

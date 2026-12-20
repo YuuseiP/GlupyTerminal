@@ -18,14 +18,14 @@ using UnityEngine;
 //   EquipmentForgeSelector.cs:678）：它自己挑锻造天赋（TalentSkillTable.ClassType = 9 EquipmentMaking）等级最高的角色，
 //   ui.SetUI(角色) + SetRecipeList()；没有这样的角色就弹游戏提示 9339。界面是异步加载的（UI 管理器 ὨὣὫὦὨὦὣὫὯὥὩ<T> 回调里才有 ui）。
 // - 选配方：EquipmentMakingSelectUI.OnEquipmentMakingUI(配方项)（玩家点配方时调的），它打开 EquipmentMakingUI 并 SetChar / SetUI。
-// - 数量：与界面 +/- 按钮相同，EquipCraftMaterial.ὢὡὣὤὠὤὪὢὯὭὤ(数量) 再调界面私有 ὢὭὩὣὡὥὥὫὭὬὠ(数量)（刷新材料、按钮、天赋药数）。
+// - 数量：与界面 +/- 按钮相同，EquipCraftMaterial.ὢὡὣὤὠὤὪὢὯὭὤ(数量) 再调界面私有 ὢὭὩὣὡὥὥὫὭὬὠ(数量)（刷新材料、按钮、天赋神药数）。
 // - 制作：EquipmentMakingUI.OnClickUI(_craftButton.objButtonRoot) = 玩家点「制作」：游戏先过 ὠὬὥὤὥὡὫὣὦὯὠ（背包满 / 天赋不够 / 材料不够
 //   就弹自己的提示并返回），再调 ὮὤὥὭὫὮὨὢὥὨὡ.ὨὩὮὤὥὠὡὥὠὠὩ 发 EquipMakingRequest。每次数量不超过每批上限，所以一次点击只有一个请求。
 // - 完成：ὮὤὥὭὫὮὨὢὥὨὡ.ὥὩὫὦὪὨὫὥὢὩὧ.ὣὨὣὯὫὬὫὢὭὮὭ（批量制作中）在最后一批回应成功后由 ὫὡὤὫὬὧὩὣὣὤὧ 清掉；服务器拒绝时游戏弹错误窗、
 //   这个标志不清（游戏自己的行为），所以靠 Harmony 旁观提示函数拿到错误原文，再加 40 秒超时。弹窗 / 超时后再等最多 60 秒让游戏自己结算，
 //   按产出补记件数；仍不清就标「待核对」（craft-status.json pending，D5 / D6 都不再开始，F10「已核对，继续」清掉），提示要重启游戏。
 // - 每周任务防重复：按「任务 id@本周起始」记本周已为它做过几件（craft-status.json weekly），做够差额、进度却没涨的不再自动做。
-// - 只花材料：配方材料里出现钻石 / 付费货币类型（1/2/3）的不选；制作按钮上的天赋药数（_craftButton.UseResourceCount = 天赋表 CatalystValue × 件数，免费资源、制作本来的花费）照游戏算的付，只记进日志，不改它；
+// - 只花材料：配方材料里出现钻石 / 付费货币类型（1/2/3）的不选；制作按钮上的天赋神药数（_craftButton.UseResourceCount = 天赋表 CatalystValue × 件数，免费资源、制作本来的花费）照游戏算的付，只记进日志，不改它；
 //   制作过程中出现任何确认弹窗（MessagePopupUI）就停。
 public sealed partial class GearAssistant
 {
@@ -614,7 +614,7 @@ public sealed partial class GearAssistant
         var material = craftMaterialField.GetValue(ui) as EquipmentMakingUI.EquipCraftMaterial;
         var button = craftButtonField.GetValue(ui) as CraftButton;
         if (material == null || button == null) { res.Why = "制作界面的数量 / 按钮没找到（游戏更新后要重新核对）"; yield break; }
-        // 与界面 +/- 按钮相同：先设数量再让界面自己刷新材料、按钮和天赋药数
+        // 与界面 +/- 按钮相同：先设数量再让界面自己刷新材料、按钮和天赋神药数
         try
         {
             material.ὢὡὣὤὠὤὪὢὯὭὤ(count);
@@ -632,14 +632,14 @@ public sealed partial class GearAssistant
             if (CraftFreeSlots() < count) res.Why = "背包装备格不够（还空 " + CraftFreeSlots() + " 格，要做 " + count + " 件）";
             else if (who != null && who.TalentLevel < recipe.TalentLevel) res.Why = "锻造天赋等级不够（要 " + recipe.TalentLevel + " 级，现在 " + who.TalentLevel + " 级）";
             else if (lack != "") res.Why = "材料不够：缺 " + lack;
-            else res.Why = "游戏的「制作」按钮是灰的（天赋药不够或别的原因，看游戏界面）";
+            else res.Why = "游戏的「制作」按钮是灰的（天赋神药不够或别的原因，看游戏界面）";
             ctx.Level = 1;
             yield break;
         }
-        // UseResourceCount = 天赋表 CatalystValue × 件数，是游戏自己算的天赋药（免费资源）花费，够不够由游戏判断（不够时按钮是灰的，上面已拦下）；只记账，不改它
+        // UseResourceCount = 天赋表 CatalystValue × 件数，是游戏自己算的天赋神药（免费资源）花费，够不够由游戏判断（不够时按钮是灰的，上面已拦下）；只记账，不改它
         if (button.UseResourceCount < 0)
         {
-            res.Why = "「制作」按钮上的天赋药数不对（" + button.UseResourceCount + "），没点";
+            res.Why = "「制作」按钮上的天赋神药数不对（" + button.UseResourceCount + "），没点";
             ctx.Level = 2;
             yield break;
         }
@@ -649,7 +649,7 @@ public sealed partial class GearAssistant
         craftWatch = true;
         int requests = -1;
         string rejected = "";   // 服务器拒绝的错误码（只在一键日常里看得到回应）
-        CraftSay(ctx, "点游戏「制作」：" + name + " ×" + count + (button.UseResourceCount > 0 ? "（游戏算的天赋药 ×" + button.UseResourceCount + "）" : ""));
+        CraftSay(ctx, "点游戏「制作」：" + name + " ×" + count + (button.UseResourceCount > 0 ? "（游戏算的天赋神药 ×" + button.UseResourceCount + "）" : ""));
         CraftInflightBegin(ctx, recipe, count);   // 先预记这一批（在途），结算后清掉
         if (ctx.Task != null)
         {
@@ -1284,7 +1284,7 @@ public sealed partial class GearAssistant
     void DrawCraftPlan()
     {
         Heading("按锻造清单制作");
-        GUILayout.Label("按终端「末日之书 → 锻造清单」同步来的计划，调游戏制作界面自己的「制作」按钮逐个做，只花材料和游戏制作本来要的天赋药（免费资源），不花钻石 / 付费货币，材料不够就停。要在大厅 / 野外地图上开始。", Colored(Color.white, false));
+        GUILayout.Label("按终端「末日之书 → 锻造清单」同步来的计划，调游戏制作界面自己的「制作」按钮逐个做，只花材料和游戏制作本来要的天赋神药（免费资源），不花钻石 / 付费货币，材料不够就停。要在大厅 / 野外地图上开始。", Colored(Color.white, false));
         if (craftPending != "")
         {
             // 待核对：做没做成说不准，玩家看过游戏后手动清掉

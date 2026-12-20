@@ -90,6 +90,7 @@ code { font-family: var(--mono); font-size: 12px; background: var(--sunken); bor
   position: relative; display: flex; align-items: center; gap: 11px; padding: 8px 10px; border-radius: 9px;
   color: var(--muted); font-size: 13.5px; text-decoration: none; transition: background .12s, color .12s;
 }
+#nav a[hidden] { display: none; }
 #nav a svg { width: 19px; height: 19px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 #nav a:hover { background: rgba(255, 255, 255, .04); color: var(--text); }
 #nav a.on { background: linear-gradient(90deg, var(--accent-soft), rgba(226, 166, 90, .03)); color: var(--accent-2); }
@@ -224,6 +225,9 @@ select[data-optsel], input[data-optnum] { background: var(--sunken); border: 1px
 select[data-optsel]:focus, input[data-optnum]:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
 select[data-optsel]:disabled, input[data-optnum]:disabled { opacity: .55; }
 input[data-optnum] { width: 6em; }
+/* 跑商页的保留量、契约书数量（view-trade.js） */
+input[data-trade-keep], input[data-trade-recruits] { background: var(--sunken); border: 1px solid var(--line-strong); border-radius: 8px; padding: 4px 9px; outline: none; }
+input[data-trade-keep]:focus, input[data-trade-recruits]:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
 input[type=checkbox] { accent-color: var(--accent); }
 .seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 9px; overflow: hidden; background: var(--sunken); }
 .seg button, .seg a { border: 0; background: transparent; padding: 4px 12px; cursor: pointer; font-size: 12.5px; color: var(--muted); border-left: 1px solid var(--line); text-decoration: none; }
@@ -677,3 +681,36 @@ table.t.lvtable tr.tiersec small { color: var(--muted); font-weight: 400; margin
 details.script-error { margin-top: 4px; }
 details.script-error summary { cursor: pointer; color: var(--muted, inherit); }
 .st[data-act="show-sync-error"], .st[data-act="show-art-error"] { cursor: pointer; }
+
+/* 跑商 · 出售日历：左月历、右当天详情（窄窗口上下排） */
+.cal-wrap { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-h { text-align: center; font-size: 11.5px; color: var(--faint); padding: 2px 0 4px; }
+.cal-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-height: 54px; padding: 5px 6px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; text-align: left; font: inherit; }
+.cal-cell:hover { border-color: var(--line-strong); background: var(--panel-3); }
+.cal-cell.blank { background: transparent; border-color: transparent; cursor: default; }
+.cal-cell.empty { opacity: .45; }
+.cal-cell.past .cal-d { color: var(--muted); }
+.cal-cell.today { border-color: var(--good); box-shadow: inset 0 0 0 1px rgba(100, 202, 141, .35); }
+.cal-cell.today .cal-d { color: var(--good); }
+.cal-cell.sel { background: var(--accent-soft); border-color: var(--accent); opacity: 1; }
+.cal-cell.sel .cal-d { color: var(--accent-2); }
+.cal-d { font-weight: 600; font-size: 13px; line-height: 16px; }
+.cal-n { font-size: 11px; color: var(--muted); line-height: 14px; }
+.cal-mine { font-size: 10.5px; color: var(--good); line-height: 13px; }
+.cal-right { min-width: 0; overflow-x: auto; }
+.cal-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.cal-filter { margin-left: auto; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+@media (max-width: 1180px) { .cal-wrap { grid-template-columns: minmax(0, 1fr); } .cal-left { max-width: 520px; } }
+
+/* 跑商 · 卡带材料扫描进度条 */
+.scan-bar { display: flex; align-items: center; gap: 10px; margin: 4px 0; max-width: 520px; }
+.scan-label { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.scan-label b { color: var(--text); }
+.scan-track { flex: 1; height: 6px; border-radius: 3px; background: var(--panel-3); overflow: hidden; }
+.scan-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width .4s ease; }
+
+/* 自动刷新的小提示：出现后淡出，不打扰 */
+.fresh-dot { font-size: 11px; color: var(--good); animation: fresh-fade 3.5s ease forwards; }
+@keyframes fresh-fade { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }

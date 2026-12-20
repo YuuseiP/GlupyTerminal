@@ -64,19 +64,19 @@
   // ---- 骨架：表单只建一次 ----
   function build(el) {
     el.innerHTML = `<div id="fb-root">
-      <div class="page-head"><div class="titles"><div class="eyebrow">系统 · 问题反馈</div><h1>问题反馈</h1>
-        <p class="lede">遇到问题时：选类型、写两句，点「开始记录」后把出问题的操作再做一遍，回来点「结束并打包」。终端会把这段时间的日志、状态和环境信息打成一个 zip（自动隐去用户名、电脑名和用户目录，默认不含账号快照），再帮你打开预填好的 GitHub 反馈页。</p></div></div>
-      <section class="card fb" data-fold="fb-form"><header><h2>① 说说遇到了什么</h2></header>
-        <label class="fb-label" for="fb-kind">问题类型</label>
-        <select id="fb-kind" class="fb-input">${KINDS.map(([id, name]) => `<option value="${id}">${esc(name)}</option>`).join('')}</select>
-        <label class="fb-label" for="fb-desc">发生了什么</label>
-        <textarea id="fb-desc" class="fb-input" rows="4" maxlength="4000" placeholder="比如：自动钓鱼开着，每条鱼钓完都弹「已耗尽体力」，然后就停住不动了"></textarea>
-        <label class="fb-label" for="fb-steps">怎么触发的（可以不填）</label>
-        <textarea id="fb-steps" class="fb-input" rows="3" maxlength="4000" placeholder="比如：进 3 号钓点 → 按 F11 → 第 2 条鱼开始出现"></textarea>
-        <label class="fb-check"><input type="checkbox" id="fb-snap"> 附上账号快照<small class="muted">（含整个账号的角色和装备。配装 / 养成类问题作者可能要它来复现，其他问题不用勾）</small></label>
+      <div class="ph"><div class="ph-titles"><h1>问题反馈</h1><p class="ph-sub">选类型、写两句，开始记录后把出问题的操作再做一遍，回来结束并打包，发给作者。</p></div></div>
+      <div class="layout single"><div class="layout-main">
+      <section class="fgroup" data-fold="fb-form">
+        <header><h3>① 说说遇到了什么</h3><small>写两句，作者定位会快很多</small></header>
+        <div class="frow"><div class="f-label"><label for="fb-kind">问题类型</label></div><div class="f-ctl"><select id="fb-kind">${KINDS.map(([id, name]) => `<option value="${id}">${esc(name)}</option>`).join('')}</select></div><span></span></div>
+        <div class="frow"><div class="f-label"><label for="fb-desc">发生了什么</label></div><div class="f-ctl"><textarea id="fb-desc" class="fb-input" rows="4" maxlength="4000" placeholder="比如：自动钓鱼开着，每条鱼钓完都弹「已耗尽体力」，然后就停住不动了"></textarea></div><span></span></div>
+        <div class="frow"><div class="f-label"><label for="fb-steps">怎么触发的</label><small>可以不填</small></div><div class="f-ctl"><textarea id="fb-steps" class="fb-input" rows="3" maxlength="4000" placeholder="比如：进 3 号钓点 → 按 F11 → 第 2 条鱼开始出现"></textarea></div><span></span></div>
+        <div class="frow"><div class="f-label"><label for="fb-snap">附上账号快照</label><small>默认不附</small></div><div class="f-ctl"><input type="checkbox" class="sw" id="fb-snap"></div><span class="help" title="含整个账号的角色和装备。配装 / 养成类问题作者可能要它来复现，其他问题不用勾。">?</span></div>
       </section>
-      <section class="card fb" id="fb-rec" data-fold="fb-rec"></section>
-      <section class="card fb" id="fb-result" data-fold="fb-result"></section>
+      <section class="sec" id="fb-rec" data-fold="fb-rec"></section>
+      <section class="sec" id="fb-result" data-fold="fb-result"></section>
+      </div></div>
+      <footer class="page-foot"><details><summary>打包里有什么、怎么保护隐私</summary><div class="foot-body"><div>终端会把「开始记录」到「结束并打包」这段时间的日志、状态和环境信息打成一个 zip（自动隐去用户名、电脑名和用户目录，默认不含账号快照），再帮你打开预填好的 GitHub 反馈页。上传前可以打开 zip 自己看一遍。</div></div></details></footer>
     </div>`;
     const $ = sel => el.querySelector(sel);
     $('#fb-kind').value = kindOf(draft.kind)[0];
@@ -97,44 +97,44 @@
     if (!recEl || !resEl) return;
     const rec = state?.recording;
     const hint = kindOf(rec?.kind ?? draft.kind)[2];
-    if (state === null) recEl.innerHTML = '<header><h2>② 把问题再做一遍</h2></header><small class="muted">正在读取…</small>';
-    else if (state === false) recEl.innerHTML = `<header><h2>② 把问题再做一遍</h2></header><div class="empty-state">${App.status ? '这个功能要重开一次「格鲁菲终端.exe」才有（托盘右键「退出」后再打开）。' : '要从「格鲁菲终端.exe」打开才能用（网页预览没有本地服务）。'}</div>`;
-    else if (rec) recEl.innerHTML = `<header><h2>② 正在记录 <span class="tag bad">● <span id="fb-elapsed">${elapsed(rec.startedAt)}</span></span></h2></header>
+    if (state === null) recEl.innerHTML = '<div class="sec-head"><h2>② 把问题再做一遍</h2></div><div class="empty">正在读取…</div>';
+    else if (state === false) recEl.innerHTML = `<div class="sec-head"><h2>② 把问题再做一遍</h2></div><div class="empty">${App.status ? '这个功能要重开一次「格鲁菲终端.exe」才有（托盘右键「退出」后再打开）。' : '要从「格鲁菲终端.exe」打开才能用（网页预览没有本地服务）。'}</div>`;
+    else if (rec) recEl.innerHTML = `<div class="sec-head"><h2>② 正在记录 <span class="tag bad">● <span id="fb-elapsed">${elapsed(rec.startedAt)}</span></span></h2></div><div class="sec-body">
       <p>从 ${esc(hhmm(rec.startedAt))} 开始记录「${esc(rec.kindName ?? kindOf(rec.kind)[1])}」。现在切到游戏里，把出问题的操作再做一遍：</p>
-      <div class="fb-hint">${esc(hint)}</div>
+      <div class="alert info"><span>${esc(hint)}</span></div>
       <div class="toolbar"><button class="btn primary" data-act="fb-pack" ${busy ? 'disabled' : ''}>${busy === 'pack' ? '正在打包…' : '■ 结束并打包'}</button><button class="btn ghost" data-act="fb-cancel" ${busy ? 'disabled' : ''}>取消记录</button></div>
-      <small class="muted">记录时切去别的页面也没关系：状态栏会一直显示红色的「● 正在记录问题」，点它就回到这里。</small>`;
-    else recEl.innerHTML = `<header><h2>② 把问题再做一遍</h2></header>
+      <small class="muted">记录时切去别的页面也没关系：状态栏会一直显示红色的「● 正在记录问题」，点它就回到这里。</small></div>`;
+    else recEl.innerHTML = `<div class="sec-head"><h2>② 把问题再做一遍</h2></div><div class="sec-body">
       <p class="muted">点「开始记录」后，切到游戏里把出问题的操作再做一遍，做完回到这一页点「结束并打包」。包里会单独放这段时间新写的日志，作者最好定位。</p>
-      <div class="fb-hint"><b>这类问题这样录：</b>${esc(hint)}</div>
+      <div class="alert info"><b>这类问题这样录</b><span>${esc(hint)}</span></div>
       <div class="toolbar"><button class="btn primary" data-act="fb-start" ${busy ? 'disabled' : ''}>${busy === 'start' ? '正在开始…' : '● 开始记录'}</button><button class="btn" data-act="fb-pack" ${busy ? 'disabled' : ''}>${busy === 'pack' ? '正在打包…' : '直接打包（不录）'}</button></div>
-      <small class="muted">问题已经录不出来，或者是安装、打不开这类问题，直接打包也行：会带上最近的完整日志。</small>`;
+      <small class="muted">问题已经录不出来，或者是安装、打不开这类问题，直接打包也行：会带上最近的完整日志。</small></div>`;
     resEl.hidden = state === false;
     resEl.innerHTML = result ? resultHtml(result) : packagesHtml(state?.packages ?? []);
   }
 
   function resultHtml(r) {
     const files = r.files ?? [];
-    return `<header><h2>③ 发给作者</h2></header>
+    return `<div class="sec-head"><h2>③ 发给作者</h2></div><div class="sec-body">
       <p>已打包 <b>${esc(r.name)}</b>（${size(r.size)}），在终端文件夹的 <code>captures/feedback/</code> 里。</p>
-      ${r.suspects?.length ? `<div class="fb-sus"><b>终端自动发现</b><ul>${r.suspects.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` : ''}
+      ${r.suspects?.length ? `<div class="alert warn fb-sus"><b>终端自动发现</b><ul>${r.suspects.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` : ''}
       <ol class="fb-steps">
         <li><a class="btn primary" href="${esc(r.issueUrl)}" target="_blank" rel="noopener" data-act="fb-issue">在 GitHub 提交反馈 ↗</a><span>用系统浏览器打开预填好的反馈页（要登录 GitHub），同时在资源管理器里选中这个 zip。</span></li>
         <li><span>把选中的 zip 拖进网页的输入框，等它上传完（出现一行链接），再点网页右下角的提交按钮。</span></li>
       </ol>
       <div class="toolbar"><button class="btn" data-act="fb-copy">复制文字版</button><button class="btn" data-act="fb-reveal" data-name="${esc(r.name)}">打开 zip 所在文件夹</button></div>
-      ${FEEDBACK_EMAIL ? `<p class="fb-hint"><b>没有 GitHub 账号：</b>发邮件到 <code>${esc(FEEDBACK_EMAIL)}</code>，把 zip 作为附件。点「用邮件发送」会打开电脑上的邮件程序并填好标题和正文；用网页邮箱（QQ 邮箱、163 等）的话，点「复制邮箱地址」和「复制文字版」，自己贴进去再加附件。</p>
+      ${FEEDBACK_EMAIL ? `<div class="alert info"><b>没有 GitHub 账号</b><span>发邮件到 <code>${esc(FEEDBACK_EMAIL)}</code>，把 zip 作为附件。点「用邮件发送」会打开电脑上的邮件程序并填好标题和正文；用网页邮箱（QQ 邮箱、163 等）的话，点「复制邮箱地址」和「复制文字版」，自己贴进去再加附件。</span></div>
       <div class="toolbar"><a class="btn" href="${esc(mailUrl(r))}" target="_blank" data-act="fb-issue" data-name="${esc(r.name)}">用邮件发送 ✉</a><button class="btn" data-act="fb-copy-mail">复制邮箱地址</button></div>`
       : `<small class="muted">没有 GitHub 账号：点「复制文字版」贴到评论区或群里，zip 按作者说的方式发过去。</small>`}
-      <details class="more-list"><summary>包里有什么（${files.length} 个文件）</summary>
+      <details class="fb-files"><summary>包里有什么（${files.length} 个文件）</summary>
         <ul class="list">${files.map(f => `<li><div class="grow"><div><code>${esc(f.name)}</code></div>${f.note ? `<small class="muted">${esc(f.note)}</small>` : ''}</div><span class="end muted">${size(f.size)}</span></li>`).join('')}</ul></details>
-      <small class="muted">已隐去用户名、电脑名、用户目录、令牌和邮箱；${files.some(f => f.name.startsWith('snapshot/')) ? '<b>附上了账号快照</b>' : '不含账号快照'}。上传前可以打开 zip 自己看一遍。</small>`;
+      <small class="muted">已隐去用户名、电脑名、用户目录、令牌和邮箱；${files.some(f => f.name.startsWith('snapshot/')) ? '<b>附上了账号快照</b>' : '不含账号快照'}。上传前可以打开 zip 自己看一遍。</small></div>`;
   }
 
   function packagesHtml(list) {
-    return `<header><h2>③ 发给作者</h2></header>
+    return `<div class="sec-head"><h2>③ 发给作者</h2></div><div class="sec-body">
       <p class="muted">打包后这里会出现「在 GitHub 提交反馈」按钮和可复制的文字版。</p>
-      ${list.length ? `<div class="fb-label">最近的反馈包</div><ul class="list">${list.map(p => `<li><div class="grow"><div><code>${esc(p.name)}</code></div><small class="muted">${esc(App.h.when(p.at))} · ${size(p.size)}</small></div><button class="btn sm" data-act="fb-reveal" data-name="${esc(p.name)}">在文件夹里显示</button></li>`).join('')}</ul>` : ''}`;
+      ${list.length ? `<h3>最近的反馈包</h3><ul class="list">${list.map(p => `<li><div class="grow"><div><code>${esc(p.name)}</code></div><small class="muted">${esc(App.h.when(p.at))} · ${size(p.size)}</small></div><button class="btn sm" data-act="fb-reveal" data-name="${esc(p.name)}">在文件夹里显示</button></li>`).join('')}</ul>` : ''}</div>`;
   }
 
   async function copy(text) {

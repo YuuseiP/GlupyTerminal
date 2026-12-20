@@ -34,17 +34,17 @@ The name comes from Glupy (格鲁菲), as in the in-game Glupy Diner.
 
 | Page | What it does |
 |---|---|
-| Overview (总览) | Assistant connection status, one-click task center (syncs plans to the in-game assistant), account summary |
-| Daily (日常) | Toggles, order and options for the one-click daily routine (PvP modes use free tickets only) |
+| Overview (总览) | One-click task center (syncs plans to the in-game assistant), progression & account summary, last daily run, assistant connection status |
+| Daily (日常) | Toggles, order and options for the one-click daily routine (PvP modes use free tickets only), plus today's report (results and logs kept for 7 days) |
 | Teams (配队) | Picks team setups from community guides (judged by SP / CD), one-click gear for a setup, turn-by-turn tactics guide, PvP attack / defense / gear |
 | Growth (养成) | One-click upgrade / refine / dismantle lists (dismantling is confirmed again in game), lock suggestions, sub-stat rerolls |
-| Book of Doom (末日之书) | Gear sets with one-click equip, crafting list, lineup suggestions |
+| Book of Doom (末日之书) | Gear sets with one-click equip, crafting list (can sync to the F10 assistant to craft), lineup suggestions |
+| Soul Wager (魂之盘) | Auto play: clears the current season's remaining gates in order, plays one chosen gate, or replays the whole season, including shopping, upgrades, placement and starting battles; off by default and only runs after you press start, see [Soul Wager auto play](#soul-wager-auto-play). Battle log: result, remaining HP and shop statistics of every battle (the ones you play yourself too) |
 | Gear analysis (装备分析) | Scores gear against the community wiki's "graduation" panels |
 | Costumes (服装) | Upgrade levels: each costume's SP / CD per level, cost-cut levels and potential, with your current +N from the game snapshot next to the wiki's recommended minimum / graduation level; pull plan: how many copies are still missing, ordered by the wiki's pull tags and tiers; C settings: mark which costumes count as damage dealers, team and gear logic follow it |
 | Collection / Pull history | Collection progress; rainbow-pull timeline and current banner analysis |
-| Soul Wager (魂之盘) | Auto play: clears the current season's remaining gates in order, plays one chosen gate, or replays the whole season, including shopping, upgrades, placement and starting battles; off by default and only runs after you press start, see [Soul Wager auto play](#soul-wager-auto-play). Battle log: result, remaining HP and shop statistics of every battle (the ones you play yourself too) |
 | Mod settings (MOD 设置) | Edits BepInEx plugin configs with Chinese labels (applied on next game start) |
-| Settings (设置) | Three UI themes, image / video backgrounds, whether to start the game when the terminal opens (off by default), art cache |
+| Settings (设置) | Three UI themes, image / video backgrounds, whether to start the game when the terminal opens (off by default), auto update & in-game assistant options, gear analysis settings, art cache |
 | Feedback (问题反馈) | Record a problem, pack the logs (user name etc. removed) and open a prefilled GitHub issue in one click; see [Reporting a problem](#reporting-a-problem) |
 
 **In-game assistant plugin `AccountSnapshot.dll`** (a BepInEx 5 plugin)

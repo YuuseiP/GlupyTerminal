@@ -1,5 +1,18 @@
 # 更新记录 / Changelog
 
+## 0.2.1 · 2026-12-20
+
+终端界面全面改版；魂之盘决策程序按第 4 季新规则修正并换上第 16～20 组新模型；修复魂之盘误报未开放与写文件偶发占用失败。Full UI redesign for the terminal; Soul Wager decision program updated for season 4 rules with new models for gates 16–20; fixed false Soul Wager unlock warnings and transient file-replace errors.
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.2.1 · 游戏内助手插件 `AccountSnapshot.dll` 0.1.35（关掉游戏后终端会自动换上 / the terminal installs it once the game is closed）· 魂之盘决策程序（`runtime\soul\soul-decide.exe`，按第 4 季规则修正并更新模型 / updated for season 4 rules and models）· 便携 Node.js（`runtime\node\node.exe`）· BepInEx 5.4.22 x64 官方原版（`runtime\bepinex\`）· 适配的游戏客户端与 0.2.0 相同（2.41.13）/ same supported game client as 0.2.0 (2.41.13)。0.0.5 及以上会自动更新 / 0.0.5 and newer update themselves.
+
+- 界面改版：桌面终端采用全新布局与默认深色界面，结构与主题变量分离；左侧导航重新分为「今天」「配队与养成」「分析」「系统」四组（魂之盘归入「配队与养成」）；顶部状态栏改为页名、四个固定状态格（本地服务 / 游戏 / F10 助手 / 快照）、临时提示、游戏按钮与工具五个固定区；各页按页头、子标签、核心结论数字条、双栏 / 单栏布局与底部折叠说明统一重排，选中与改动项改用中性底色；后端与前端加入文件变动监听（`/api/files`），支持无打断局部刷新。UI redesign: new layout and default dark theme with structure separated from theme variables; left navigation regrouped into Today, Teams & Growth, Analysis and System (Soul Wager moved under Teams & Growth); top bar reorganized into 5 fixed areas (page breadcrumb, 4 fixed status slots for Server / Game / F10 Assistant / Snapshot, notices, game button, tools); all pages unified with page header, subtabs, summary figure strip, two-column / single-column layout and collapsible footer notes, with neutral selection highlights; added `/api/files` polling for non-disruptive partial page refreshes.
+- 魂之盘第 4 季：决策程序按新客户端规则修正——星形、菱形、三角插槽技能只算发动者自己的插槽，效果嵌套不再崩溃；第 16～20 组换上按第 4 季规则新练的模型，模拟器里每组 60 局，第 18 组通关 37 局、第 19 组 53 局、第 20 组 55 局，第 16、17 组未测；「魂之盘」页「赛季」一行的关卡组号改按当前赛季显示（第 4 季显示 16～20，不再写死 11～15）。Soul Wager season 4: decision program updated for the new client rules — star, diamond and triangle slot skills now count only the caster's own slots, and nested effects no longer crash; groups 16–20 switched to models trained under season 4 rules (in 60 simulated runs per group: 37 clears on group 18, 53 on group 19, 55 on group 20; groups 16 and 17 not tested); the Season row on the Soul Wager page now shows the current season's group numbers (16–20 for season 4 instead of hardcoded 11–15).
+- 修复：魂之盘自动打不再在未登录（停在标题画面）或人已经在魂之盘所在卡带里时误报「这个账号还没开放魂之盘」。Fixed: Soul Wager auto play no longer falsely reports "这个账号还没开放魂之盘" while not logged in on the title screen or already inside the Soul Wager pack.
+- 修复：终端与游戏内插件写快照、状态或配置文件时遇到另一方短暂占用报「无法删除要被替换的文件」的问题，现在会自动重试（最多 10 次、间隔 40 ms，重试仍失败才记录日志并报错）。Fixed: transient "unable to remove the file to be replaced" errors when the terminal and in-game plugin write snapshots, state or config files concurrently now retry automatically (up to 10 attempts, 40 ms apart, logging on final failure).
+- 改进与数据：界面与提示中的「天赋药」统一改为「天赋神药」以对齐游戏内名称；毕业面板数据按 gamekee wiki 更新至 2026-12-19。Improved & data: renamed "天赋药" to "天赋神药" in UI and plugin text to match the in-game name; graduation panels updated from the gamekee wiki (2026-12-19).
+- 已知情况：魂之盘第 4 季自动打、魂之盘误报修复、写文件重试只过了离线测试；遇到问题请附上 `BepInEx\LogOutput.log` 和终端文件夹 `captures\account` 下的日志。Good to know: Soul Wager season 4 auto play, the unlock-check fix and file-replace retries have only passed offline tests; if something goes wrong, please attach `BepInEx\LogOutput.log` and the logs under `captures\account` in your terminal folder.
+
 ## 0.2.0 · 2026-12-18
 
 适配更新后的游戏客户端 2.41.13；一键日常跑完有通知、有今日报表，能周常制作装备、按锻造清单制作；日常开关终端和 F10 两边同步。Support for the updated game client 2.41.13; one-click dailies now notify when done and keep a daily report, can craft the weekly gear and craft from the forge list; daily switches stay in sync between the terminal and F10.

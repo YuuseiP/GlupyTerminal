@@ -7,6 +7,7 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
   const STORE_KEY = 'bd2-v5';          // 设置：同步到 captures/app-state.json
   const TRACK_KEY = 'v5-track';        // 游戏内变化记录：只存本机（不带 bd2 前缀，旧页面不会上传）
+  const TRADE_ENABLED = false;         // 跑商（含跑图）开关：改成 true 并刷新页面即可重新打开侧栏入口、#trade 路由与日常页跑商项
 
   // ---------- 通用格式 ----------
   const fmt = (value, digits = 2) => Number.isFinite(value) ? String(+value.toFixed(digits)) : '—';
@@ -31,11 +32,14 @@
 
   // ---------- 状态 ----------
   const App = {
+    TRADE_ENABLED,
     snapshot: null, analysis: null, locks: {}, status: null, store: {}, rowByInstance: new Map(),
     people: new Map(), charByInstance: new Map(), outfitMatch: { levels: {}, outfits: {} },
     views: {}, view: null, param: '', dirty: new Set(), error: null,
   };
   globalThis.App = App;
+  const syncTradeNav = () => { const a = $('#nav a[data-view="trade"]'); if (a) a.hidden = !TRADE_ENABLED; };
+  syncTradeNav();
 
   // ---------- 设置存储 ----------
   let storeTimer = 0;
@@ -610,53 +614,69 @@
     if (App.launchPending()) return `<button class="btn sm ${cls}" disabled title="已交给官方启动器（它会先检查更新），游戏窗口出现后这里会变成「停止游戏」">⏳ 启动中…</button>`;
     return `<button class="btn sm primary ${cls}" data-act="launch-game" title="通过 BD2 官方启动器启动游戏（启动器会先检查更新）">▶ 启动游戏</button>`;
   };
+  // 顶条五个固定区（docs/planner/ui-structure.md §2.2）：页名 | 四个固定状态（服务 / 游戏 / F10 助手 / 快照，永远四格、顺序不变）| 临时提示 | 游戏按钮 | 工具
+  // 页名的子页由页面自己报（App.setCrumb），切页时清空
+  App.crumbSub = '';
+  App.setCrumb = sub => { if (App.crumbSub === (sub || '')) return; App.crumbSub = sub || ''; const el = $('#status .crumb'); if (el) el.innerHTML = crumbHtml(); };
+  function crumbHtml() {
+    const label = document.querySelector(`#nav a[data-view="${App.view}"] .lbl`)?.textContent ?? '';
+    return App.crumbSub ? `${esc(label)} / <b>${esc(App.crumbSub)}</b>` : `<b>${esc(label)}</b>`;
+  }
   function renderStatus(s) {
-    const parts = [];
-    const st = (cls, text, title = '') => `<span class="st ${cls}" title="${esc(title)}"><i></i>${text}</span>`;
-    if (!s) {
-      parts.push(st('bad', '本地服务没有响应'));
-    } else {
-      // 点「快照」= 手动快照：让游戏里的采集器马上出一份，到了自动重算并同步分解 / 精炼清单（App.requestSnapshot）
-      const snapTip = '点击：马上让游戏里的采集器出一份快照，到了自动重新分析，并把精炼 / 分解清单同步给 F10 助手；助手 0.6.10 起顺带同步抽卡记录。平时切到终端窗口时也会自动刷新（游戏里状态有变才重采；助手 0.6.12 起不再每分钟自动采，免得游戏卡顿）';
-      parts.push(snapAsk ? `<span class="st warn" title="等游戏里的采集器出快照（一般 10 秒左右）"><i></i>正在出快照…（${Math.round((Date.now() - snapAsk.at) / 1000)} 秒）</span>`
-        : `<span class="st snap ${s.snapshot?.at ? (s.snapshot.stale ? 'warn' : 'ok') : 'warn'}" data-act="snap-now" title="${esc(snapTip)}"><i></i>${s.snapshot?.at ? `快照 ${hhmm(s.snapshot.at)}（${ago(s.snapshot.at)}）` : '还没有快照'}<b class="snap-go">⟳ 手动快照</b></span>`);
+    const notes = [];
+    const st = (cls, key, text, title = '') => `<span class="st ${cls}" title="${esc(title)}"><i></i><span class="k">${key}</span><span>${text}</span></span>`;
+    const note = (cls, text, title = '') => `<span class="st ${cls}" title="${esc(title)}"><i></i><span>${text}</span></span>`;
+    // ① 本地服务
+    const slotServer = s ? st('ok', '本地服务', '正常', esc(s.version ?? '')) : st('bad', '本地服务', '没有响应', '请从「格鲁菲终端.exe」打开；直接开网页时按钮都转不到游戏');
+    // ② 游戏 ③ F10 助手
+    const game = s?.game?.running, plugin = s?.plugin?.state;
+    // 助手 0.4.3 起：客户端版本没适配时插件只写「未适配」心跳、什么功能都不挂（tools/VersionGuard.cs）
+    const blocked = plugin === 'on' && (s?.plugin?.name ?? '').includes('未适配');
+    const slotGame = st(game ? 'ok' : '', '游戏', game ? '运行中' : '未运行');
+    const slotPlugin = !game ? st('', 'F10 助手', '等游戏')
+      : blocked ? st('bad', 'F10 助手', '未适配，已停用', '游戏客户端已更新：F7 / F10 / F11 与快照采集都不运行，游戏本身照常；适配新版后重新安装插件即可')
+      : plugin === 'on' ? st('ok', 'F10 助手', '已连接', esc(s.plugin.name)) : plugin === 'waiting' ? st('warn', 'F10 助手', '加载中…') : st('bad', 'F10 助手', '未连接', '游戏已运行 90 秒仍没有插件心跳：插件没加载或版本不符');
+    // ④ 快照：点了 = 手动快照，让游戏里的采集器马上出一份，到了自动重算并同步分解 / 精炼清单（App.requestSnapshot）
+    const snapTip = '点击：马上让游戏里的采集器出一份快照，到了自动重新分析，并把精炼 / 分解清单同步给 F10 助手；助手 0.6.10 起顺带同步抽卡记录。平时切到终端窗口时也会自动刷新（游戏里状态有变才重采；助手 0.6.12 起不再每分钟自动采，免得游戏卡顿）';
+    const slotSnap = !s ? st('', '快照', '—')
+      : snapAsk ? `<span class="st snap warn" title="等游戏里的采集器出快照（一般 10 秒左右）"><i></i><span class="k">快照</span><span>正在出…（${Math.round((Date.now() - snapAsk.at) / 1000)} 秒）</span></span>`
+      : `<span class="st snap ${s.snapshot?.at ? (s.snapshot.stale ? 'warn' : 'ok') : 'warn'}" data-act="snap-now" title="${esc(snapTip)}"><i></i><span class="k">快照</span><span>${s.snapshot?.at ? `${hhmm(s.snapshot.at)}（${ago(s.snapshot.at)}）` : '还没有'}</span></span>`;
+    // 临时提示：有事才出现
+    if (s) {
       const sync = s.guideSync;
-      if (sync?.state === 'running') parts.push(st('warn', `正在同步攻略库${sync.step ? `：${esc(sync.step)}` : '…'}`));
-      else if (sync?.state === 'error') parts.push(`<span class="st bad" data-act="show-sync-error" title="${esc(`点击查看完整报错：${sync.error || ''}`)}"><i></i>攻略库同步失败</span>`);
-      else parts.push(s.guides?.syncedAt ? st(Date.now() - time(s.guides.syncedAt) > 3 * 86400e3 ? 'warn' : 'ok', `攻略库 ${s.guides.count} 篇 · ${ago(s.guides.syncedAt)}同步`, sync?.changed?.length ? `本次更新：${sync.changed.map(c => c.title).join('、')}` : '打开规划器时自动增量同步') : st('warn', '攻略库未同步'));
-      if (s.artError) parts.push(`<span class="st bad" data-act="show-art-error" title="${esc(`点击查看完整报错：${s.artError.message || ''}`)}"><i></i>立绘刷新失败</span>`);
-      const game = s.game?.running;
-      const plugin = s.plugin?.state;
-      parts.push(st(game ? 'ok' : '', game ? '游戏运行中' : '游戏未运行'));
-      parts.push(App.gameButton('launch'));
-      // 助手 0.4.3 起：客户端版本没适配时插件只写「未适配」心跳、什么功能都不挂（tools/VersionGuard.cs）
-      const blocked = plugin === 'on' && (s.plugin.name ?? '').includes('未适配');
-      if (game) parts.push(blocked ? st('bad', '助手未适配当前游戏版本，已停用', '游戏客户端已更新：F7 / F10 / F11 与快照采集都不运行，游戏本身照常；适配新版后重新安装插件即可') : plugin === 'on' ? st('ok', `助手已连接 ${esc(s.plugin.name)}`) : plugin === 'waiting' ? st('warn', '等待助手加载…') : st('bad', '助手未连接', '游戏已运行 90 秒仍没有插件心跳：插件没加载或版本不符'));
-      if (s.plan?.createdAt) parts.push(st(s.plan.loaded ? 'ok' : '', `计划 ${hhmm(s.plan.createdAt)}${s.plan.loaded ? ' · 助手已载入' : ''}`, s.plan.summary || ''));
-      if (s.assistant?.error) parts.push(st('bad', `助手：${esc(s.assistant.error)}`));
+      if (sync?.state === 'running') notes.push(note('warn', `正在同步攻略库${sync.step ? `：${esc(sync.step)}` : '…'}`));
+      else if (sync?.state === 'error') notes.push(`<span class="st bad" data-act="show-sync-error" title="${esc(`点击查看完整报错：${sync.error || ''}`)}"><i></i><span>攻略库同步失败</span></span>`);
+      else if (!s.guides?.syncedAt) notes.push(note('warn', '攻略库未同步'));
+      else if (Date.now() - time(s.guides.syncedAt) > 3 * 86400e3) notes.push(note('warn', `攻略库 ${ago(s.guides.syncedAt)}同步`, `共 ${s.guides.count} 篇；打开规划器时自动增量同步`));
+      if (s.artError) notes.push(`<span class="st bad" data-act="show-art-error" title="${esc(`点击查看完整报错：${s.artError.message || ''}`)}"><i></i><span>立绘刷新失败</span></span>`);
+      if (s.plan?.createdAt && !s.plan.loaded) notes.push(note('', `计划 ${hhmm(s.plan.createdAt)} 待助手载入`, s.plan.summary || ''));
+      if (s.assistant?.error) notes.push(note('bad', `助手：${esc(s.assistant.error)}`));
     }
     // 自动更新（tools/app/Updater.cs）：下载好了给「重启更新」按钮；下载中显示进度；只提示模式下有新版本点了去设置页
     const up = s?.update;
     if (up && !up.dev) {
-      if (up.staged) parts.push(`<button class="btn sm primary" data-act="update-apply" title="新版本已下载好、哈希核对一致。点了终端会关闭，几秒后装好自动重新打开；新版带来的游戏内助手插件也会换进游戏（游戏开着就等关掉再换）">新版本 ${esc(up.staged)} · 重启更新</button>`);
-      else if (up.state === 'downloading') parts.push(st('warn', `正在下载新版本 ${esc(up.latest)}${up.total > 0 ? ` ${Math.round(up.done / up.total * 100)}%` : '…'}`));
-      else if (up.state === 'available') parts.push(`<span class="st warn" data-act="goto" data-target="settings" title="到「设置 → 自动更新」下载、安装"><i></i>有新版本 ${esc(up.latest)}</span>`);
+      if (up.staged) notes.push(`<button class="btn sm primary" data-act="update-apply" title="新版本已下载好、哈希核对一致。点了终端会关闭，几秒后装好自动重新打开；新版带来的游戏内助手插件也会换进游戏（游戏开着就等关掉再换）">新版本 ${esc(up.staged)} · 重启更新</button>`);
+      else if (up.state === 'downloading') notes.push(note('warn', `正在下载新版本 ${esc(up.latest)}${up.total > 0 ? ` ${Math.round(up.done / up.total * 100)}%` : '…'}`));
+      else if (up.state === 'available') notes.push(`<span class="st warn" data-act="goto" data-target="settings" title="到「设置 → 自动更新」下载、安装"><i></i><span>有新版本 ${esc(up.latest)}</span></span>`);
     }
     // 游戏内助手（Updater.cs EnsureAssistant）：等游戏关掉再装 / 这次运行里刚装好（游戏里助手连上后不再显示）/ 缺了没装 / 装失败
     const as = up?.assistant;
     // 游戏开着时快照目录改到了本终端（Updater.cs SnapshotDirTick）：这一局游戏还在往原来的目录写，重开游戏才连得上
-    if (up?.dirRestart) parts.push(`<span class="st warn" data-act="goto" data-target="settings" title="${esc(up.dirRestart)}"><i></i>快照目录已改到本终端，重启游戏后生效</span>`);
-    if (up?.pluginPending) parts.push(st('warn', '游戏内助手等游戏关掉后安装 / 替换', up.pluginPending));
-    else if (as?.fresh && s?.plugin?.state !== 'on') parts.push(`<span class="st ok" data-act="goto" data-target="settings" title="${esc(as.message)}"><i></i>${esc(as.title || '已自动安装游戏内助手')}</span>`);
-    else if (as && ['missing', 'error', 'bep6', 'noPackage', 'noGame'].includes(as.code)) parts.push(`<span class="st ${as.code === 'missing' || as.code === 'noGame' ? 'warn' : 'bad'}" data-act="goto" data-target="settings" title="${esc(as.message)}"><i></i>${as.code === 'missing' ? '游戏里没装助手（已关自动安装）' : as.code === 'noGame' ? '没找到游戏目录，助手还没装' : '游戏内助手没装上'}</span>`);
-    if (App.codeStale) parts.push(`<button class="btn sm primary" data-act="reload" title="页面脚本在这个窗口打开后改过；旧代码算出的结果不准，也不能同步给 F10">代码已更新 · 点此刷新</button>`);
-    // 问题反馈正在记录：放最前面，点了回到问题反馈页（ui/view-feedback.js）
+    if (up?.dirRestart) notes.push(`<span class="st warn" data-act="goto" data-target="settings" title="${esc(up.dirRestart)}"><i></i><span>快照目录已改，重启游戏后生效</span></span>`);
+    if (up?.pluginPending) notes.push(note('warn', '助手等游戏关掉后安装', up.pluginPending));
+    else if (as?.fresh && s?.plugin?.state !== 'on') notes.push(`<span class="st ok" data-act="goto" data-target="settings" title="${esc(as.message)}"><i></i><span>${esc(as.title || '已自动安装游戏内助手')}</span></span>`);
+    else if (as && ['missing', 'error', 'bep6', 'noPackage', 'noGame'].includes(as.code)) notes.push(`<span class="st ${as.code === 'missing' || as.code === 'noGame' ? 'warn' : 'bad'}" data-act="goto" data-target="settings" title="${esc(as.message)}"><i></i><span>${as.code === 'missing' ? '游戏里没装助手（已关自动安装）' : as.code === 'noGame' ? '没找到游戏目录，助手还没装' : '游戏内助手没装上'}</span></span>`);
+    if (App.codeStale) notes.push(`<button class="btn sm primary" data-act="reload" title="页面脚本在这个窗口打开后改过；旧代码算出的结果不准，也不能同步给 F10">代码已更新 · 点此刷新</button>`);
+    // 问题反馈正在记录：放提示区最前面，点了回到问题反馈页（ui/view-feedback.js）
     const rec = s?.feedback?.recording ? s.feedback : null;
-    if (rec) parts.unshift(`<span class="st bad rec" data-act="goto" data-target="feedback" title="正在为问题反馈记录日志：把出问题的操作做完后，点这里回到「问题反馈」页结束并打包"><i></i>● 正在记录问题${App.feedbackElapsed ? ` ${App.feedbackElapsed(rec.startedAt)}` : ''}</span>`);
-    $('#status').innerHTML = `${parts.join('')}<span class="grow"></span>
-      <button class="link" data-act="goto" data-target="feedback" title="遇到问题：录一遍、打包日志，一键打开预填好的 GitHub 反馈页">反馈问题</button>
+    if (rec) notes.unshift(`<span class="st bad rec" data-act="goto" data-target="feedback" title="正在为问题反馈记录日志：把出问题的操作做完后，点这里回到「问题反馈」页结束并打包"><i></i><span>● 正在记录问题${App.feedbackElapsed ? ` ${App.feedbackElapsed(rec.startedAt)}` : ''}</span></span>`);
+    $('#status').innerHTML = `<div class="crumb">${crumbHtml()}</div>
+      <div class="slots">${slotServer}${slotGame}${slotPlugin}${slotSnap}</div>
+      <div class="notices">${notes.join('')}</div>
+      <div class="launch-slot">${s ? App.gameButton('launch') : ''}</div>
+      <div class="tools"><button class="link" data-act="goto" data-target="feedback" title="遇到问题：录一遍、打包日志，一键打开预填好的 GitHub 反馈页">反馈问题</button>
       <button class="link" data-act="log">日志${warnUnseen ? `<span class="badge">${warnUnseen}</span>` : ''}</button>
-      <button class="link" data-act="open" data-target="account">数据目录</button>`;
+      <button class="link" data-act="open" data-target="account">数据目录</button></div>`;
     const foot = $('#nav .foot');
     if (foot) foot.innerHTML = `格鲁菲终端 ${s?.version ? esc(s.version) : '（网页预览）'}<br>${App.snapshot ? `快照 ${esc(App.snapshot.generator ?? '')} · ${when(App.snapshot.capturedAt)}` : '还没有快照'}`;
   }
@@ -724,7 +744,10 @@
   }
 
   // ---------- 路由 ----------
-  App.register = (name, view) => { App.views[name] = view; };
+  App.register = (name, view) => {
+    if (name === 'trade' && !TRADE_ENABLED) return;
+    App.views[name] = view;
+  };
   App.invalidate = () => {
     for (const name of Object.keys(App.views)) App.dirty.add(name);
     App.render();
@@ -756,12 +779,13 @@
     const moved = MOVED[hash] ?? MOVED[hash.split('/')[0]];
     if (moved) { location.replace(`#${moved}`); return; }
     const [name, param = ''] = hash.split('/');
-    const view = App.views[name] ? name : 'home';
+    const view = App.views[name] && (name !== 'trade' || TRADE_ENABLED) ? name : 'home';
     if (App.view !== view) App.dirty.add(view);
     App.view = view;
     App.param = decodeURIComponent(param);
     for (const el of document.querySelectorAll('#main > .view')) el.hidden = el.id !== `view-${view}`;
     for (const a of document.querySelectorAll('#nav a[data-view]')) a.classList.toggle('on', a.dataset.view === view);
+    App.crumbSub = ''; const crumb = $('#status .crumb'); if (crumb) crumb.innerHTML = crumbHtml();
     App.closeDrawer();
     App.render();
   }
@@ -881,13 +905,64 @@
   });
   document.addEventListener('keydown', event => { if (event.key === 'Escape') { App.closeDrawer(); $('#log').classList.remove('open'); } });
 
+  // ---- 文件变动订阅（页面自动刷新） ----
+  // 宿主 GET /api/files → { ok, files: { "trade-data.json": 修改时间毫秒, … } }（captures/account 顶层 .json / .log；
+  // tools/app/LocalServer.cs 与开发用 tools/gear-server.mjs 同协议）。这里每 3 秒查一次，哪个文件的时间变了就通知订阅者。
+  // 页面用法：const off = App.watch(['trade-data.json', 'trade-status.json'], changed => { 重读数据; App.softRender('trade'); });
+  // 另有 document 事件 'bd2:files'（detail = { changed, files }）给不想注册的代码用。App.fileRev(name) 取某个文件当前的时间。
+  const fileWatchers = new Set();
+  let fileRevs = null;
+  App.watch = (names, fn) => { const w = { names: new Set(names), fn }; fileWatchers.add(w); return () => fileWatchers.delete(w); };
+  App.fileRev = name => fileRevs?.[name] ?? 0;
+  async function pollFiles() {
+    let r = null;
+    try { r = await fetch('/api/files', { cache: 'no-store' }).then(x => x.json()); } catch { return; }
+    if (!r?.ok) return;
+    const next = r.files ?? {};
+    if (fileRevs) {
+      const changed = [...new Set([...Object.keys(next), ...Object.keys(fileRevs)])].filter(n => next[n] !== fileRevs[n]);
+      fileRevs = next;
+      if (changed.length) {
+        for (const w of fileWatchers) {
+          const hit = changed.filter(n => w.names.has(n));
+          if (hit.length) { try { await w.fn(hit); } catch (error) { console.error(error); } }
+        }
+        document.dispatchEvent(new CustomEvent('bd2:files', { detail: { changed, files: next } }));
+      }
+    }
+    fileRevs = next;
+  }
+
+  // 不打断地重画某一页：保留滚动位置和 <details> 的展开 / 折叠；焦点在输入框里时先不画，离开输入框后再画
+  let softPending = new Set();
+  App.softRender = view => {
+    App.dirty.add(view);
+    if (App.view !== view) return;
+    const typing = document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type !== 'checkbox';
+    if (typing) { softPending.add(view); return; }
+    const main = document.querySelector('main');
+    const folds = new Map();
+    for (const d of main?.querySelectorAll('details') ?? []) { const k = d.querySelector('summary')?.textContent.trim().slice(0, 40); if (k) folds.set(k, d.open); }
+    App.keepScroll = true;
+    App.render();
+    for (const d of document.querySelector('main')?.querySelectorAll('details') ?? []) { const k = d.querySelector('summary')?.textContent.trim().slice(0, 40); if (k && folds.has(k)) d.open = folds.get(k); }
+  };
+  document.addEventListener('focusout', () => setTimeout(() => {
+    if (!softPending.size || (document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))) return;
+    const views = [...softPending]; softPending = new Set();
+    for (const v of views) App.softRender(v);
+  }, 0));
+
   App.start = async () => {
+    syncTradeNav();
     window.addEventListener('hashchange', route);
     await loadStore();
     globalThis.BD2Themes?.apply();   // 主题与背景：设置从磁盘读回来后再套一次
     route();
     await poll();
     setInterval(poll, 3000);
+    pollFiles();
+    setInterval(pollFiles, 3000);
     App.checkCode();
     setInterval(App.checkCode, 30000);
     await loadLocks();

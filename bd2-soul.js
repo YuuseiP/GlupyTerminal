@@ -198,6 +198,14 @@
     const all = Object.keys(info?.groups ?? {}).map(Number).filter(d => d > 0).sort((x, y) => x - y);
     return new Set(all.map(d => Math.floor((d - 1) / 5))).size > 1 ? [] : all;
   };
+  // 当前赛季的五个关卡组，给页面「赛季」那行用。模拟器核对文件（soul-wager-check.json）记的是它自己核对时的那一季，只有赛季号对得上才用；
+  // 其次用助手上次进大厅读到的名单（auto 的结果）；都没有就按规律：第 3 季 11～15，往后每季加 5（第 4 季 16～20）
+  function seasonGroups(id, check, auto) {
+    if (!(id > 0)) return [];
+    if (check?.season === id && check.seasonGroups?.length) return check.seasonGroups;
+    if (auto?.season === id && auto.groups?.length) return auto.groups.map(g => g.d);
+    return id >= 3 ? [0, 1, 2, 3, 4].map(i => 5 * id - 4 + i) : [];
+  }
   const gateText = text => String(text ?? '').replace(/第 (\d+) 组/g, (_, d) => `第 ${gate(Number(d))} 大关`);
 
   // 每个大关现在用的打法叫什么：「第 2 轮 · 9.4 成」「预演 · 6 成」。info = 决策程序旁边的 policy-info.json，
@@ -221,5 +229,5 @@
     return { name: `${e.kind === 'net' ? `第 ${e.round} 轮` : '预演'} · ${rate}`, cls: e.kind === 'net' ? 'accent' : '', note: e.wins === null || !e.games ? '' : `模拟 ${e.games} 局，通关 ${e.wins} 局` };
   }
 
-  return { TYPE, RESULT, MIN_ASSISTANT, AUTO_ASSISTANT, GOAL_ASSISTANT, parse, analyze, older, auto, control, gate, gateText, listed, policy };
+  return { TYPE, RESULT, MIN_ASSISTANT, AUTO_ASSISTANT, GOAL_ASSISTANT, parse, analyze, older, auto, control, gate, gateText, listed, policy, seasonGroups };
 });

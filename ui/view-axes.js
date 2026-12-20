@@ -43,17 +43,23 @@
 
   // ---------- 攻略库同步状态 ----------
   let lastSync = null;
-  function syncLine() {
+  function syncText() {
     const s = App.status?.guideSync, g = App.status?.guides;
     const run = s?.state === 'running';
     const text = run ? `正在同步攻略库…${s.step ? `（${esc(s.step)}）` : ''}`
-      : s?.state === 'error' ? `<span style="color:var(--bad)">上次同步失败：${esc(s.error ?? '')}</span>${App.scriptErrorDetail(s)}`
+      : s?.state === 'error' ? '上次攻略库同步失败，详情见下方'
         : s?.finishedAt ? `${ago(s.finishedAt)}同步${s.changed?.length ? `，更新了 ${s.changed.length} 篇：${s.changed.slice(0, 3).map(c => esc(c.title)).join('、')}${s.changed.length > 3 ? ' 等' : ''}` : '，没有新攻略'}`
           : g?.syncedAt ? `攻略库 ${ago(g.syncedAt)}同步` : '攻略库还没同步';
     const built = globalThis.BD2Axes?.generatedAt;
-    const failed = s?.state === 'done' ? (s.steps ?? []).filter(x => !x.ok).map(x => `<br><span style="color:var(--warn)">${esc(x.label)}失败：${esc(x.tail ?? '')}</span>${App.scriptErrorDetail({ ...x, log: s.log })}`).join('') : '';   // 没拦住整个同步的步骤（毕业面板）；展开看退出码和输出
-    return `<div class="toolbar"><small>${text}${built ? ` · 选轴数据 ${when(built)}生成` : ''}${failed}</small>
-      <span class="sync-slot">${syncButton()}</span></div>`;
+    return `${text}${built ? ` · 选轴数据 ${when(built)}生成` : ''}`;
+  }
+  // 同步失败 / 没拦住整个同步的步骤（毕业面板）失败：放在主体前，展开看退出码和输出
+  function syncAlerts() {
+    const s = App.status?.guideSync;
+    const out = [];
+    if (s?.state === 'error') out.push(`<div class="alert bad"><b>上次同步失败</b><span>${esc(s.error ?? '')}${App.scriptErrorDetail(s)}</span></div>`);
+    if (s?.state === 'done') for (const x of (s.steps ?? []).filter(x => !x.ok)) out.push(`<div class="alert warn"><b>${esc(x.label)}失败</b><span>${esc(x.tail ?? '')}${App.scriptErrorDetail({ ...x, log: s.log })}</span></div>`);
+    return out.join('');
   }
 
   // ---------- 「立即同步」按钮：点了变成进度条 → 画对勾（失败画叉号并抖一下）→ 变回按钮 ----------
@@ -206,6 +212,10 @@
     const ch = ctx.chars.get(m.cid);
     return `<th>${ch ? h.pt(ch.UniqueCharId, 'sm') : '<span class="pt sm"></span>'}<br>${esc(m.name)}</th>`;
   }
+  // 区块内的小标题（h3 + 一句说明）、空状态、清单行
+  const sub = (title, hint) => `<div class="sub-head"><h3>${title}</h3>${hint ? `<span class="sec-hint">${hint}</span>` : ''}</div>`;
+  const emptySec = msg => `<section class="sec"><div class="empty">${msg}</div></section>`;
+  const rowLi = (text, note, tag) => `<li><div><span class="${note ? 'r-title' : ''}">${esc(text)}</span>${note ? `<span class="r-sub">${esc(note)}</span>` : ''}</div>${tag ?? ''}</li>`;
   function cell(acts, m) {
     const a = acts.find(x => x.cid === m.cid);
     if (!a) return '<td class="faint">—</td>';
@@ -246,40 +256,44 @@
     const rows = (t.rounds ?? []).map((acts, i) => {
       const sp = t.spRows[i];
       const bad = t.problems.some(p => p.round === i);
-      const spText = !sp ? '' : sp.author != null ? `${sp.author} → <b style="color:var(${sp.short ? '--bad' : sp.mine !== sp.author ? '--warn' : '--good'})">${sp.mine}</b>` : sp.extra > 0 ? `<span style="color:var(--warn)">多花 ${sp.extra}</span>` : '<span class="faint">—</span>';
+      const spText = !sp ? '' : sp.author != null ? `${sp.author} → <b class="${sp.short ? 't-bad' : sp.mine !== sp.author ? 't-warn' : 't-good'}">${sp.mine}</b>` : sp.extra > 0 ? `<span class="t-warn">多花 ${sp.extra}</span>` : '<span class="faint">—</span>';
       return `<tr data-act="round" data-key="${key}" data-round="${i}" class="${pick === i ? 'on' : ''} ${bad ? 'bad' : ''}"><td class="nowrap">${i + 1}</td>${members.map(m => cell(acts, m)).join('')}${pets.map(n => petTd(acts, n)).join('')}${lancelot ? lancelotTd(t.union[i]) : ''}${auto ? '' : `<td class="nowrap">${spText}</td>`}</tr>`;
     }).join('');
-    return `<div class="section-title"><h2>第 ${t.index + 1} 队</h2><span class="muted">${(t.rounds ?? []).length} 回合${r.axis.rules?.skipTeams?.includes(t.index) ? ' · 垫队，不用配装' : ''}${t.guess ? ' · 作者部分服装只点了 1–2 个技能潜能，按已点减费推测' : ''}</span></div>
-      <div class="table-wrap"><table class="t timeline"><thead><tr><th>回合</th>${members.map(memberHead).join('')}${pets.map(n => `<th><small>召唤物</small><br>${esc(n)}</th>`).join('')}${lancelot ? '<th><small>公会战</small><br>兰斯洛特</th>' : ''}${auto ? '' : '<th>攻略 SP → 我的 SP</th>'}</tr></thead><tbody>${rows || `<tr><td colspan="${members.length + pets.length + (lancelot ? 3 : 2)}" class="muted">没有逐回合数据</td></tr>`}</tbody></table></div>
-      ${pick >= 0 && t.rounds?.[pick] ? `<div class="card" style="margin-top:8px"><header><h2>第 ${pick + 1} 回合站位</h2></header>${grid(t.rounds[pick], members)}</div>` : ''}`;
+    return `${sub(`第 ${t.index + 1} 队`, `${(t.rounds ?? []).length} 回合${r.axis.rules?.skipTeams?.includes(t.index) ? ' · 垫队，不用配装' : ''}${t.guess ? ' · 作者部分服装只点了 1–2 个技能潜能，按已点减费推测' : ''}`)}
+      <div class="t-wrap"><table class="t timeline"><thead><tr><th>回合</th>${members.map(memberHead).join('')}${pets.map(n => `<th><small>召唤物</small><br>${esc(n)}</th>`).join('')}${lancelot ? '<th><small>公会战</small><br>兰斯洛特</th>' : ''}${auto ? '' : '<th>攻略 SP → 我的 SP</th>'}</tr></thead><tbody>${rows || `<tr><td colspan="${members.length + pets.length + (lancelot ? 3 : 2)}" class="faint">没有逐回合数据</td></tr>`}</tbody></table></div>
+      ${pick >= 0 && t.rounds?.[pick] ? `<div class="posblock">${sub(`第 ${pick + 1} 回合站位`)}${grid(t.rounds[pick], members)}</div>` : ''}`;
   }
   function reqList(r) {
     const items = [
-      ...r.blockers.map(b => `<li><span class="mark bad">✗</span><div class="grow">${esc(b.text)}</div></li>`),
-      ...r.reqs.map(q => `<li><span class="mark ${q.ok === true ? 'good' : q.ok === false ? 'bad' : ''}">${q.ok === true ? '✓' : q.ok === false ? '✗' : '·'}</span><div class="grow"><div>${esc(q.text)}</div><small>${esc(q.note ?? '')}</small></div></li>`),
+      ...r.blockers.map(b => rowLi(b.text, '', '<span class="tag bad">缺</span>')),
+      ...r.reqs.map(q => rowLi(q.text, q.note, q.ok === true ? '<span class="tag good">满足</span>' : q.ok === false ? '<span class="tag bad">不满足</span>' : '<span class="tag">待确认</span>')),
     ];
-    return items.length ? `<ul class="list checks">${items.join('')}</ul>` : '<div class="muted">没有缺角色 / 服装，文字里也没解析出硬性要求。</div>';
+    return items.length ? `<ul class="rows">${items.join('')}</ul>` : '<div class="empty">没有缺角色 / 服装，文字里也没解析出硬性要求。</div>';
   }
+  const unknownFold = (r, open) => r.unknown.length ? `<details class="fold" ${open ? 'open' : ''}><summary>没能自动判断的要求（${r.unknown.length} 句原文）</summary><ul class="rows">${r.unknown.map(u => rowLi(u)).join('')}</ul></details>` : '';
+  const GAP_KIND = { level: '破度', pot: '潜能', burst: '爆发', panel: '面板', resist: '抗性' };
+  const gapRows = r => r.gaps.map(g => rowLi(g.text, '', `<span class="tag">${GAP_KIND[g.kind] ?? esc(g.kind)}</span>`)).join('');
   function detail(guide, r) {
     const st = ui();
     const applied = st.applied?.guide === guide.id && st.applied?.axis === r.index;
     const plan = App.status?.plan;
     const problems = r.teams.flatMap(t => t.problems);
-    return `<section class="card axis-detail">
-      <header><h2>${esc(short(r.title))}</h2>${statusTag(r)}<a class="more" href="${GK(guide.id)}" target="_blank">原文 →</a></header>
-      <div class="toolbar">
-        <button class="btn primary" data-act="apply" data-index="${r.index}">${applied ? '重新按此轴配装' : '按此轴配装并同步助手'}</button>
-        <small>${applied ? `已于 ${when(st.applied.at)}配装${plan?.createdAt ? ` · 计划 ${h.hhmm(plan.createdAt)}${plan.loaded ? ' · 助手已载入' : ''}` : ''}` : '自动排好队伍、按攻略要求配装、把逐回合站位 / 服装 / SP 提示同步给 F10 助手'}</small>
-        ${r.axis.teamCode ? `<span class="tag">队伍代码 ${esc(r.axis.teamCode)}</span>` : ''}
-      </div>
-      ${problems.length ? `<div class="section-title"><h2>SP / CD 检查</h2><span class="muted">能不能抄只看这一项：差任何一点都算抄不了</span></div>
-        <ul class="list">${problems.map(p => `<li><span class="mark bad">✗</span><div class="grow"><div>${esc(p.text)}</div>${p.advice.map(a => `<small>→ ${esc(a)}</small>`).join('<br>')}</div></li>`).join('')}</ul>` : r.status !== 'text' && !Axis.MODE_BY_KEY.get(st.mode)?.auto ? '<div class="note">SP / CD 逐回合检查通过：按我的破度和已点的减费 / 减 CD 潜能，每回合剩余 SP 都不低于 0，技能都能按时转好，可以抄。破度比作者低只记在养成差距里。</div>' : ''}
+    return `<section class="sec axis-detail">
+      <div class="sec-head"><h2>${esc(short(r.title))}</h2>${statusTag(r)}
+        <span class="sec-tools"><a href="${GK(guide.id)}" target="_blank">原文 →</a>
+        <button class="btn primary" data-act="apply" data-index="${r.index}">${applied ? '重新按此轴配装' : '按此轴配装并同步助手'}</button></span></div>
+      <div class="sec-body">
+      <div class="apply-line"><small>${applied ? `已于 ${when(st.applied.at)}配装${plan?.createdAt ? ` · 计划 ${h.hhmm(plan.createdAt)}${plan.loaded ? ' · 助手已载入' : ''}` : ''}` : '自动排好队伍、按攻略要求配装、把逐回合站位 / 服装 / SP 提示同步给 F10 助手'}</small>
+        ${r.axis.teamCode ? `<span class="tag">队伍代码 ${esc(r.axis.teamCode)}</span>` : ''}</div>
+      ${problems.length ? `${sub('SP / CD 检查', '能不能抄只看这一项：差任何一点都算抄不了')}
+        <ul class="rows">${problems.map(p => `<li><div><span class="r-title">${esc(p.text)}</span>${p.advice.map(a => `<span class="r-sub">→ ${esc(a)}</span>`).join('')}</div><span class="tag bad">不够</span></li>`).join('')}</ul>` : r.status !== 'text' && !Axis.MODE_BY_KEY.get(st.mode)?.auto ? '<div class="note">SP / CD 逐回合检查通过：按我的破度和已点的减费 / 减 CD 潜能，每回合剩余 SP 都不低于 0，技能都能按时转好，可以抄。破度比作者低只记在养成差距里。</div>' : ''}
       ${(r.notes ?? []).map(n => `<div class="note warn-note">${esc(n.text)}</div>`).join('')}
-      <div class="section-title"><h2>硬性要求</h2></div>${reqList(r)}
-      ${r.unknown.length ? `<details class="more-list" open><summary>没能自动判断的要求（${r.unknown.length} 句原文）</summary><ul class="list">${r.unknown.map(u => `<li><span class="mark">?</span><div class="grow"><small>${esc(u)}</small></div></li>`).join('')}</ul></details>` : ''}
-      ${r.gaps.length ? `<div class="section-title"><h2>养成差距</h2><span class="muted">不影响抄轴，会少一些伤害</span></div><ul class="list">${r.gaps.map(g => `<li><span class="tag">${{ level: '破度', pot: '潜能', burst: '爆发', panel: '面板', resist: '抗性' }[g.kind] ?? g.kind}</span><div class="grow"><small>${esc(g.text)}</small></div></li>`).join('')}</ul>` : ''}
-      ${r.axis.text ? `<details class="more-list"><summary>作者说明</summary><div class="note" style="white-space:pre-wrap">${esc([r.axis.text, r.axis.foldText].filter(Boolean).join('\n'))}</div></details>` : ''}
+      ${sub('硬性要求')}${reqList(r)}
+      ${unknownFold(r, true)}
+      ${r.gaps.length ? `${sub('养成差距', '不影响抄轴，会少一些伤害')}<ul class="rows">${gapRows(r)}</ul>` : ''}
+      ${r.axis.text ? `<details class="fold"><summary>作者说明</summary><div class="note pre">${esc([r.axis.text, r.axis.foldText].filter(Boolean).join('\n'))}</div></details>` : ''}
       ${r.teams.map(t => teamTable(guide, r, t)).join('')}
+      </div>
     </section>`;
   }
 
@@ -287,20 +301,21 @@
   function battleMode(mode) {
     const st = ui();
     const guides = guidesOf(mode);
-    if (!guides.length) return `<div class="empty-state">攻略库里还没有这个玩法的排轴攻略。点上面的「立即同步」拉取最新攻略。</div>`;
+    if (!guides.length) return emptySec('攻略库里还没有这个玩法的排轴攻略。点右上角的「立即同步」拉取最新攻略。');
     const guide = guides.find(g => g.id === st.guide[mode]) ?? guides[0];
     const a = analyzed(guide, mode);
     const sel = a.results.find(r => r.index === st.axis[guide.id]) ?? a.pick ?? a.fallback;
     const modeInfo = Axis.MODE_BY_KEY.get(mode);
     const notes = mode === 'guild' ? `魔王防卫战 7 人，SP 上限 ${modeInfo.cap}、开场 ${modeInfo.start}（635230）。` : mode === 'pvp' ? Axis.RULES.pvp.lines.join(' ') : '';
-    return `<div class="toolbar">
+    return `<div class="axes-bar">
         <select data-act="guide">${guides.map((g, i) => `<option value="${g.id}" ${g.id === guide.id ? 'selected' : ''}>${i === 0 ? '本期 · ' : ''}${esc(g.title)}（${when(new Date(g.updatedAt * 1000).toISOString())}更新 · ${g.axes.length} 轴）</option>`).join('')}</select>
-        <small>${a.pick ? `默认选中能抄的最高分轴` : a.fallback ? '<span style="color:var(--warn)">没有能直接抄的轴，先选了差距最小的一条</span>' : ''}</small>
+        <small>${a.pick ? `默认选中能抄的最高分轴` : a.fallback ? '<span class="t-warn">没有能直接抄的轴，先选了差距最小的一条</span>' : ''}</small>
       </div>
-      ${notes ? `<div class="note">${esc(notes)}</div>` : ''}
+      ${notes ? `<div class="alert info"><span>${esc(notes)}</span></div>` : ''}
       <div class="axes-layout">
-        <ul class="list axis-list">${a.results.map(r => axisRow(r, r === sel)).join('')}</ul>
-        <div>${sel ? detail(guide, sel) : ''}</div>
+        <section class="sec axis-pane"><div class="sec-head"><h2>攻略轴</h2><span class="sec-hint">${a.results.length} 条 · 按能不能抄排序</span></div>
+          <ul class="axis-list">${a.results.map(r => axisRow(r, r === sel)).join('')}</ul></section>
+        <div class="axes-main">${sel ? detail(guide, sel) : ''}</div>
       </div>`;
   }
 
@@ -326,7 +341,7 @@
     const other = SIDES.find(([k]) => k !== side)[0];
     const why = r.status === 'blocked' ? r.blockers.map(b => b.text).slice(0, 2).join('；') : r.gaps.length ? `${r.gaps.length} 项养成差距` : '能直接抄';
     return `<li class="axis-item ${on ? 'on' : ''}" data-act="pvp-pick" data-index="${r.index}">
-      <div class="grow"><div>${on ? '<b>✓</b> ' : ''}${esc(short(pvpName(r)))}${r.axis.battle?.version === 2 ? ' <span class="tag">旧版图</span>' : ''}${p[other] === r.index ? ` <span class="tag">已选为${SIDE_NAME[other]}</span>` : ''}</div>
+      <div class="grow"><div>${on ? '<span class="tag good">已选</span> ' : ''}${esc(short(pvpName(r)))}${r.axis.battle?.version === 2 ? ' <span class="tag">旧版图</span>' : ''}${p[other] === r.index ? ` <span class="tag">已选为${SIDE_NAME[other]}</span>` : ''}</div>
       <small>${statusTag(r)} ${esc(membersOf(r).map(m => m.name).join('、'))}</small><small class="faint">${esc(why)}</small></div></li>`;
   }
   // 当前在选哪一边：没选过的一边优先
@@ -363,14 +378,13 @@
     const flip = flipOf(p, r);
     const chars = pvpChars(r, flip);
     const b = r.axis.battle;
-    return `<section class="card axis-detail" style="margin-bottom:14px">
-      <header><span class="tag ${side === 'attack' ? 'warn' : 'info'}">${SIDE_NAME[side]}</span><h2>${esc(short(pvpName(r)))}</h2>${statusTag(r)}<a class="more" href="${GK(guide.id)}" target="_blank">原文 →</a></header>
-      <div class="toolbar">
-        <button class="btn sm" data-act="pvp-flip" data-index="${r.index}">⇄ 左右翻转</button>
-        <small>${flip ? '已翻转：攻略图左边是前排，换成游戏的右边前排' : '按攻略图原样：最右列是前排'}${b.version === 2 ? '（旧版阵容图默认翻转，作者多写「左边是前排」）' : ''} · 看不准就对照原文图和作者说明再点</small>
-      </div>
+    return `<section class="sec axis-detail">
+      <div class="sec-head"><span class="tag ${side === 'attack' ? 'warn' : 'info'}">${SIDE_NAME[side]}</span><h2>${esc(short(pvpName(r)))}</h2>${statusTag(r)}
+        <span class="sec-tools"><a href="${GK(guide.id)}" target="_blank">原文 →</a><button class="btn sm" data-act="pvp-flip" data-index="${r.index}">左右翻转</button></span></div>
+      <div class="sec-body">
+      <div class="apply-line"><small>${flip ? '已翻转：攻略图左边是前排，换成游戏的右边前排' : '按攻略图原样：最右列是前排'}${b.version === 2 ? '（旧版阵容图默认翻转，作者多写「左边是前排」）' : ''} · 看不准就对照原文图和作者说明再点</small></div>
       ${pvpGrid(chars)}
-      <div class="table-wrap"><table class="t"><thead><tr><th>出手</th><th>角色</th><th>格子</th><th>技能服装顺序</th><th>装备要求</th></tr></thead><tbody>
+      <div class="t-wrap"><table class="t"><thead><tr><th>出手</th><th>角色</th><th>格子</th><th>技能服装顺序</th><th>装备要求</th></tr></thead><tbody>
         ${chars.map(c => {
           const ch = ctx.chars.get(String(c.m.cid));
           return `<tr><td class="nowrap">#${c.order + 1}</td><td class="nowrap">${ch ? h.pt(ch.UniqueCharId, 'sm') : ''} ${esc(c.m.name)}${c.has ? '' : ' <span class="tag bad">没有</span>'}</td>
@@ -379,16 +393,17 @@
           <td><small>${esc(c.ovr?.reasons?.join(' · ') ?? '')}</small></td></tr>`;
         }).join('')}
       </tbody></table></div>
-      ${b.desc ? `<div class="section-title"><h2>作者说明 · 配装参考</h2></div><div class="note" style="white-space:pre-wrap">${esc(b.desc)}</div>` : ''}
-      ${r.blockers.length || r.reqs.length ? `<div class="section-title"><h2>硬性要求</h2></div>${reqList(r)}` : ''}
-      ${r.unknown.length ? `<details class="more-list"><summary>没能自动判断的要求（${r.unknown.length} 句原文）</summary><ul class="list">${r.unknown.map(u => `<li><span class="mark">?</span><div class="grow"><small>${esc(u)}</small></div></li>`).join('')}</ul></details>` : ''}
-      ${r.gaps.length ? `<details class="more-list"><summary>养成差距（${r.gaps.length} 项，不影响抄）</summary><ul class="list">${r.gaps.map(g => `<li><span class="tag">${{ level: '破度', pot: '潜能', burst: '爆发', panel: '面板', resist: '抗性' }[g.kind] ?? g.kind}</span><div class="grow"><small>${esc(g.text)}</small></div></li>`).join('')}</ul></details>` : ''}
+      ${b.desc ? `${sub('作者说明 · 配装参考')}<div class="note pre">${esc(b.desc)}</div>` : ''}
+      ${r.blockers.length || r.reqs.length ? `${sub('硬性要求')}${reqList(r)}` : ''}
+      ${unknownFold(r, false)}
+      ${r.gaps.length ? `<details class="fold"><summary>养成差距（${r.gaps.length} 项，不影响抄）</summary><ul class="rows">${gapRows(r)}</ul></details>` : ''}
+      </div>
     </section>`;
   }
   function pvpMode() {
     const st = ui();
     const guides = guidesOf('pvp');
-    if (!guides.length) return `<div class="empty-state">攻略库里还没有 PVP 阵容攻略。点「立即同步」。</div>`;
+    if (!guides.length) return emptySec('攻略库里还没有 PVP 阵容攻略。点右上角的「立即同步」。');
     const guide = guides.find(g => g.id === st.guide.pvp) ?? guides[0];
     const a = analyzed(guide, 'pvp');
     const p = pvpState(guide);
@@ -400,10 +415,10 @@
     const overlap = both ? membersOf(atk).map(m => m.name).filter(n => membersOf(def).some(m => m.name === n)) : [];
     const applied = st.applied?.guide === guide.id && st.applied?.pvp;
     const plan = App.status?.plan;
-    return `<div class="toolbar">
+    return `<div class="axes-bar">
         <select data-act="guide">${guides.map((g, i) => `<option value="${g.id}" ${g.id === guide.id ? 'selected' : ''}>${i === 0 ? '本期 · ' : ''}${esc(g.title)}（${when(new Date(g.updatedAt * 1000).toISOString())}更新 · ${g.axes.length} 套阵容）</option>`).join('')}</select>
       </div>
-      <details class="more-list"><summary>PVP 规则与操作顺序</summary><div class="note"><ul style="margin:0;padding-left:18px">${Axis.RULES.pvp.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div></details>
+      <details class="fold"><summary>PVP 规则与操作顺序</summary><ul class="rows">${Axis.RULES.pvp.lines.map(l => rowLi(l)).join('')}</ul></details>
       <div class="pvp-slots">
         ${pvpSlot('attack', '进攻', '①', atk, p, side === 'attack')}
         ${pvpSlot('defense', '防守', '②', def, p, side === 'defense')}
@@ -412,11 +427,11 @@
           <small>${both ? (applied ? `已于 ${when(st.applied.at)}配装${plan?.createdAt ? ` · 计划 ${h.hhmm(plan.createdAt)}${plan.loaded ? ' · 助手已载入' : ''}` : ''}` : '两队各自配装，装备可以重复') : '进攻、防守都选好才能配装'}</small>
         </div>
       </div>
-      ${overlap.length ? `<div class="note">两套都用到：${overlap.map(esc).join('、')}。两边装备各拍各的快照，可以穿同一批：先一键穿戴防守队、保存防守阵形，再一键穿戴进攻队、保存进攻阵形。</div>` : ''}
+      ${overlap.length ? `<div class="alert info"><span>两套都用到：${overlap.map(esc).join('、')}。两边装备各拍各的快照，可以穿同一批：先一键穿戴防守队、保存防守阵形，再一键穿戴进攻队、保存进攻阵形。</span></div>` : ''}
       <div class="axes-layout">
-        <div><div class="section-title"><h2>选一套${label}阵容</h2><span class="muted">${list.length} 套</span></div>
-          <ul class="list axis-list">${list.map(r => pvpRow(r, side, p)).join('')}</ul></div>
-        <div>${pick(side) ? pvpCard(guide, pick(side), side, p) : `<div class="empty-state">从左边点一套${label}阵容，这里会显示站位、出手顺序、服装顺序和作者的配装说明。</div>`}</div>
+        <section class="sec axis-pane"><div class="sec-head"><h2>选一套${label}阵容</h2><span class="sec-hint">${list.length} 套</span></div>
+          <ul class="axis-list">${list.map(r => pvpRow(r, side, p)).join('')}</ul></section>
+        <div class="axes-main">${pick(side) ? pvpCard(guide, pick(side), side, p) : emptySec(`从左边点一套${label}阵容，这里会显示站位、出手顺序、服装顺序和作者的配装说明。`)}</div>
       </div>`;
   }
   async function applyPvp(guide) {
@@ -513,23 +528,25 @@
     }).join('');
     const acts = x.rounds[pick] ?? [];
     const extra = [...x.notes.general, ...x.notes.unresolved.map(u => `没认出是谁，请手动处理：${u}`)];
-    return `<section class="card axis-detail">
-      <header><h2>第 ${x.no} 关 · ${esc(x.members.map(m => m.name).join('、'))}</h2><a class="more" href="${GK(guide.id)}" target="_blank">原文 →</a></header>
+    return `<section class="sec axis-detail">
+      <div class="sec-head"><h2>第 ${x.no} 关 · ${esc(x.members.map(m => m.name).join('、'))}</h2><span class="sec-tools"><a href="${GK(guide.id)}" target="_blank">原文 →</a></span></div>
+      <div class="sec-body">
       <div class="note">不用配装：进这一关后按 F10（会自动切到「战斗」页），点「按攻略调整本回合」。助手按场上角色认出是第 ${x.no} 关，换到本回合站位，选好技能 / 击退 / 普攻和爆发，排好出手顺序；核对后自己点「开始」。每到我方回合点一次。</div>
       ${x.notes.preempt.length ? `<div class="note">先发制人：${x.notes.preempt.map(p => `<b>${esc(p.name)}</b>`).join('、')}（第 1 回合 F10 点「按攻略调整本回合」会先换位并替你开，动画放完再点一次选技能；没开成就手动点左侧头像 → 技能右边「先发制人」下的小开关）</div>` : ''}
-      <div class="section-title"><h2>逐回合</h2><span class="muted">我方在游戏第 1、3、5… 回合行动；点一行看站位</span></div>
-      <div class="table-wrap"><table class="t timeline"><thead><tr><th>回合</th>${cols.map(m => `<th>${esc(m.name)}<br><small class="faint">${esc(m.skin)}</small></th>`).join('')}${pets.map(n => `<th><small>召唤物</small><br>${esc(n)}</th>`).join('')}<th>注释</th></tr></thead><tbody>${rows}</tbody></table></div>
-      <div class="card" style="margin-top:8px"><header><h2>第 ${pick + 1} 回合站位</h2><small>${flip ? '已左右翻转' : '按攻略图原样：最右列是前排'}</small></header>${tacticGrid(acts, flip)}</div>
-      ${extra.length ? `<div class="section-title"><h2>作者说明</h2></div><ul class="list">${extra.map(t => `<li><div class="grow"><small style="white-space:normal">${esc(t)}</small></div></li>`).join('')}</ul>` : ''}
+      ${sub('逐回合', '我方在游戏第 1、3、5… 回合行动；点一行看站位')}
+      <div class="t-wrap"><table class="t timeline"><thead><tr><th>回合</th>${cols.map(m => `<th>${esc(m.name)}<br><small class="faint">${esc(m.skin)}</small></th>`).join('')}${pets.map(n => `<th><small>召唤物</small><br>${esc(n)}</th>`).join('')}<th>注释</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="posblock">${sub(`第 ${pick + 1} 回合站位`, flip ? '已左右翻转' : '按攻略图原样：最右列是前排')}${tacticGrid(acts, flip)}</div>
+      ${extra.length ? `${sub('作者说明')}<ul class="rows">${extra.map(t => rowLi(t)).join('')}</ul>` : ''}
+      </div>
     </section>`;
   }
   function tacticMode() {
     const st = ui();
     const guides = guidesOf('tactic');
-    if (!guides.length) return `<div class="empty-state">攻略库里还没有战术教材攻略。点「立即同步」。</div>`;
+    if (!guides.length) return emptySec('攻略库里还没有战术教材攻略。点右上角的「立即同步」。');
     const guide = guides.find(g => g.id === st.guide.tactic) ?? guides[0];
     const stages = tacticOf(guide);
-    if (!stages.length) return `<div class="empty-state">这篇攻略没有逐回合排轴数据。</div>`;
+    if (!stages.length) return emptySec('这篇攻略没有逐回合排轴数据。');
     const t = tacticState();
     const sel = stages.find(x => x.index === st.axis[guide.id]) ?? stages[0];
     if (st.axis[guide.id] !== sel.index) st.axis[guide.id] = sel.index;
@@ -537,55 +554,60 @@
     if (!synced && !tacticSyncing && !tacticError) setTimeout(() => syncTactic(guide, true), 0);
     const helper = App.status?.assistant;
     const seen = helper?.tactic ? ` · 助手：${esc(helper.tactic)}` : helper?.battleStatus ? ` · 助手：${esc(helper.battleStatus)}` : '';
-    return `<div class="toolbar">
+    return `<div class="axes-bar">
         <select data-act="guide">${guides.map((g, i) => `<option value="${g.id}" ${g.id === guide.id ? 'selected' : ''}>${i === 0 ? '本期 · ' : ''}${esc(g.title)}（${when(new Date(g.updatedAt * 1000).toISOString())}更新 · ${g.axes.length} 关）</option>`).join('')}</select>
-        <button class="btn primary sm" data-act="tactic-sync" ${tacticSyncing ? 'disabled' : ''}>${synced ? '重新同步给 F10 助手' : '同步全部关卡给 F10 助手'}</button>
-        <button class="btn sm" data-act="tactic-flip">⇄ 左右翻转</button>
-        <small>${synced ? `已于 ${when(t.synced.at)}同步 ${stages.length} 关，进战斗后助手自动认关` : tacticError ? `<span style="color:var(--bad)">同步失败：${esc(tacticError)}</span>` : '正在同步…'}${seen}</small>
+        <small>${synced ? `已于 ${when(t.synced.at)}同步 ${stages.length} 关，进战斗后助手自动认关` : tacticError ? `<span class="t-bad">同步失败：${esc(tacticError)}</span>` : '正在同步…'}${seen}</small>
+        <span class="axes-bar-tools"><button class="btn" data-act="tactic-flip">左右翻转</button>
+        <button class="btn primary" data-act="tactic-sync" ${tacticSyncing ? 'disabled' : ''}>${synced ? '重新同步给 F10 助手' : '同步全部关卡给 F10 助手'}</button></span>
       </div>
-      <details class="more-list"><summary>战术教材规则与操作</summary><div class="note"><ul style="margin:0;padding-left:18px">${Axis.RULES.tactic.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div></details>
+      <details class="fold"><summary>战术教材规则与操作</summary><ul class="rows">${Axis.RULES.tactic.lines.map(l => rowLi(l)).join('')}</ul></details>
       <div class="axes-layout">
-        <ul class="list axis-list">${stages.map(x => tacticRow(x, x === sel)).join('')}</ul>
-        <div>${tacticDetail(guide, sel, !!t.flip)}</div>
+        <section class="sec axis-pane"><div class="sec-head"><h2>关卡</h2><span class="sec-hint">${stages.length} 关</span></div>
+          <ul class="axis-list">${stages.map(x => tacticRow(x, x === sel)).join('')}</ul></section>
+        <div class="axes-main">${tacticDetail(guide, sel, !!t.flip)}</div>
       </div>`;
   }
 
   // ---------- 渲染：塔 / 恶魔城（文字规则 + 账号检查） ----------
   function rules(key) {
     const r = Axis.RULES[key];
-    return `<section class="card"><header><h2>${esc(r.name)} 规则</h2><a class="more" href="${GK(r.src)}" target="_blank">来源攻略 →</a></header>
-      <ul class="list">${r.lines.map(l => `<li><div class="grow"><small style="white-space:normal">${esc(l)}</small></div></li>`).join('')}</ul></section>`;
+    return `<section class="sec"><div class="sec-head"><h2>${esc(r.name)} 规则</h2><span class="sec-tools"><a href="${GK(r.src)}" target="_blank">来源攻略 →</a></span></div>
+      <ul class="rows">${r.lines.map(l => rowLi(l)).join('')}</ul></section>`;
   }
   function tower() {
     const list = Axis.towerStart(ctx);
-    return `${rules('tower')}
-      <section class="card" style="margin-top:14px"><header><h2>开局 T0（至少有一个）</h2></header>
-        <ul class="list">${list.map(t => `<li><span class="mark ${t.own ? 'good' : 'bad'}">${t.own ? '✓' : '✗'}</span><div class="grow"><div>${esc(t.label)}</div><small>${t.own ? `+${t.level} · 技能潜能 ${t.pot}` : '没有这套服装'}</small></div></li>`).join('')}</ul>
-        ${list.some(t => t.own) ? '' : '<div class="note">三个 T0 都没有：救赎之塔开局建议重开，直到刷到其中一个。</div>'}</section>`;
+    return `<div class="axes-main">${rules('tower')}
+      <section class="sec"><div class="sec-head"><h2>开局 T0</h2><span class="sec-hint">至少有一个</span></div>
+        <ul class="rows">${list.map(t => rowLi(t.label, t.own ? `+${t.level} · 技能潜能 ${t.pot}` : '没有这套服装', `<span class="tag ${t.own ? 'good' : 'bad'}">${t.own ? '有' : '没有'}</span>`)).join('')}</ul>
+        ${list.some(t => t.own) ? '' : '<div class="note">三个 T0 都没有：救赎之塔开局建议重开，直到刷到其中一个。</div>'}</section></div>`;
   }
   function castle() {
     const list = Axis.supportResist(ctx);
-    return `${rules('castle')}
-      <section class="card" style="margin-top:14px"><header><h2>欲望之塔 70 层后：辅助 90% 物抗或魔抗</h2><small>当前装备口径</small></header>
-        <ul class="list">${list.map(s => `<li><span class="mark ${s.ok ? 'good' : 'bad'}">${s.ok ? '✓' : '✗'}</span><div class="grow"><div>${esc(s.name)}</div><small>物抗 ${s.pdef.toFixed(0)}% · 魔抗 ${s.mdef.toFixed(0)}%</small></div></li>`).join('')}</ul></section>`;
+    return `<div class="axes-main">${rules('castle')}
+      <section class="sec"><div class="sec-head"><h2>欲望之塔 70 层后：辅助 90% 物抗或魔抗</h2><span class="sec-hint">当前装备口径</span></div>
+        <ul class="rows">${list.map(s => rowLi(s.name, `物抗 ${s.pdef.toFixed(0)}% · 魔抗 ${s.mdef.toFixed(0)}%`, `<span class="tag ${s.ok ? 'good' : 'bad'}">${s.ok ? '达标' : '不足'}</span>`)).join('')}</ul></section></div>`;
   }
 
   App.register('axes', {
     render(el, param) {
       const st = ui();
       if (param && TABS.some(([k]) => k === param)) st.mode = param;
+      const head = sub => `<div class="ph"><div class="ph-titles"><h1>配队 · 选轴</h1><p class="ph-sub">${sub}</p></div>
+        <div class="ph-actions"><span class="sync-slot">${syncButton()}</span></div></div>`;
       if (!Axis || !globalThis.BD2Axes) {
-        el.innerHTML = `<div class="page-head"><div class="titles"><div class="eyebrow">自动化 · 配队</div><h1>配队 · 选轴</h1></div></div>${syncLine()}<div class="empty-state">还没有选轴数据（captures/guides/axes.js）。点「立即同步」，或运行 <code>node tools/guide-sync.mjs</code>。</div>`;
+        el.innerHTML = `${head(syncText())}${syncAlerts()}<div class="alert warn"><b>还没有选轴数据</b><span>captures/guides/axes.js 不存在。点右上角「立即同步」，或运行 <code>node tools/guide-sync.mjs</code>。</span></div>`;
         return;
       }
       context();
       if (!TABS.some(([k]) => k === st.mode)) st.mode = 'fiend';
       const body = ['tower', 'castle'].includes(st.mode) ? { tower, castle }[st.mode]() : st.mode === 'pvp' ? pvpMode() : st.mode === 'tactic' ? tacticMode() : battleMode(st.mode);
-      el.innerHTML = `<div class="page-head"><div class="titles"><div class="eyebrow">自动化 · 配队</div><h1>配队 · 选轴</h1>
-        <p class="lede">按账号快照检查每条攻略轴能不能抄，只看 SP / CD：按我的破度和已点的减费 / 减 CD 潜能逐回合重算，差一点都算抄不了；缺角色、缺服装排在最后；破度、潜能、面板、抗性比作者低照样推荐，只标成养成差距。选中后一键配装，F10 助手负责上阵、穿戴和战斗中换位。</p></div></div>
-        ${syncLine()}
-        <nav class="tabs">${TABS.map(([k, label]) => `<a href="#axes/${k}" class="${st.mode === k ? 'on' : ''}">${label}${guidesOf(k).length ? `<span class="count">${guidesOf(k)[0].axes.length}</span>` : ''}</a>`).join('')}</nav>
-        ${body}`;
+      el.innerHTML = `${head(syncText())}${syncAlerts()}
+        <nav class="subtabs" role="tablist">${TABS.map(([k, label]) => `<a href="#axes/${k}" role="tab" tabindex="0" class="${st.mode === k ? 'on' : ''}">${label}${guidesOf(k).length ? `<span class="count">${guidesOf(k)[0].axes.length}</span>` : ''}</a>`).join('')}</nav>
+        ${body}
+        <footer class="page-foot"><details><summary>判定规则与数据来源</summary><div class="foot-body">
+          <div>按账号快照检查每条攻略轴能不能抄，只看 SP / CD：按我的破度和已点的减费 / 减 CD 潜能逐回合重算，差一点都算抄不了；缺角色、缺服装排在最后；破度、潜能、面板、抗性比作者低照样推荐，只标成养成差距。</div>
+          <div>选中后一键配装，F10 助手负责上阵、穿戴和战斗中换位。选轴数据来自 captures/guides/axes.js（tools/guide-axes.mjs 生成），判定逻辑在 bd2-axis.js。</div>
+        </div></details></footer>`;
     },
     action(name, act) {
       const st = ui();

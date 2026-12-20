@@ -323,6 +323,7 @@ public sealed partial class GearAssistant
         switch (id)
         {
             case "dailymelt": case "eventspend": return 600;
+            case "trade": return 1800;   // 跑商要跑好几张卡带（TradeRunner.cs）
             case "pvpauto": case "colosseumauto": case "battlewrap":
             case "eventmission": case "eventwrap": case "counsel": case "hunt": case "craftweekly": return 300;
             default: return 180;

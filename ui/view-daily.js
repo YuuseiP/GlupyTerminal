@@ -107,8 +107,9 @@
   // 卡片（12-09）：点标题收起 / 展开由 ui/app.js 统一处理（App.toggleFold，状态存 App.store.cardFold）；这里只给固定的卡片键、
   // 先按存下的状态画好（不等通用处理补 class）。没点过的按 FOLD_DEFAULT（只有「未实现」默认收起）
   const FOLD_DEFAULT = { todo: true };
-  const foldCard = (key, header, body, style = 'margin-top:16px') => `<section class="card fold-card${App.isFolded('daily', key, FOLD_DEFAULT[key] === true) ? ' folded' : ''}" data-fold="${key}"${FOLD_DEFAULT[key] ? ' data-fold-default="1"' : ''} style="${style}">
+  const foldCard = (key, header, body) => `<section class="card fold-card${App.isFolded('daily', key, FOLD_DEFAULT[key] === true) ? ' folded' : ''}" data-fold="${key}"${FOLD_DEFAULT[key] ? ' data-fold-default="1"' : ''}>
       <header title="点标题收起 / 展开">${header}</header>${body}</section>`;
+  const help2 = text => ` <span class="help" title="${esc(text)}">?</span>`;
   async function loadFriend(force) {
     if (friendLoading || (!force && Date.now() - friendReadAt < 15000)) return;
     friendLoading = true;
@@ -124,10 +125,11 @@
     if (id) e.target.open ? foldOpen.add(id) : foldOpen.delete(id);
   }, true);
 
-  function friendHtml() {
+  // 返回 { card: 主栏的好感卡片, counsel: 侧栏的快速咨询名单（好感数据没读到时为空） }
+  function friendParts() {
     if (!friend || friend.kind !== 'friendship' || !Array.isArray(friend.items)) {
-      return foldCard('friend', '<h2>好感（还能不能涨）</h2>',
-        '<div class="list"><div class="muted">还没有好感统计：需要游戏内助手 0.5.4 起，进游戏约 20 秒后会写 <code>captures/account/friendship.json</code>。</div></div>');
+      return { counsel: '', card: foldCard('friend', '<h2>好感（还能不能涨）</h2>',
+        '<div class="empty">还没有好感统计：需要游戏内助手 0.5.4 起，进游戏约 20 秒后会写 <code>captures/account/friendship.json</code>。</div>') };
     }
     const [cap1, cap2, cap3] = Array.isArray(friend.caps) && friend.caps.length === 3 ? friend.caps : [null, null, null];
     const items = friend.items;
@@ -149,30 +151,32 @@
     const pick = x => `<label class="switch"><input type="checkbox" data-act="counsel-pick" data-id="${x.id}" ${inList.has(x.id) ? 'checked' : ''}><i></i><span>${inList.has(x.id) ? `第 ${listIds.indexOf(x.id) + 1}` : '—'}</span></label>`;
     const byId = new Map(items.map(x => [x.id, x]));
     const counselTask = (daily()?.tasks ?? []).find(t => t.id === 'counsel');
-    const counselHtml = `<div class="note" style="margin-top:12px"><b>一键日常「快速咨询」</b>：${counselTask ? (isOn(counselTask) ? '<span class="tag good">开着</span>' : '<span class="tag">关着（留给你自己咨询）</span>') : '<span class="tag">助手清单里还没有这一项</span>'}
-      · 挑法 <select data-optsel="counselMode">${COUNSEL_MODES.map(([v, text]) => `<option value="${v}" ${mode === v ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select>
-      <br><small>名单（${listIds.length} 件，按勾选先后排）：${listIds.length ? listIds.map((id, i) => `${i + 1}. ${byId.get(id) ? name(byId.get(id)) : `好感服装 ${id}`} <a href="javascript:void 0" data-act="counsel-drop" data-id="${id}">移出</a>`).join(' · ') : '还没有：在下面「还能涨」表格的「名单」列勾选'}。名单里卡上限 / 今天咨询过 / 没解锁快速咨询的照样跳过。</small></div>`;
+    const counselSec = `<section class="sec"><div class="sec-head"><h2>快速咨询</h2><span class="sec-hint">一键日常「快速咨询」</span></div>
+      <div class="frow"><div class="f-label">这一项</div><div class="f-ctl">${counselTask ? (isOn(counselTask) ? '<span class="tag good">开着</span>' : '<span class="tag">关着（留给你自己咨询）</span>') : '<span class="tag">助手清单里还没有这一项</span>'}</div></div>
+      <div class="frow"><div class="f-label">挑法</div><div class="f-ctl"><select data-optsel="counselMode">${COUNSEL_MODES.map(([v, text]) => `<option value="${v}" ${mode === v ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select></div></div>
+      <div class="sec-body"><div class="r-sub">名单（${listIds.length} 件，按勾选先后排）${help2('名单里卡上限 / 今天咨询过 / 没解锁快速咨询的照样跳过')}</div>
+        ${listIds.length ? `<ol class="counsel-list">${listIds.map(id => `<li>${byId.get(id) ? name(byId.get(id)) : `好感服装 ${id}`} <a href="javascript:void 0" data-act="counsel-drop" data-id="${id}">移出</a></li>`).join('')}</ol>` : '<div class="r-sub">还没有：在「好感」卡片的「还能涨」表格的「名单」列勾选</div>'}</div></section>`;
     const growRows = grow.map(x => `<tr><td class="nowrap">${pick(x)}</td><td>${name(x)}</td><td class="nowrap">Lv${x.level} / ${x.cap}</td>
       <td class="nowrap">${x.need ? `${x.exp} / ${x.need}` : x.exp}</td><td>${todayText(x)}</td><td class="muted"><small>${esc(nextBlock(x))}</small></td></tr>`).join('');
     const blockedRows = list => list.map(x => `<tr><td>${name(x)}</td><td class="nowrap">Lv${x.level} / ${x.cap}</td><td class="muted"><small>${x.need ? `经验 ${x.exp} / ${x.need}（满了也进不去）` : ''}</small></td></tr>`).join('');
     const section = (id, title, sub, list, head, rows) => list.length === 0 ? '' : `<details class="more-list" data-fs="${id}" ${foldOpen.has(id) ? 'open' : ''}>
       <summary>${esc(title)}（${list.length} 件）${sub ? ` · ${esc(sub)}` : ''}</summary>
       <div class="table-wrap"><table class="t"><thead><tr>${head.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></details>`;
-    return foldCard('friend', `<h2>好感（还能不能涨）</h2><span class="muted">游戏里的助手 ${esc(when(friend.at))} 用游戏自己的判断统计；进游戏约 20 秒后、每 10 分钟、一键日常跑完后更新</span>`, `
-      <div class="kpis">
-        <div class="kpi good"><b>${grow.length}</b><span>件还能涨（今天能快速咨询 ${quickToday}，已咨询 ${todayDone}）</span></div>
-        <div class="kpi ${awake.length ? 'warn' : ''}"><b>${awake.length}</b><span>件卡在 Lv${cap1 ?? '?'}：要觉醒角色</span></div>
-        <div class="kpi ${potential.length ? 'warn' : ''}"><b>${potential.length}</b><span>件卡在 Lv${cap2 ?? '?'}：要服装潜能全开</span></div>
-        <div class="kpi"><b>${max.length}</b><span>件已满级 Lv${cap3 ?? '?'}</span></div>
-        <div class="kpi"><b>${friend.ap >= 0 ? friend.ap : '?'}${friend.maxAp ? ` / ${friend.maxAp}` : ''}</b><span>今天咨询次数还剩</span></div>
-      </div>
-      <div class="note" style="margin-top:12px">好感按服装算，上限分三段：拥有服装 → Lv${cap1 ?? '?'}；角色觉醒后 → Lv${cap2 ?? '?'}；这件服装潜能节点全开后 → Lv${cap3 ?? '?'}。等级到了当前上限，咨询和送礼的经验都进不去。每件服装每天只能咨询 ${friend.perCostume || 1} 次，快速咨询要先普通咨询 ${friend.quickUnlock || '?'} 段。没拥有的服装 ${unowned.length} 件不列。</div>
-      ${counselHtml}
+    const note = `好感按服装算，上限分三段：拥有服装 → Lv${cap1 ?? '?'}；角色觉醒后 → Lv${cap2 ?? '?'}；这件服装潜能节点全开后 → Lv${cap3 ?? '?'}。等级到了当前上限，咨询和送礼的经验都进不去。每件服装每天只能咨询 ${friend.perCostume || 1} 次，快速咨询要先普通咨询 ${friend.quickUnlock || '?'} 段。没拥有的服装 ${unowned.length} 件不列。`;
+    return { counsel: counselSec, card: foldCard('friend', `<h2>好感（还能不能涨）${help2(note)}</h2><span class="muted">游戏里的助手 ${esc(when(friend.at))} 用游戏自己的判断统计；进游戏约 20 秒后、每 10 分钟、一键日常跑完后更新</span>`, `
+      <dl class="kv">
+        <dt>还能涨<small>今天能快速咨询 ${quickToday}，已咨询 ${todayDone}</small></dt><dd>${grow.length}<small>件</small></dd>
+        <dt>卡在 Lv${cap1 ?? '?'}：要觉醒角色</dt><dd>${awake.length}<small>件</small></dd>
+        <dt>卡在 Lv${cap2 ?? '?'}：要服装潜能全开</dt><dd>${potential.length}<small>件</small></dd>
+        <dt>已满级 Lv${cap3 ?? '?'}</dt><dd>${max.length}<small>件</small></dd>
+        <dt>今天咨询次数还剩</dt><dd>${friend.ap >= 0 ? friend.ap : '?'}${friend.maxAp ? `<small>/ ${friend.maxAp}</small>` : ''}</dd>
+      </dl>
       ${section('grow', '还能涨', '今天能快速咨询的排前面，其余按离升级最近排', grow, ['名单', '角色 · 服装', '等级 / 当前上限', '经验', '今天', '之后'], growRows)}
       ${section('awake', '要觉醒角色才能继续涨', `卡在 Lv${cap1 ?? '?'}`, awake, ['角色 · 服装', '等级 / 上限', ''], blockedRows(awake))}
       ${section('potential', '要服装潜能全开才能继续涨', `卡在 Lv${cap2 ?? '?'}`, potential, ['角色 · 服装', '等级 / 上限', ''], blockedRows(potential))}
-      ${section('max', '已满级', `Lv${cap3 ?? '?'}`, max, ['角色 · 服装', '等级 / 上限', ''], blockedRows(max))}`);
+      ${section('max', '已满级', `Lv${cap3 ?? '?'}`, max, ['角色 · 服装', '等级 / 上限', ''], blockedRows(max))}`) };
   }
+  const friendHtml = () => friendParts().card;
   // 安装记录（0.6.12）：一键安装插件时写的 captures/build/installed-plugin.json（哈希 + 时间）；每 15 秒最多读一次
   let installed = null, installedReadAt = 0;
   async function loadInstalled() {
@@ -189,7 +193,7 @@
     if (!want || !d) return '';
     if (d.build === want) return '';
     const have = d.build ? `游戏里跑的是另一版（${esc(d.build)}）` : '游戏里跑的插件没报版本（是旧版）';
-    return `<div class="note warn-note" style="margin-top:16px">★ 插件已装新版（${esc(want)}，记录于 ${esc(when(installed.at))}），${have}：下面的清单和结果还是旧的，进一次游戏让助手重新报清单。</div>`;
+    return `<div class="alert warn"><b>插件已装新版</b><span>${esc(want)}，记录于 ${esc(when(installed.at))}；${have}：下面的清单和结果还是旧的，进一次游戏让助手重新报清单。</span></div>`;
   }
   const pluginBlocked = () => (App.status?.plugin?.name ?? '').includes('未适配'); // 助手 0.4.3：客户端没适配时插件已停用
   const pluginOn = () => App.status?.plugin?.state === 'on' && !pluginBlocked();
@@ -221,8 +225,9 @@
       return { t, k };
     }).sort((a, b) => a.k - b.k).map(x => x.t);
   }
-  // 页面隐藏（12-09 用户定）：助手新版里同样标了 hidden、默认关；旧版助手报上来的清单里还没标，这里先滤掉
-  const PAGE_HIDDEN = new Set(['huntdispatch']);
+  // 页面隐藏（12-09 用户定）：助手新版里同样标了 hidden、默认关；旧版助手报上来的清单里还没标，这里先滤掉；
+  // 跑商（含跑图）开关关着时也一并藏起日常里的「跑商」项
+  const PAGE_HIDDEN = new Set(['huntdispatch', ...(App.TRADE_ENABLED ? [] : ['trade'])]);
   // 12-09 起待测试和已实现合成一组（用户定，不再分栏）；未实现单独一组。抓手拖动只在同一组里互换位置
   const groupOf = t => (t.ready === true ? 'main' : 'todo');
   const SECTION_DEFS = {
@@ -287,14 +292,14 @@
     const live = pluginOn() && planOff !== null && (t.enabled === true) !== on && syncing()
       ? ` <span class="tag warn" title="刚改的设置助手 3 秒内读到、5 秒内报上来">同步中</span>` : '';
     return `<tr class="${on ? '' : 'faint'}" data-row="${esc(t.id)}" data-group="${groupOf(t)}">
-      <td><label class="switch"><input type="checkbox" data-act="daily-toggle" data-id="${esc(t.id)}" ${on ? 'checked' : ''} ${running ? 'disabled' : ''}><i></i><span>${on ? '开' : '关'}</span></label></td>
+      <td><input type="checkbox" class="sw" data-act="daily-toggle" data-id="${esc(t.id)}" ${on ? 'checked' : ''} ${running ? 'disabled' : ''} title="${on ? '开着' : '关着'}"></td>
       <td>${t.state === 'bg'
         ? `<button class="btn sm danger" data-act="daily-stop-one" data-id="${esc(t.id)}" title="只取消这一项的后台战斗（调游戏自己的取消），一键日常接着做别的">中断</button>`
         : running && t.state === 'run'
         ? `<button class="btn sm danger" data-act="daily-stop-one" data-id="${esc(t.id)}" title="中断正在做的这一项并停下这一轮（在后台打的战斗不停，要停点它那一行的「中断」或顶部「中断」）">中断</button>`
         : `<button class="btn sm" data-act="daily-one" data-id="${esc(t.id)}" ${canRun ? '' : 'disabled'} title="只做这一项（关着的也做），用来单独测试">执行</button>`}</td>
       <td class="nowrap">${gripHtml(t, move)}</td>
-      <td><b>${esc(t.name)}</b>${showGroup && t.group ? ` <span class="tag">${esc(t.group)}</span>` : ''}${t.spends ? ` <span class="tag warn">${t.id === 'craftweekly' ? '花材料' : '花行动力 / 门票'}</span>` : ''}${'defaultOn' in t && !t.defaultOn ? ' <span class="tag">默认关</span>' : ''}${live}<br><small class="faint">${esc(t.desc ?? '')}</small></td>
+      <td><b>${esc(t.name)}</b>${showGroup && t.group ? ` <span class="tag">${esc(t.group)}</span>` : ''}${t.spends ? ` <span class="tag warn">${t.id === 'craftweekly' ? '花材料' : '花行动力 / 门票'}</span>` : ''}${'defaultOn' in t && !t.defaultOn ? ' <span class="tag">默认关</span>' : ''}${live}${(t.desc ?? '').length > 36 ? help2(t.desc) : `<br><small class="faint">${esc(t.desc ?? '')}</small>`}</td>
       <td class="nowrap">${label ? `<span class="tag ${cls}">${label}</span>` : '<span class="faint">—</span>'}</td>
       <td><small>${result}</small>${t.alert ? `<div class="daily-alert">★ ${esc(t.alert)}</div>` : ''}</td></tr>`;
   }
@@ -316,9 +321,9 @@
     const rows = list.map(e => ({ ...e, hours: hoursOf(e) })).filter(e => e.hours > 0).sort((a, b) => a.hours - b.hours);
     const soonLeft = rows.filter(e => e.hours <= WARN_HOURS && e.leftover);
     const head = `<h2>活动一览${rows.length ? ` <span class="tag">${rows.length} 个</span>` : ''}</h2><span class="muted">${d?.eventsAt ? `游戏里的助手在 ${esc(when(d.eventsAt))} 列的` : '游戏里的助手列的'}（和游戏「活动」界面同一份清单，一键日常先列活动 → 再领取 → 再兑换，邮件之后「活动收尾」再补一遍）；剩余时间按现在算，要进游戏跑一次才会刷新进度</span>`;
-    if (!rows.length) return foldCard('events', head, '<div class="list"><div class="muted">现在没有开放中的活动</div></div>');
+    if (!rows.length) return foldCard('events', head, '<div class="empty">现在没有开放中的活动</div>');
     return foldCard('events', head, `
-      ${soonLeft.length ? `<div class="daily-alert" style="margin:0 0 8px">★ ${soonLeft.length} 个活动 3 天内结束还有剩：${soonLeft.map(e => `${esc(e.name)}（${esc(leftText(e.hours))}）${esc(e.leftover)}`).join('；')}</div>` : ''}
+      ${soonLeft.length ? `<div class="daily-alert">★ ${soonLeft.length} 个活动 3 天内结束还有剩：${soonLeft.map(e => `${esc(e.name)}（${esc(leftText(e.hours))}）${esc(e.leftover)}`).join('；')}</div>` : ''}
       <div class="table-wrap"><table class="t"><thead><tr><th>活动</th><th style="width:96px">类型</th><th style="width:120px">还剩</th><th>谁来做</th><th>现在</th></tr></thead><tbody>${rows.map(e => {
         const soon = e.hours <= WARN_HOURS;
         const who = e.task
@@ -328,7 +333,7 @@
         return `<tr><td><b>${esc(e.name || `活动 ${e.eventId}`)}</b>${banner}</td><td><span class="tag">${esc(e.typeName || '')}</span></td>
           <td class="nowrap">${soon ? `<span class="tag bad">${esc(leftText(e.hours))}</span>` : esc(leftText(e.hours))}</td>
           <td>${who}${e.note ? `<br><small class="faint">${esc(e.note)}</small>` : ''}</td>
-          <td><small>${esc(e.state || '')}</small>${e.leftover ? `<br><small ${soon ? 'style="color:var(--bad)"' : 'class="muted"'}>${soon ? '★ ' : ''}${esc(e.leftover)}</small>` : ''}</td></tr>`;
+          <td><small>${esc(e.state || '')}</small>${e.leftover ? `<br><small class="${soon ? 'bad-text' : 'muted'}">${soon ? '★ ' : ''}${esc(e.leftover)}</small>` : ''}</td></tr>`;
       }).join('')}</tbody></table></div>`);
   }
 
@@ -338,11 +343,11 @@
     const s = d?.stuck;
     if (s) {
       const min = Math.floor(Number(s.seconds) / 60), lim = Math.round(Number(s.limit) / 60);
-      out += `<div class="note bad" style="margin-top:16px">⚠ 「${esc(s.name || s.id)}」已经做了 ${min} 分钟（上限 ${lim} 分钟），可能卡住了；助手不会自动停，可以点「中断」或去游戏 F10 看日志。</div>`;
+      out += `<div class="alert bad"><b>可能卡住了</b><span>「${esc(s.name || s.id)}」已经做了 ${min} 分钟（上限 ${lim} 分钟）；助手不会自动停，可以点「中断」或去游戏 F10 看日志。</span></div>`;
     }
     const i = d?.interrupted;
     if (i) {
-      out += `<div class="note warn-note" style="margin-top:16px">上次一键日常意外中断：停在第 ${esc(i.index)}/${esc(i.total)} 项（${esc(i.name || i.id)}），${esc(when(i.startedAt))} 开始，最后心跳 ${esc(when(i.beat))}；游戏在这一项进行时关闭或崩溃了。</div>`;
+      out += `<div class="alert warn"><b>上次意外中断</b><span>停在第 ${esc(i.index)}/${esc(i.total)} 项（${esc(i.name || i.id)}），${esc(when(i.startedAt))} 开始，最后心跳 ${esc(when(i.beat))}；游戏在这一项进行时关闭或崩溃了。</span></div>`;
     }
     return out;
   }
@@ -377,7 +382,7 @@
     const seg = `<span class="seg">${dayList.map(x => `<button data-act="report-day" data-v="${esc(x)}" class="${x === sel ? 'on' : ''}">${esc(dayLabel(x))}</button>`).join('')}</span>`;
     const cur = days.find(x => x.date === sel);
     const runs = cur && Array.isArray(cur.runs) ? cur.runs.slice().reverse() : []; // 新的排前
-    if (!runs.length) return `<div style="margin-bottom:10px">${seg}</div><div class="list"><div class="muted">${sel === today ? '今天还没跑过一键日常' : `${esc(sel)} 没跑过一键日常`}</div></div>`;
+    if (!runs.length) return `<div class="rep-seg">${seg}</div><div class="empty">${sel === today ? '今天还没跑过一键日常' : `${esc(sel)} 没跑过一键日常`}</div>`;
     let nDone = 0, nFail = 0;
     const shown = run => (Array.isArray(run.items) ? run.items : []).filter(it => it && it.state !== 'skip');
     runs.forEach(run => shown(run).forEach(it => { if (it.state === 'done') nDone++; else if (it.state === 'fail') nFail++; }));
@@ -385,21 +390,21 @@
       const items = shown(run);
       const skipped = (Array.isArray(run.items) ? run.items : []).length - items.length;
       const tags = `${run.interrupted ? ' <span class="tag bad">意外中断</span>' : ''}${run.stopped ? ' <span class="tag">已停止</span>' : ''}`;
-      const head = `<div style="margin:14px 0 6px"><b>${esc(hm(run.startedAt))}–${esc(run.endedAt ? hm(run.endedAt) : '…')}</b> · ${run.full ? '整轮' : '单项'}${run.message ? ` · ${esc(run.message)}` : ''}${tags}${skipped > 0 ? ` <small class="muted">另有 ${skipped} 项没选 / 已关闭</small>` : ''}</div>`;
+      const head = `<div class="rep-run"><b>${esc(hm(run.startedAt))}–${esc(run.endedAt ? hm(run.endedAt) : '…')}</b> · ${run.full ? '整轮' : '单项'}${run.message ? ` · ${esc(run.message)}` : ''}${tags}${skipped > 0 ? ` <small class="muted">另有 ${skipped} 项没选 / 已关闭</small>` : ''}</div>`;
       if (!items.length) return `${head}<div class="muted"><small>这一轮没有记录项目</small></div>`;
       const rows = items.map(it => {
         const [label, cls] = STATE[it.state] ?? [esc(it.state || ''), ''];
         const log = Array.isArray(it.log) && it.log.length ? `<details><summary>${it.log.length} 行</summary>${it.log.map(l => `<div><small>${esc(l)}</small></div>`).join('')}</details>` : '<span class="faint">—</span>';
-        const res = it.state === 'fail' ? `<span style="color:var(--bad)">${esc(it.result || '')}</span>` : esc(it.result || '');
+        const res = it.state === 'fail' ? `<span class="bad-text">${esc(it.result || '')}</span>` : esc(it.result || '');
         return `<tr><td><b>${esc(it.name || it.id)}</b></td><td class="nowrap"><span class="tag ${cls}">${label}</span></td><td class="nowrap">${esc(secText(it.seconds))}</td><td><small>${res}</small></td><td>${log}</td></tr>`;
       }).join('');
       return `${head}<div class="table-wrap"><table class="t"><thead><tr><th>项目</th><th style="width:110px">状态</th><th style="width:96px">耗时</th><th>结果</th><th style="width:100px">日志</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     };
-    return `<div style="margin-bottom:10px">${seg}</div>
-      <div class="muted"><small>${esc(dayLabel(sel))}共跑了 ${runs.length} 轮 · 合计完成 ${nDone} 项、失败 ${nFail} 项</small></div>${runs.map(runHtml).join('')}`;
+    return `<div class="rep-seg">${seg}</div>
+      <div class="muted rep-sum"><small>${esc(dayLabel(sel))}共跑了 ${runs.length} 轮 · 合计完成 ${nDone} 项、失败 ${nFail} 项</small></div>${runs.map(runHtml).join('')}`;
   }
   function reportCard() {
-    return foldCard('report', '<h2>今日报表</h2><span class="muted">每项结果、耗时和当时的日志，保留最近 7 天；来自 captures/account/daily-report.json</span>', `<div class="list">${reportHtml(report, reportDay, new Date())}</div>`);
+    return foldCard('report', '<h2>今日报表</h2><span class="muted">每项结果、耗时和当时的日志，保留最近 7 天；来自 captures/account/daily-report.json</span>', `<div class="sec-body">${reportHtml(report, reportDay, new Date())}</div>`);
   }
 
   function optionsHtml(tasks, running) {
@@ -414,13 +419,23 @@
       const control = choices
         ? `<select data-optsel="${esc(o.key)}" ${running ? 'disabled' : ''}>${choices.map(([val, text]) => `<option value="${val}" ${Number(v) === val ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select>`
         : o.max
-          ? `<input type="number" data-optnum="${esc(o.key)}" min="${o.min}" max="${o.max}" step="1" value="${Number(v) || o.def}" ${running ? 'disabled' : ''}> ${esc(o.unit ?? '')}`
-          : `<label class="switch"><input type="checkbox" data-act="daily-opt" data-key="${esc(o.key)}" data-type="bool" ${v ? 'checked' : ''} ${running ? 'disabled' : ''}><i></i><span>${v ? '开' : '关'}</span></label>`;
+          ? `<input type="number" data-optnum="${esc(o.key)}" min="${o.min}" max="${o.max}" step="1" value="${Number(v) || o.def}" ${running ? 'disabled' : ''}><span class="unit">${esc(o.unit ?? '')}</span>`
+          : `<input type="checkbox" class="sw" data-act="daily-opt" data-key="${esc(o.key)}" data-type="bool" ${v ? 'checked' : ''} ${running ? 'disabled' : ''}>`;
       const hint = typeof o.hint === 'function' ? o.hint() : o.hint;
-      return `<tr class="${active ? '' : 'faint'}"><td class="nowrap">${control}</td><td><b>${esc(o.label)}</b> <span class="tag">${esc(taskName(o.task))}</span><br><small class="faint">${esc(hint)}</small></td></tr>`;
+      return `<div class="frow ${active ? '' : 'faint'}"><div class="f-label">${esc(o.label)}${help2(hint)}<small>${esc(taskName(o.task))}</small></div><div class="f-ctl">${control}</div></div>`;
     }).join('');
-    return foldCard('options', `<h2>选项</h2><span class="muted">写进 daily-plan.json，游戏里的助手 3 秒内读到、下一轮生效${planOptions === null ? '（正在读当前设置…）' : ''}</span>`,
-      `<div class="table-wrap"><table class="t"><tbody>${rows}</tbody></table></div>`);
+    return `<section class="fgroup"><header><h3>选项</h3><small>写进 daily-plan.json，助手 3 秒内读到、下一轮生效${planOptions === null ? '（正在读当前设置…）' : ''}</small></header>${rows}</section>`;
+  }
+
+  // 侧栏的报表摘要：今天跑了几轮、完成 / 失败几项（数据同今日报表卡片）
+  function reportSummarySec() {
+    const today = ymd(new Date());
+    const days = report && report.kind === 'daily-report' && Array.isArray(report.days) ? report.days : [];
+    const runs = days.find(x => x.date === today)?.runs ?? [];
+    let nDone = 0, nFail = 0;
+    runs.forEach(run => (Array.isArray(run.items) ? run.items : []).forEach(it => { if (it?.state === 'done') nDone++; else if (it?.state === 'fail') nFail++; }));
+    return `<section class="sec"><div class="sec-head"><h2>今天的报表</h2><span class="sec-hint">明细见左边「今日报表」</span></div>
+      ${runs.length ? `<dl class="kv"><dt>跑了</dt><dd>${runs.length}<small>轮</small></dd><dt>完成</dt><dd>${nDone}<small>项</small></dd><dt>失败</dt><dd>${nFail}<small>项</small></dd></dl>` : '<div class="empty">今天还没跑过一键日常</div>'}</section>`;
   }
 
   function render(el) {
@@ -444,7 +459,7 @@
     const remainItems = Array.isArray(d?.remain) ? d.remain : null;
     const remainHtml = remainItems === null ? '' : foldCard('remain', `<h2>今天还剩</h2><span class="muted">${d?.remainAt ? `游戏里的助手在 ${esc(when(d.remainAt))} 最后一次跑一键日常时查的；要进游戏跑一次才会刷新` : '游戏里的助手最后一次跑一键日常时查的；要进游戏跑一次才会刷新'}</span>`, `
       ${remainItems.length === 0
-        ? '<div class="list"><div class="muted">今天的都做完了</div></div>'
+        ? '<div class="empty">今天的都做完了</div>'
         : `<div class="table-wrap"><table class="t"><thead><tr><th style="width:140px">分类</th><th>项目</th><th>详情</th></tr></thead><tbody>${remainGroups.map(rg => {
             const list = remainItems.filter(x => x && x.kind === rg.kind);
             return list.map(item => `<tr><td><span class="tag">${esc(rg.label)}</span></td><td>${esc(item.name || '')}</td><td class="muted">${esc(item.detail || '')}</td></tr>`).join('');
@@ -456,48 +471,63 @@
     const background = Array.isArray(d?.background) ? d.background.filter(b => b && b.detached !== false) : [];
     const canStart = on && !running && !block && enabled > 0;
     const startHint = !on && pluginBlocked() ? '游戏客户端已更新，助手还没适配这个版本，已自动停用：适配新版后重新安装插件才能用'
-      : !on ? '游戏没开或助手没连上：先启动游戏（总览页可一键启动），进到大厅后再点'
-      : !d ? '还没有收到游戏里助手的日常清单：关游戏后安装新版助手（见下方说明）'
+      : !on ? '游戏没开或助手没连上：先用顶栏的「启动游戏」，进到大厅后再点'
+      : !d ? '还没有收到游戏里助手的日常清单：关游戏后安装新版助手（见页底说明）'
       : block ? `现在不能开始：${block}` : running ? '助手正在游戏里逐项做，可以随时停止（顶部「中断」连后台战斗一起取消）'
       : background.length ? `后台战斗还在打，可以先单项执行别的；会按顺序做 ${enabled} 项，后台在打的那项不重开`
       : `会按顺序做 ${enabled} 项；游戏里按 F7 也能开始 / 停止`;
-    // 项目表：日常项目（待测试和已实现合在一起，12-09）和未实现（默认收起）两张卡片，表头相同
-    const taskTable = list => `<div class="table-wrap"><table class="t"><thead><tr><th style="width:84px">开关</th><th style="width:64px">单项</th><th style="width:76px">顺序</th><th>项目</th><th>状态</th><th>结果</th></tr></thead>
+    const curTask = tasks.find(t => t.state === 'run');
+    const sub = pending && !running ? pending : !canStart && !running ? startHint
+      : running ? `正在做${curTask ? `「${curTask.name}」` : ''}，共开着 ${enabled} 项` : d ? `开着 ${enabled} / ${tasks.length} 项${d.endedAt ? `，上一轮结束于 ${when(d.endedAt)}` : ''}` : startHint;
+    // 项目表：日常项目（待测试和已实现合在一起，12-09）和未实现（默认收起）两组，表头相同
+    const taskTable = list => `<div class="table-wrap"><table class="t"><thead><tr><th style="width:64px">开关</th><th style="width:64px">单项</th><th style="width:60px">顺序</th><th>项目</th><th>状态</th><th>结果</th></tr></thead>
       <tbody>${list.map(t => taskRow(t, running, true, on && !running && !block && !pending, { can: !running })).join('')}</tbody></table></div>`;
-    const taskCard = (key, list) => !list.length ? '' : foldCard(key, `<h2>${esc(SECTION_DEFS[key].title)} <span class="tag">${list.length} 项</span></h2><span class="muted">${list.filter(isOn).length} / ${list.length} 项开着 · ${esc(SECTION_DEFS[key].sub)}</span>`, taskTable(list));
+    const taskHead = key => SECTION_DEFS[key];
+    const taskCard = (key, list) => {
+      if (!list.length) return '';
+      const def = taskHead(key), openCount = list.filter(isOn).length;
+      if (key === 'todo') return foldCard(key, `<h2>${esc(def.title)} <span class="tag">${list.length} 项</span></h2><span class="muted">${openCount} / ${list.length} 项开着 · ${esc(def.sub)}</span>`, taskTable(list));
+      return `<section class="sec"><div class="sec-head"><h2>${esc(def.title)} <span class="tag">${list.length} 项</span>${help2(def.sub)}</h2><span class="sec-hint">${openCount} / ${list.length} 项开着 · 按住 ⠿ 拖到同组的别的项上调顺序</span></div>
+        <div class="sec-body flush">${taskTable(list)}</div></section>`;
+    };
     const todoList = tasks.filter(t => groupOf(t) === 'todo');
-    el.innerHTML = `<div class="page-head"><div class="titles"><div class="eyebrow">自动化 · 日常</div><h1>一键日常</h1>
-        <p class="lede">像自动钓鱼一样：助手在游戏里按顺序调用游戏自己的「全部领取」「扫荡」等函数，把每日 / 每周 / 活动能点的都点完。不花钻石、抽卡只用每日免费次数、不伪造战斗结果；断线时自动停。镜中之战 / 黄金竞技场开打后转到后台，一键日常接着做别的，领任务奖励前等它打完。</p></div></div>
-      <div class="toolbar">
-        ${running
-          ? '<button class="btn lg danger" data-act="daily-stop" title="停下这一轮，连同后台战斗一起取消">中断</button>'
-          : `<button class="btn primary lg" data-act="daily-start" ${canStart ? '' : 'disabled'}>一键清日常</button>${background.length ? ' <button class="btn danger" data-act="daily-stop" title="取消全部后台战斗（调游戏自己的取消）">中断后台战斗</button>' : ''}`}
-        <small>${esc(pending && !running ? pending : startHint)}</small>
-        <button class="btn" data-act="daily-order-reset" ${running || !planOrder ? 'disabled' : ''} title="去掉手动排的顺序，恢复助手默认的先后">恢复默认顺序</button>
+    const fp = friendParts();
+    const progressSec = running ? (() => {
+      const finished = tasks.filter(t => isOn(t) && ['done', 'already', 'fail', 'none', 'skip'].includes(t.state)).length;
+      const pct = enabled ? Math.min(100, Math.round(finished / enabled * 100)) : 0;
+      return `<section class="sec"><div class="sec-body"><div class="progress-line"><span>正在做 <b>${esc(curTask?.name ?? '…')}</b>${curTask?.live ? ` · ${esc(curTask.live)}` : ''}</span><span><b>${finished}</b> / ${enabled} 项</span></div><div class="progress accent"><i style="width:${pct}%"></i></div></div></section>`;
+    })() : '';
+    const answer = d ? `<div class="answer figs-only"><div class="fig"><span>状态</span><b class="fig-text">${running ? '进行中' : esc(d.status || '待命')}</b><small class="fig-note">${d.endedAt && !running ? `上一轮结束于 ${esc(when(d.endedAt))}` : d.startedAt ? `开始于 ${esc(when(d.startedAt))}` : '还没跑过'}${background.length ? ` · 后台战斗：${background.map(b => esc(b.brief || b.name || b.id)).join('、')}` : ''}</small></div>
+        <div class="fig"><span>开着</span><b>${enabled}<small>/ ${tasks.length}</small></b></div>
+        <div class="fig good"><span>完成</span><b>${done}<small>项</small></b></div>
+        ${already ? `<div class="fig"><span>已做过，跳过</span><b>${already}<small>项</small></b></div>` : ''}
+        ${failed ? `<div class="fig bad"><span>失败（看下方日志）</span><b>${failed}<small>项</small></b></div>` : ''}</div>` : '';
+    const topAlerts = !d ? '<div class="alert info"><b>还没有日常清单</b><span>需要游戏内助手 0.4.0 起；进游戏后这里会列出全部项目</span></div>'
+      : `${buildNoteHtml(d)}${before060 ? '<div class="alert warn"><b>清单来自旧助手</b><span>0.6.0 之前：新做的小屋、活动任务 / 商店 / 兑换 / 小游戏、自动战斗、好感名单等要装上助手 0.6.0、进一次游戏后才会出现</span></div>' : ''}${oldPlugin ? '<div class="alert warn"><b>清单来自旧助手</b><span>0.4.1 及之前，还没分「已实现 / 未实现」：装上助手 0.4.2、进游戏后会换成新清单，默认只开「随从奖励」</span></div>' : ''}${alertsHtml(d)}`;
+    const startBtn = running
+      ? '<button class="btn danger" data-act="daily-stop" title="停下这一轮，连同后台战斗一起取消">中断</button>'
+      : `${background.length ? '<button class="btn danger" data-act="daily-stop" title="取消全部后台战斗（调游戏自己的取消）">中断后台战斗</button>' : ''}<button class="btn primary" data-act="daily-start" ${canStart ? '' : 'disabled'}>一键清日常</button>`;
+    el.innerHTML = `<div class="ph"><div class="ph-titles"><h1>一键日常</h1><p class="ph-sub">${esc(sub)}</p></div>
+        <div class="ph-actions"><button class="btn" data-act="daily-order-reset" ${running || !planOrder ? 'disabled' : ''} title="去掉手动排的顺序，恢复助手默认的先后">恢复默认顺序</button>${startBtn}</div></div>
+      ${answer}${topAlerts}
+      <div class="layout">
+        <div class="layout-main">
+          ${progressSec}
+          ${d ? `${taskCard('main', mainList)}${taskCard('todo', todoList)}${remainHtml}${reportCard()}${eventsHtml(d)}${fp.card}` : ''}
+          ${d?.log?.length ? foldCard('log', '<h2>最近日志</h2><span class="muted">完整记录 captures/account/daily.log</span>',
+            `<div class="sec-body">${d.log.slice(-20).reverse().map(line => `<div><small>${esc(line)}</small></div>`).join('')}</div>`) : ''}
+        </div>
+        <div class="layout-side">${d ? `${optionsHtml(tasks, running)}${fp.counsel}${reportSummarySec()}` : ''}</div>
       </div>
-      ${d ? `<div class="kpis">
-        <div class="kpi ${running ? 'accent' : d.level >= 2 ? 'bad' : d.level === 1 ? 'warn' : ''}"><b>${running ? '进行中' : esc(d.status || '待命')}</b><span>${d.endedAt && !running ? `上一轮结束于 ${esc(when(d.endedAt))}` : d.startedAt ? `开始于 ${esc(when(d.startedAt))}` : '还没跑过'}</span></div>
-        ${background.length ? `<div class="kpi accent"><b>后台战斗</b><span>${background.map(b => esc(b.brief || b.name || b.id)).join('<br>')}</span></div>` : ''}
-        <div class="kpi good"><b>${done}</b><span>项完成</span></div>
-        ${already ? `<div class="kpi"><b>${already}</b><span>项已做过，自动跳过</span></div>` : ''}
-        ${failed ? `<div class="kpi bad"><b>${failed}</b><span>项失败（看下方日志）</span></div>` : ''}
-        <div class="kpi"><b>${enabled} / ${tasks.length}</b><span>项开着</span></div>
-      </div>` : ''}
-      ${!d ? `<div class="empty-state">还没有收到助手的日常清单：需要游戏内助手 0.4.0 起（关游戏后用 <code>tools/snapshot.ps1 -Action Install</code> 安装），进游戏后这里会列出全部项目。</div>`
-        : `${buildNoteHtml(d)}${before060 ? '<div class="note warn-note" style="margin-top:16px">这份清单来自 0.6.0 之前的助手：0.6.0 新做的那批（小屋、活动任务 / 商店 / 兑换 / 小游戏、自动战斗、好感名单等）要关游戏装上助手 0.6.0、进一次游戏后才会出现在这里。</div>' : ''}${oldPlugin ? '<div class="note warn-note" style="margin-top:16px">这份清单来自旧版助手（0.4.1 及之前），还没分「已实现 / 未实现」：关游戏装上助手 0.4.2、进游戏后，这里会换成新清单，默认只开「随从奖励」。</div>' : ''}
-          ${!on && !oldPlugin ? `<div class="note" style="margin-top:16px">下面是游戏里助手上次报来的清单${App.status?.plugin?.name ? `（${esc(App.status.plugin.name)}${App.status.plugin.at ? `，${esc(when(App.status.plugin.at))}` : ''}）` : ''}。清单由游戏里的助手提供，终端只是照着显示：装了新版助手后，要进一次游戏这里才会换成新清单。</div>` : ''}
-          ${alertsHtml(d)}
-          ${reportCard()}
-          ${remainHtml}
-          ${eventsHtml(d)}
-          ${friendHtml()}
-          ${optionsHtml(tasks, running)}
-          ${tasks.length ? `<div class="note" style="margin-top:16px">执行顺序：按住每项左边的 ⠿ 拖到同一组的别的项上放下（只能在同组里拖），一键日常和单独「执行」都按这个顺序做，存在 daily-plan.json 的 order 里，助手 3 秒内读到。依赖别的项的挪错会出错（例如「领取活动兑换奖励」要在「领取奖励和代币」后面；邮件后面的活动收尾跟着「领取奖励和代币」走），拿不准就点「恢复默认顺序」。</div>` : ''}
-          ${taskCard('main', mainList)}${taskCard('todo', todoList)}`}
-      ${tasks.some(t => t.id === 'dailyrefine' || t.id === 'dailymelt') ? `<div class="note" style="margin-top:16px">「每日精炼 / 每日分解」（通行证要的）用「养成」页同步给助手的清单${App.store.gearOpsPushed ? `，上次同步 ${esc(when(App.store.gearOpsPushed))}` : '（还没同步过）'}${App.gearOpsOutdated?.() ? '；账号快照比它新，几秒内会自动重新同步' : '；账号快照一更新就自动重新同步'}。分解只分规划器判定没用的装备。每日免费招募刚抽到的装备（助手 0.6.9 起）：抽完助手让采集器马上出快照，本页按新快照重算并自动重新同步，「每日分解」等清单更新（最多 90 秒）后连新抽的一起分——<b>所以跑一键日常时这个终端要开着</b>；没开就只分清单里已有的，新抽的留到下次。</div>` : ''}
-      ${d?.log?.length ? foldCard('log', '<h2>最近日志</h2><span class="muted">完整记录 captures/account/daily.log</span>',
-        `<div class="list">${d.log.slice(-20).reverse().map(line => `<div><small>${esc(line)}</small></div>`).join('')}</div>`) : ''}
-      <div class="note tip" style="margin-top:16px">扫荡只做游戏界面上本来就有「扫荡 / 快速通关」按钮的（活动关卡、救赎之塔），而且只花免费行动力 / 免费门票。镜中之战、黄金竞技场用游戏自带的「后台自动战斗」打（只用免费票，助手 0.6.0 起；场数和每场消耗几倍门票在「选项」里设，助手 0.6.3 起）；服务器接受后转到后台打，一键日常接着做别的项，两种可以同时打，领任务 / 成就 / 通行证奖励前等它们打完；一轮做完还在打的，打完自动记结果，这期间可以单项执行别的；后台在打时进战斗或 PVP 界面，一键日常只暂停、离开后接着做；冒险航线（天空之路：哥布林遗迹 / 史莱姆王国 / 圣石洞穴）就是「狩猎」项的后三行，按每日结算扫荡。末日之书、恶魔城、魔兽讨伐 / 公会会战打新分没有可用的扫荡，放在「今天还剩」卡片里列出今天还能打多少，进战斗后 F10「战斗」页照旧按攻略帮你摆位。</div>`;
+      <div class="page-foot"><details><summary>说明与数据状态 · 扫荡规则、顺序、日志位置</summary><div class="foot-body">
+        <span>像自动钓鱼一样：助手在游戏里按顺序调用游戏自己的「全部领取」「扫荡」等函数，把每日 / 每周 / 活动能点的都点完。不花钻石、抽卡只用每日免费次数、不伪造战斗结果；断线时自动停。镜中之战 / 黄金竞技场开打后转到后台，一键日常接着做别的，领任务奖励前等它打完。</span>
+        <span>扫荡只做游戏界面上本来就有「扫荡 / 快速通关」按钮的（活动关卡、救赎之塔），而且只花免费行动力 / 免费门票。镜中之战、黄金竞技场用游戏自带的「后台自动战斗」打（只用免费票，助手 0.6.0 起；场数和每场消耗几倍门票在「选项」里设，助手 0.6.3 起）；服务器接受后转到后台打，一键日常接着做别的项，两种可以同时打，领任务 / 成就 / 通行证奖励前等它们打完；一轮做完还在打的，打完自动记结果，这期间可以单项执行别的；后台在打时进战斗或 PVP 界面，一键日常只暂停、离开后接着做；冒险航线（天空之路：哥布林遗迹 / 史莱姆王国 / 圣石洞穴）就是「狩猎」项的后三行，按每日结算扫荡。末日之书、恶魔城、魔兽讨伐 / 公会会战打新分没有可用的扫荡，放在「今天还剩」卡片里列出今天还能打多少，进战斗后 F10「战斗」页照旧按攻略帮你摆位。</span>
+        ${tasks.length ? '<span>执行顺序：按住每项左边的 ⠿ 拖到同一组的别的项上放下（只能在同组里拖），一键日常和单独「执行」都按这个顺序做，存在 daily-plan.json 的 order 里，助手 3 秒内读到。依赖别的项的挪错会出错（例如「领取活动兑换奖励」要在「领取奖励和代币」后面；邮件后面的活动收尾跟着「领取奖励和代币」走），拿不准就点「恢复默认顺序」。</span>' : ''}
+        ${tasks.some(t => t.id === 'dailyrefine' || t.id === 'dailymelt') ? `<span>「每日精炼 / 每日分解」（通行证要的）用「养成」页同步给助手的清单${App.store.gearOpsPushed ? `，上次同步 ${esc(when(App.store.gearOpsPushed))}` : '（还没同步过）'}${App.gearOpsOutdated?.() ? '；账号快照比它新，几秒内会自动重新同步' : '；账号快照一更新就自动重新同步'}。分解只分规划器判定没用的装备。每日免费招募刚抽到的装备（助手 0.6.9 起）：抽完助手让采集器马上出快照，本页按新快照重算并自动重新同步，「每日分解」等清单更新（最多 90 秒）后连新抽的一起分——<b>所以跑一键日常时这个终端要开着</b>；没开就只分清单里已有的，新抽的留到下次。</span>` : ''}
+        ${d && !on && !oldPlugin ? `<span>清单是游戏里助手上次报来的${App.status?.plugin?.name ? `（${esc(App.status.plugin.name)}${App.status.plugin.at ? `，${esc(when(App.status.plugin.at))}` : ''}）` : ''}：终端只是照着显示，装了新版助手后，要进一次游戏这里才会换成新清单。</span>` : ''}
+        ${!d ? '<span>关游戏后用 <code>tools/snapshot.ps1 -Action Install</code> 安装助手（0.4.0 起），进游戏后这里会列出全部项目。</span>' : ''}
+        <span>助手要求：日常清单 0.4.0 起，每项带 ready 0.4.2 起，默认开关 0.6.0 起；日志在 captures/account/daily.log，报表在 captures/account/daily-report.json。</span>
+      </div></details></div>`;
   }
 
   App.register('daily', {

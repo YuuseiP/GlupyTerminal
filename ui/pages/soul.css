@@ -1,0 +1,9 @@
+/* soul 页专用的结构样式：只写位置、尺寸、排版，颜色一律用主题变量（规则见 docs/planner/ui-structure.md）。 */
+#view-soul .soul-scroll { overflow-x: auto; }
+#view-soul .soul-note { margin: 0; padding: 2px 0 10px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+#view-soul .soul-gate[aria-pressed=true] { background: var(--panel-3); border-color: var(--text); color: var(--text); }
+#view-soul .sec .soul-rows > li { grid-template-columns: minmax(0, 1fr); padding-left: var(--pad); padding-right: var(--pad); }
+#view-soul .layout-side .fgroup .frow > .f-ctl { max-width: none; justify-content: flex-start; }
+#view-soul .layout-side .fgroup .frow > .f-label small { display: block; margin-left: 0; }
+#view-soul .layout-side .fgroup .frow { grid-template-columns: 1fr; gap: 6px; }
+#view-soul .layout-main .fgroup .frow > .f-ctl { justify-content: flex-start; }

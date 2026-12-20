@@ -1,0 +1,19 @@
+/* gacha 页专用的结构样式：只写位置、尺寸、排版，颜色一律用主题变量（规则见 docs/planner/ui-structure.md）。 */
+#view-gacha .pad-y { padding: 8px 0; }
+#view-gacha .more-row { margin-top: 8px; }
+#view-gacha .adv-text { margin-top: 4px; }
+#view-gacha .sec-body .list li .grow > div { white-space: normal; }
+#view-gacha .sec-body > .note { margin: 0 0 8px; }
+#view-gacha .sec-body > .gx-strip { padding-top: 2px; }
+#view-gacha .sec-body > ul.list { margin: 0; }
+#view-gacha .sec-body > .gx-pools { margin-bottom: 0; }
+#view-gacha .kv dd small { display: block; text-align: right; }
+#view-gacha .kv dt small { display: inline; margin-left: 6px; font-size: 12px; color: var(--faint); }
+#view-gacha .layout-side .sec-body { padding: 0 0 12px; }
+#view-gacha .hist { padding: 12px 0; border-top: 1px solid var(--line); }
+#view-gacha .hist:first-child { border-top: 0; padding-top: 0; }
+#view-gacha .hist-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 10px; }
+#view-gacha .hist-head h3 { margin: 0; font-size: 14px; }
+#view-gacha .hist-head .pull-badge { margin-left: auto; }
+#view-gacha .hist-sum { margin: 6px 0; }
+#view-gacha .sec-tools .seg a { cursor: pointer; }

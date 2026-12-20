@@ -306,7 +306,7 @@ public sealed partial class GearAssistant
             if (!(top is GameFieldDefaultUI || top is MenuUI || top is DailySettlementUI)) return "游戏里开着别的界面（" + top.GetType().Name + "），先关掉，回到能走动的地图或主菜单";
             var row = Content();
             if (row == null) return "游戏的内容捷径里没有魂之盘";
-            if (row.ContentOpenTicketId != 0 && ὪὮὣὫὮὮὣὩὥὯὠ.ὤὠὠὨὨὪὦὭὤὭὡ(row.ContentOpenTicketId) == null || ὤὪὬὫὩὤὬὮὦὧὠ.ὭὯὧὪὠὡὪὠὣὢὥ(row.PackId) != ὤὤὦὦὧὥὪὠὤὥὮ.MovablePack) return "这个账号还没开放魂之盘";
+            if (row.ContentOpenTicketId != 0 && ὪὮὣὫὮὮὣὩὥὯὠ.ὤὠὠὨὨὪὦὭὤὭὡ(row.ContentOpenTicketId) == null || !TradePackMovable(row.PackId)) return "这个账号还没开放魂之盘";
             return "";
         }
 

@@ -442,6 +442,10 @@ public static class Compiler
         var slotU = new List<int>[5];
         for (int i = 0; i < 5; i++)
             slotU[i] = new List<int>();
+        var slotOwn = new List<int>[nu, 5];
+        for (int i = 0; i < nu; i++)
+            for (int t = 0; t < 5; t++)
+                slotOwn[i, t] = new List<int>();
         var back = new List<(int, int)>[nu];
         for (int i = 0; i < nu; i++)
             back[i] = new List<(int, int)>();
@@ -514,6 +518,8 @@ public static class Compiler
                         {
                             if (!slotU[sl[k].t].Contains(tg[k]))
                                 slotU[sl[k].t].Add(tg[k]);
+                            if (!slotOwn[i, sl[k].t].Contains(tg[k]))
+                                slotOwn[i, sl[k].t].Add(tg[k]);
                             if (!back[tg[k]].Contains((i, sl[k].t)))
                                 back[tg[k]].Add((i, sl[k].t));
                         }
@@ -580,7 +586,7 @@ public static class Compiler
                         case 5:
                         case 6:
                             q.kind = 2;
-                            q.list = slu[w.tgt - 3];
+                            q.list = kind == 1 ? slotOwn[i - nt, w.tgt - 3].ToArray() : new int[0];
                             break;
                         case 8:
                             q.kind = 2;

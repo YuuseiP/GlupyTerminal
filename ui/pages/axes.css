@@ -1,0 +1,62 @@
+/* axes 页专用的结构样式：只写位置、尺寸、排版，颜色一律用主题变量（规则见 docs/planner/ui-structure.md）。 */
+
+/* 状态文字（原内联 color） */
+#view-axes .t-bad { color: var(--bad); } #view-axes .t-warn { color: var(--warn); } #view-axes .t-good { color: var(--good); }
+
+/* 选轴条：攻略下拉 + 一句状态 + 右侧按钮 */
+#view-axes .axes-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: var(--gap); }
+#view-axes .axes-bar select { height: 30px; max-width: 100%; padding: 0 8px; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--sunken); color: var(--text); }
+#view-axes .axes-bar select:focus { outline: none; border-color: var(--accent-line); }
+#view-axes .axes-bar small { color: var(--faint); }
+#view-axes .axes-bar-tools { margin-left: auto; display: flex; gap: 8px; }
+
+/* 左列表 + 右详情 */
+#view-axes .axes-layout { display: grid; grid-template-columns: minmax(270px, 340px) minmax(0, 1fr); gap: var(--gap); align-items: start; margin: 0 0 var(--gap); }
+@media (max-width: 1000px) { #view-axes .axes-layout { grid-template-columns: minmax(0, 1fr); } }
+#view-axes .axes-main { display: grid; gap: var(--gap); min-width: 0; align-content: start; }
+#view-axes .axis-pane { position: sticky; top: 0; max-height: calc(100vh - 140px); overflow: auto; }
+#view-axes .axes-layout .axis-list { list-style: none; margin: 0; padding: 0 8px 8px; background: none; border: 0; box-shadow: none; border-radius: 0; position: static; max-height: none; overflow: visible; }
+#view-axes .axes-layout .axis-list li.axis-item { display: block; cursor: pointer; padding: 9px 10px; border-radius: var(--radius-sm); border-top: 0; margin-bottom: 2px; }
+#view-axes .axes-layout .axis-list li.axis-item:hover { background: var(--hover); }
+#view-axes .axes-layout .axis-list li.axis-item.on { background: var(--sel-bg, var(--panel-3)); box-shadow: none; }
+#view-axes .axes-layout .axis-list li.axis-item .grow > div { white-space: normal; font-size: 13.5px; }
+#view-axes .axes-layout .axis-list li.axis-item small { display: block; margin-top: 3px; white-space: normal; color: var(--muted); }
+
+/* 详情区块内部 */
+#view-axes .axis-detail .sec-head { flex-wrap: wrap; }
+#view-axes .axis-detail .sec-tools a { color: var(--muted); text-decoration: none; }
+#view-axes .axis-detail .sec-tools a:hover { color: var(--text); }
+#view-axes .apply-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; color: var(--faint); }
+#view-axes .sub-head { display: flex; align-items: baseline; gap: 10px; margin: 20px 0 8px; }
+#view-axes .sub-head h3 { margin: 0; font-size: 14px; }
+#view-axes .sec-body .rows > li { padding-left: 0; padding-right: 0; }
+#view-axes .sec-body .rows > li:last-child { border-bottom: 1px solid var(--line); }
+#view-axes .sec > .empty:first-child { border-top: 0; }
+#view-axes .sec > .rows > li:first-child { border-top: 1px solid var(--line); }
+#view-axes .note.pre { white-space: pre-wrap; margin: 8px 0; }
+#view-axes .sec-body .note { margin: 8px 0; }
+#view-axes .t-wrap { overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+#view-axes .posblock { margin-top: 12px; }
+#view-axes .posblock .sub-head { margin-top: 8px; }
+
+/* 折叠区 */
+#view-axes details.fold { margin: 12px 0; }
+#view-axes details.fold > summary { cursor: pointer; color: var(--muted); font-size: 13px; list-style: none; padding: 4px 0; }
+#view-axes details.fold > summary::-webkit-details-marker { display: none; }
+#view-axes details.fold > summary::before { content: '▸ '; }
+#view-axes details.fold[open] > summary::before { content: '▾ '; }
+#view-axes details.fold > summary:hover { color: var(--text); }
+#view-axes details.fold > .rows { margin-top: 4px; }
+#view-axes .sec-body details.fold > .rows > li { padding-left: 0; padding-right: 0; }
+
+/* 站位格：去掉旧的强调色底 */
+#view-axes .posgrid .pos { border-radius: var(--radius-sm); }
+#view-axes .posgrid .pos.used { background: var(--panel-3); border-color: var(--line-strong); }
+
+/* PVP 进攻 / 防守选择槽 */
+#view-axes .pvp-slots { display: grid; grid-template-columns: 1fr 1fr minmax(200px, 250px); gap: var(--gap); align-items: stretch; margin: 0 0 var(--gap); }
+@media (max-width: 860px) { #view-axes .pvp-slots { grid-template-columns: minmax(0, 1fr); } }
+#view-axes .pvp-slot { border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); }
+#view-axes .pvp-slot:hover { border-color: var(--line-strong); }
+#view-axes .pvp-slot.on { background: var(--sel-bg, var(--panel-3)); border-color: var(--muted); box-shadow: none; }
+#view-axes .pvp-go { padding: 4px 0; }

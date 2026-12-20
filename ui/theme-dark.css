@@ -1,0 +1,67 @@
+/* 格鲁菲终端 · 默认深色主题（只有变量）。结构见 docs/planner/ui-structure.md §6：
+   换主题只换这一份（或在 ui/themes.css 里按 [data-theme] 覆盖同名变量），不改 ui/layout.css 的位置和分区。
+   旧页面仍用 ui/app.css 里的同名变量，这里加载在它后面，一起生效。 */
+:root {
+  color-scheme: dark;
+  /* 表面：页面底 → 导航 / 顶条 → 分区 → 分区里的表头、悬停 → 选中 */
+  --bg: #111317;
+  --bg-2: #14171c;
+  --nav-bg: #0d0f12;
+  --status-bg: #111317;
+  --panel: #181b20;
+  --panel-2: #1e2228;
+  --panel-3: #262b33;
+  --sunken: #0f1114;
+  --drawer-bg: #171a1f;
+  --th-bg: #1c1f25;
+  --toast-bg: #20242b;
+  --page-bg: var(--bg);
+  --hero-base: var(--panel);
+  /* 线 */
+  --line: #252930;
+  --line-strong: #343941;
+  /* 文字三级：一级正文、二级要读的说明、三级只放标签和单位 */
+  --text: #e8eaed;
+  --muted: #b3b9c2;
+  --faint: #8b929d;   /* 在 --panel 上约 5:1，小字也够读 */
+  /* 强调：只给当前位置和主按钮 */
+  --accent: #e3a74a;
+  --accent-2: #f0bd6a;
+  --accent-deep: #b47c2c;
+  --accent-soft: rgba(227, 167, 74, .12);
+  --accent-line: rgba(227, 167, 74, .42);
+  --accent-ink: #1b1306;
+  /* 语义 */
+  --good: #5cbf8a;
+  --good-soft: rgba(92, 191, 138, .13);
+  --warn: #e3a24a;
+  --warn-soft: rgba(227, 162, 74, .14);
+  --bad: #ec6a5e;
+  --bad-soft: rgba(236, 106, 94, .14);
+  --info: #74a9f0;
+  --info-soft: rgba(116, 169, 240, .13);
+  --hover: rgba(255, 255, 255, .04);
+  --accent-hover: #ecb560;
+  /* 开关打开：浅色轨道、深色圆点，不用强调色（一页几十个开关不能一片金） */
+  /* 选中行 / 已改动行：中性底，不用强调色或信息色铺整行 */
+  --sel-bg: #272c34;
+  --changed-bg: #1f2329;
+  --switch-on: #d9dce1;
+  --switch-knob-on: #15181c;
+  /* 形状 */
+  --radius: 8px;
+  --radius-sm: 5px;
+  --shadow: none;
+  /* 字 */
+  --font: "Microsoft YaHei UI", "Segoe UI", "PingFang SC", system-ui, sans-serif;
+  --num: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --mono: "Cascadia Mono", Consolas, monospace;
+  /* 尺寸 */
+  --nav-w: 208px;
+  --top-h: 48px;
+  --side-w: 340px;
+  --gap: 20px;
+  --pad: 16px;
+  --scroll: #2b3038;
+  --scroll-hover: #3a404a;
+}

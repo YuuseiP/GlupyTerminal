@@ -1,0 +1,26 @@
+/* mods 页专用的结构样式：只写位置、尺寸、排版，颜色一律用主题变量（规则见 docs/planner/ui-structure.md）。 */
+#view-mods .mod-list { display: grid; gap: var(--gap); }
+#view-mods .mod-filter { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
+#view-mods .mod-filter input[type=search] { width: 280px; }
+#view-mods .fgroup.mod > summary { display: flex; align-items: baseline; gap: 10px; padding: 13px var(--pad) 9px; cursor: pointer; list-style: none; }
+#view-mods .fgroup.mod > summary::-webkit-details-marker { display: none; }
+#view-mods .fgroup.mod > summary::before { content: '▸'; color: var(--faint); }
+#view-mods .fgroup.mod[open] > summary::before { content: '▾'; }
+#view-mods .fgroup.mod > summary h3 { margin: 0; font-size: 14.5px; color: var(--text); flex: none; }
+#view-mods .fgroup.mod > summary small { color: var(--faint); font-size: 12.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#view-mods .fgroup.mod > summary .tag { flex: none; }
+#view-mods .fgroup.mod > .alert { margin: 0 var(--pad) 10px; }
+#view-mods .fgroup.mod .frow { grid-template-columns: 260px minmax(0, 1fr) 20px; }
+#view-mods .frow.mrow .mkey { margin-left: 6px; font-size: 12px; }
+#view-mods .frow.mrow .mdef { font-size: 12px; }
+#view-mods .mrow .f-ctl input:not([type=checkbox]):not([type=number]), #view-mods .mrow .f-ctl select { height: 30px; padding: 0 8px; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--sunken); color: var(--text); min-width: 180px; max-width: 320px; }
+#view-mods .mrow .f-ctl input.invalid { border-color: var(--bad); }
+#view-mods .mrow .mod-flags { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+#view-mods .mod-orphan { padding: 0 var(--pad) var(--pad); border-top: 1px solid var(--line); }
+#view-mods .mod-orphan summary { cursor: pointer; padding: 10px 0; color: var(--muted); font-size: 12.5px; }
+#view-mods .mod-orphan-tools { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+#view-mods .mod-orphans { margin: 0; padding-left: 18px; }
+#view-mods .mod-savebar { max-width: none; }
+#view-mods .mod-filter input[type=search] { height: 32px; padding: 0 10px; border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--sunken); color: var(--text); }
+#view-mods .mod-filter input[type=search]:focus { outline: none; border-color: var(--accent-line); }
+#view-mods .frow.mrow { padding: 9px var(--pad); border-radius: 0; }

@@ -15,14 +15,22 @@ using UnityEngine;
 // 安全：所有回调都 try/catch（游戏的 CrashReporter 见到未捕获异常会退出游戏）；防点穿挡板跟着窗口实际尺寸走；绝不碰 EventSystem。
 public sealed partial class GearAssistant
 {
-    const int TabHome = 0, TabDaily = 1, TabGrow = 2, TabWear = 3, TabTeam = 4, TabBattle = 5, TabFish = 6;
-    static readonly string[] TabNames = { "总览", "日常", "养成", "穿戴", "编队", "战斗", "钓鱼" };
+    // 跑商（含跑图）功能总开关：改为 true 重新编译即可恢复 F10「跑商」页签、一键日常「跑商」项及全部跑商 / 跑图启动路径
+    internal const bool TradeEnabled = false;
+    const int TabHome = 0, TabDaily = 1, TabGrow = 2, TabWear = 3, TabTeam = 4, TabBattle = 5, TabFish = 6, TabTrade = 7;
+    static readonly string[] TabNames = BuildTabNames();
+    static string[] BuildTabNames()
+    {
+        var names = new List<string> { "总览", "日常", "养成", "穿戴", "编队", "战斗", "钓鱼" };
+        if (TradeEnabled) names.Add("跑商");
+        return names.ToArray();
+    }
     const int WindowId = 0x47524C46;
-    internal const string AssistantVersion = "0.1.19";   // 页脚、心跳、版本守卫弹窗都用这个（0.0.1 = 首个公开版，内部开发版号到 0.6.12 为止）
+    internal const string AssistantVersion = "0.1.35";   // 页脚、心跳、版本守卫弹窗都用这个（0.0.1 = 首个公开版，内部开发版号到 0.6.12 为止）
     const float TitleHeight = 38f, FooterHeight = 18f, MinWidth = 420f, MinHeight = 320f;
 
     int tab = TabHome;
-    readonly Vector2[] tabScroll = new Vector2[7];
+    readonly Vector2[] tabScroll = new Vector2[8];
     string scene = "";
     int autoTab = -1, returnTab = TabHome;
     static int requestTab = -1;     // Harmony 回调（洗练）要求切页：下一次 TrackScene 时切
@@ -469,6 +477,7 @@ public sealed partial class GearAssistant
         try
         {
             if (shownDrawError != "") GUILayout.Label("有一块界面出错（已拦截，详情见 BepInEx 日志）：" + shownDrawError, Colored(CBad, false));
+            if (!TradeEnabled && tab == TabTrade) tab = TabHome;
             if (!gameReady) Card(sAlert, "暂停", DrawPaused);
             if (gameReady || tab == TabFish)
             {
@@ -481,6 +490,7 @@ public sealed partial class GearAssistant
                     case TabTeam: DrawTeamTab(); break;
                     case TabBattle: DrawBattleTab(); break;
                     case TabFish: DrawFishTab(); break;
+                    case TabTrade: if (TradeEnabled) DrawTradeTab(); break;
                 }
             }
         }
@@ -618,6 +628,11 @@ public sealed partial class GearAssistant
     // ---------- 标签与自动切页 ----------
     void SetTab(int t, bool manual)
     {
+        if (!TradeEnabled && t == TabTrade)
+        {
+            if (tab == TabTrade) t = TabHome;
+            else return;
+        }
         if (t < 0 || t >= TabNames.Length) return;
         if (t != tab) { tabScroll[tab] = scroll; tab = t; scroll = tabScroll[t]; }
         if (manual) autoTab = -1;
@@ -626,6 +641,7 @@ public sealed partial class GearAssistant
     // 自动切过去：记下切之前那一页，离开这个场景时（玩家没手动换过）再切回来
     void Auto(int t)
     {
+        if (!TradeEnabled && t == TabTrade) return;
         if (autoTab < 0 || tab != autoTab) returnTab = tab;
         SetTab(t, false);
         autoTab = t;
@@ -638,6 +654,7 @@ public sealed partial class GearAssistant
             case "battle": case "pvp": return TabBattle;
             case "team": case "guild": case "pvpdeck": return TabTeam;
             case "fish": return TabFish;
+            case "trade": return TradeEnabled ? TabTrade : -1;
         }
         return -1;
     }
@@ -678,6 +695,8 @@ public sealed partial class GearAssistant
     // 只在场景变化那一刻切一次；之后玩家手动点的标签保持，不每帧抢回去
     void TrackScene()
     {
+        if (!TradeEnabled && returnTab == TabTrade) returnTab = TabHome;
+        if (!TradeEnabled && tab == TabTrade) tab = TabHome;
         if (requestTab >= 0) { int wanted = requestTab; requestTab = -1; Auto(wanted); }
         string now = SceneNow();
         if (now == scene) return;
@@ -720,7 +739,8 @@ public sealed partial class GearAssistant
         Card(sCard, "状态", () =>
         {
             Heading("状态");
-            GUILayout.Label("游戏数据：" + (gameReady ? "已载入" : "未载入（助手暂停）"), Colored(gameReady ? CGood : CWarn, false));
+            bool signedIn = gameReady && LoggedIn();
+            GUILayout.Label("游戏数据：" + (!gameReady ? "未载入（助手暂停）" : signedIn ? "已载入" : TradeEnabled ? "已载入，还没登录（标题界面，跑商 / 跑图不读数据）" : "已载入，还没登录（标题界面）"), Colored(signedIn ? CGood : CWarn, false));
             GUILayout.Label("当前场景：" + SceneLabel(scene, teamEditing), Colored(Color.white, false));
             if (plan == null)
                 GUILayout.Label("还没有配装计划：打开「格鲁菲终端.exe」，在「配队」页选一条轴同步过来，计划会自动出现在这里。", Colored(CWarn, false));
