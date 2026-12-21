@@ -15,8 +15,13 @@ using UnityEngine;
 // 安全：所有回调都 try/catch（游戏的 CrashReporter 见到未捕获异常会退出游戏）；防点穿挡板跟着窗口实际尺寸走；绝不碰 EventSystem。
 public sealed partial class GearAssistant
 {
-    // 跑商（含跑图）功能总开关：改为 true 重新编译即可恢复 F10「跑商」页签、一键日常「跑商」项及全部跑商 / 跑图启动路径
+    // 跑商（含跑图）功能总开关：管 F10「跑商」页签、一键日常「跑商」项及全部跑商 / 跑图启动路径。
+    // 本机开发版开着继续调试；发布包由 tools/package-release.ps1 调 snapshot.ps1 -Release（/define:RELEASE）编译，关掉。
+#if RELEASE
     internal const bool TradeEnabled = false;
+#else
+    internal const bool TradeEnabled = true;
+#endif
     const int TabHome = 0, TabDaily = 1, TabGrow = 2, TabWear = 3, TabTeam = 4, TabBattle = 5, TabFish = 6, TabTrade = 7;
     static readonly string[] TabNames = BuildTabNames();
     static string[] BuildTabNames()
@@ -26,7 +31,7 @@ public sealed partial class GearAssistant
         return names.ToArray();
     }
     const int WindowId = 0x47524C46;
-    internal const string AssistantVersion = "0.1.35";   // 页脚、心跳、版本守卫弹窗都用这个（0.0.1 = 首个公开版，内部开发版号到 0.6.12 为止）
+    internal const string AssistantVersion = "0.1.36";   // 页脚、心跳、版本守卫弹窗都用这个（0.0.1 = 首个公开版，内部开发版号到 0.6.12 为止）
     const float TitleHeight = 38f, FooterHeight = 18f, MinWidth = 420f, MinHeight = 320f;
 
     int tab = TabHome;

@@ -1836,7 +1836,7 @@ head('页面空转');
   problems.length ? fail(`页面空转：${sample(problems)}`) : ok(`${files.length} 个页面第一次读取时再重画都不会空转`);
 }
 
-// ---------- 跑商入口隐藏（0.2.1：跑商 / 跑图未完成，开关关着时侧栏、总览、日常不显示入口，#trade 回总览） ----------
+// ---------- 跑商入口隐藏（0.2.1 起：源码开着供本机调试，发布包由 package-release.ps1 改成 false；这里按发布版文本实测侧栏、总览、日常不显示入口，#trade 回总览） ----------
 head('跑商入口隐藏');
 try {
   const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
@@ -1847,8 +1847,15 @@ try {
   const dailyJs = read('ui', 'view-daily.js');
   const tradeJs = read('ui', 'view-trade.js');
   const problems = [];
-  if (!/const TRADE_ENABLED = false;/.test(appJs) || !/TRADE_ENABLED/.test(appJs.match(/const App = \{([\s\S]*?)\};/)?.[1] ?? ''))
-    problems.push('ui/app.js 里的跑商开关 TRADE_ENABLED 不是 false 或未挂到 App');
+  const ON = 'const TRADE_ENABLED = true;';
+  if (appJs.split(ON).length !== 2 || !/TRADE_ENABLED/.test(appJs.match(/const App = \{([\s\S]*?)\};/)?.[1] ?? ''))
+    problems.push('ui/app.js 里应恰好有一行「const TRADE_ENABLED = true;」（源码开着，发布包脚本靠这一行关）并挂到 App');
+  const pkg = read('tools', 'package-release.ps1');
+  if (!pkg.includes("'const TRADE_ENABLED = true;'") || !pkg.includes("'const TRADE_ENABLED = false;'")) problems.push('tools/package-release.ps1 没有在发布副本里把 TRADE_ENABLED 改成 false');
+  if (!/snapshot\.ps1'\) -Action Build -Release/.test(pkg) || !/captures\\build\\release\\AccountSnapshot\.dll/.test(pkg)) problems.push('tools/package-release.ps1 没有用 -Release 编译插件或没取 release 目录的 DLL');
+  if (!/#if RELEASE\s+internal const bool TradeEnabled = false;\s+#else\s+internal const bool TradeEnabled = true;\s+#endif/.test(read('tools', 'AssistantUI.cs'))) problems.push('tools/AssistantUI.cs 的 TradeEnabled 应为 #if RELEASE false / #else true');
+  if (!/\/define:RELEASE/.test(read('tools', 'snapshot.ps1'))) problems.push('tools/snapshot.ps1 缺少 -Release 的 /define:RELEASE');
+  const releaseAppJs = appJs.replace(ON, 'const TRADE_ENABLED = false;');
   const navLink = html.match(/<a[^>]*data-view="trade"[^>]*>/)?.[0] ?? '';
   if (!navLink) problems.push('ui/index.html 找不到 data-view="trade" 侧栏链接（应保留结构仅隐藏）');
   else if (!/\bhidden\b/.test(navLink)) problems.push('ui/index.html 侧栏跑商链接没有默认 hidden');
@@ -1890,7 +1897,7 @@ try {
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(appJs, sandbox);
+  vm.runInContext(releaseAppJs, sandbox);
   vm.runInContext(homeJs, sandbox);
   vm.runInContext(dailyJs, sandbox);
   vm.runInContext(tradeJs, sandbox);
@@ -1909,7 +1916,7 @@ try {
   sandbox.App.dirty.add('daily');
   sandbox.App.render();
   if (/data-row="trade"|>跑商</.test(views.get('daily').innerHTML)) problems.push('日常页渲染结果里还列出了跑商项');
-  problems.length ? fail(`跑商入口隐藏：${sample(problems)}`) : ok('跑商开关已关闭（TRADE_ENABLED = false），侧栏、总览和日常都没有可见跑商入口，#trade 回到总览');
+  problems.length ? fail(`跑商入口隐藏：${sample(problems)}`) : ok('源码跑商开着（本机调试）；发布包脚本会关掉，按发布版文本实测侧栏、总览和日常都没有可见跑商入口，#trade 回到总览');
 } catch (error) { fail(`跑商入口隐藏：检查没跑完：${error.message}`); }
 
 // ---------- 汇总 ----------

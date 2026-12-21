@@ -43,6 +43,9 @@ while (Test-GameRunning) {
     Start-Sleep -Seconds 5
 }
 Start-Sleep -Seconds 3   # 等进程彻底退出、文件解锁
+# 没指定哈希时装「关游戏那一刻」最新编译的那份：等待期间又编译过，就装新的（snapshot.ps1 每次 Build 都会挂上这个脚本）
+if ($Hash -eq "") { $srcHash = (Get-FileHash $src -Algorithm SHA256).Hash }
+if ((Test-Path $dst) -and (Get-FileHash $dst -Algorithm SHA256).Hash -eq $srcHash) { Write-Installed $srcHash; Write-Log "游戏里已经是这个版本（$($srcHash.Substring(0,16))），不用装"; exit 0 }
 
 for ($try = 1; $try -le 10; $try++) {
     try {

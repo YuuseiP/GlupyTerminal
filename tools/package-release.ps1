@@ -4,7 +4,8 @@
 #      + runtime\soul\（魂之盘自动打的决策程序，由 tools/soul 编译，自包含 .NET 运行时；它要的游戏数据表不在包里，由插件从玩家自己的游戏导出）
 # 压缩前用 tools/package-check.ps1 自查，包里有不该有的东西就停下，不出 zip。
 # 用法：pwsh -File tools/package-release.ps1 [-SkipPluginBuild] [-Dist 文件夹]
-#   -SkipPluginBuild  不重新编译插件，直接用 captures/build/AccountSnapshot.dll（默认会用 tools/snapshot.ps1 重新编译，需要已安装且已适配的游戏客户端）
+#   -SkipPluginBuild  不重新编译插件，直接用 captures/build/release/AccountSnapshot.dll（上一次发布版编译的产物；默认会用 tools/snapshot.ps1 -Release 重新编译，需要已安装且已适配的游戏客户端）
+# 跑商入口：源码里开着（本机调试），发布包关闭——ui/app.js 在 stage 副本里改成 TRADE_ENABLED = false，插件用 -Release（/define:RELEASE）编译
 #   -Dist             输出到别的文件夹（试打包用），默认项目里的 dist\；下载缓存仍用 dist\cache\
 param([switch]$SkipPluginBuild, [string]$Dist = '')
 $ErrorActionPreference = 'Stop'
@@ -28,6 +29,12 @@ foreach ($f in $files) {
     [void](New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to))
     Copy-Item -LiteralPath (Join-Path $root $f) -Destination $to
 }
+# 发布版隐藏跑商入口（只改 stage 副本，不动源码）
+$stageApp = Join-Path $app 'ui\app.js'
+$appText = [IO.File]::ReadAllText($stageApp)
+$on = 'const TRADE_ENABLED = true;'
+if (([regex]::Matches($appText, [regex]::Escape($on))).Count -ne 1) { throw "ui/app.js 里找不到唯一的「$on」，无法在发布包里关闭跑商入口" }
+[IO.File]::WriteAllText($stageApp, $appText.Replace($on, 'const TRADE_ENABLED = false;'), [Text.UTF8Encoding]::new($false))
 
 # 2. 终端 exe（原创图标）
 & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'build-app.ps1') -Out (Join-Path $app '格鲁菲终端.exe') -PublicIcon
@@ -35,10 +42,10 @@ if ($LASTEXITCODE -ne 0) { throw '编译终端失败' }
 
 # 3. 插件
 if (-not $SkipPluginBuild) {
-    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'snapshot.ps1') -Action Build
+    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'snapshot.ps1') -Action Build -Release
     if ($LASTEXITCODE -ne 0) { throw '编译插件失败' }
 }
-$plugin = Join-Path $root 'captures\build\AccountSnapshot.dll'
+$plugin = Join-Path $root 'captures\build\release\AccountSnapshot.dll'
 if (-not (Test-Path $plugin)) { throw "缺少 $plugin" }
 [void](New-Item -ItemType Directory -Force -Path (Join-Path $app 'plugin'))
 Copy-Item -LiteralPath $plugin -Destination (Join-Path $app 'plugin\AccountSnapshot.dll')

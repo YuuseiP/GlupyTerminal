@@ -7,7 +7,7 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
   const STORE_KEY = 'bd2-v5';          // 设置：同步到 captures/app-state.json
   const TRACK_KEY = 'v5-track';        // 游戏内变化记录：只存本机（不带 bd2 前缀，旧页面不会上传）
-  const TRADE_ENABLED = false;         // 跑商（含跑图）开关：改成 true 并刷新页面即可重新打开侧栏入口、#trade 路由与日常页跑商项
+  const TRADE_ENABLED = true;          // 跑商（含跑图）开关：源码里开着（本机调试用）；tools/package-release.ps1 打发布包时把这一行改成 false，发布版不显示侧栏入口、#trade 路由与日常页跑商项
 
   // ---------- 通用格式 ----------
   const fmt = (value, digits = 2) => Number.isFinite(value) ? String(+value.toFixed(digits)) : '—';

@@ -1,7 +1,8 @@
 ﻿param(
     [ValidateSet('Build','Install','Capture','Status','Publish')][string]$Action = 'Status',
     [string]$GameDir,
-    [int]$TimeoutSeconds = 90
+    [int]$TimeoutSeconds = 90,
+    [switch]$Release   # 发布包用：/define:RELEASE（跑商入口关闭），输出到 captures/build/release/，不覆盖本机开发版
 )
 $ErrorActionPreference = 'Stop'
 $store = Join-Path (Split-Path $PSScriptRoot -Parent) 'captures'
@@ -62,6 +63,8 @@ $verifiedSha256 = 'A7041E00131CBB213EAD8193D9FDDFF15A5B79E7B2BCCB4C16588FC9E481C
 if ((Get-FileHash -Algorithm SHA256 -LiteralPath $assembly).Hash -ne $verifiedSha256) { throw '客户端版本未经验证，拒绝构建或安装' }
 [void](New-Item -ItemType Directory -Force -Path $build)
 $binary = Join-Path $build 'AccountSnapshot.dll'
+if ($Release) { if ($Action -ne 'Build') { throw '-Release 只用于 Build（打发布包）' }; $binary = Join-Path $build 'release\AccountSnapshot.dll'; [void](New-Item -ItemType Directory -Force -Path (Split-Path -Parent $binary)) }
+$defines = @(); if ($Release) { $defines += '/define:RELEASE' }
 # 插件运行时按 MVID 核对客户端（不符就停用并弹窗，tools/VersionGuard.cs）：MVID 从刚核对过哈希的这份 DLL 读出，编译进 ClientLock，不再手抄
 # PowerShell 7（.NET Core）不支持 ReflectionOnlyLoadFrom，改用 System.Reflection.Metadata 只读元数据；Windows PowerShell 5 照旧
 if ($PSVersionTable.PSEdition -eq 'Core') {
@@ -82,9 +85,13 @@ $refs = @('mscorlib','System','System.Core','netstandard','UnityEngine','UnityEn
 $refs += '/reference:' + (Join-Path $GameDir 'BepInEx\core\BepInEx.dll')
 $refs += '/reference:' + (Join-Path $GameDir 'BepInEx\core\0Harmony.dll')
 $refs += @('UnityEngine.IMGUIModule','UnityEngine.TextRenderingModule','UnityEngine.UI','System.Memory','TheraBytes.BetterUi.Runtime','UnityEngine.UIModule','UnityEngine.AIModule') | ForEach-Object { '/reference:' + (Join-Path $managed ($_ + '.dll')) }
-& $compiler /nologo /noconfig /nostdlib+ /codepage:65001 /target:library ('/out:' + $binary) @refs (Join-Path $PSScriptRoot 'AccountSnapshot.cs') (Join-Path $PSScriptRoot 'GearAssistant.cs') (Join-Path $PSScriptRoot 'GearOps.cs') (Join-Path $PSScriptRoot 'GearOpen.cs') (Join-Path $PSScriptRoot 'GearVerify.cs') (Join-Path $PSScriptRoot 'AssistantUI.cs') (Join-Path $PSScriptRoot 'FishingAssistant.cs') (Join-Path $PSScriptRoot 'NetProxy.cs') (Join-Path $PSScriptRoot 'DailyRunner.cs') (Join-Path $PSScriptRoot 'DailyTasks.cs') (Join-Path $PSScriptRoot 'DailySettle.cs') (Join-Path $PSScriptRoot 'DailySettleHunt.cs') (Join-Path $PSScriptRoot 'DailySettleClaim.cs') (Join-Path $PSScriptRoot 'DailyRemain.cs') (Join-Path $PSScriptRoot 'DailyGear.cs') (Join-Path $PSScriptRoot 'DailyMyRoom.cs') (Join-Path $PSScriptRoot 'Friendship.cs') (Join-Path $PSScriptRoot 'GachaLog.cs') (Join-Path $PSScriptRoot 'SoulWager.cs') (Join-Path $PSScriptRoot 'SoulAutoCore.cs') (Join-Path $PSScriptRoot 'SoulAuto.cs') (Join-Path $PSScriptRoot 'SoulTables.cs') (Join-Path $PSScriptRoot 'VersionGuard.cs') (Join-Path $PSScriptRoot 'GearMeltGuard.cs') (Join-Path $PSScriptRoot 'DailyEventShop.cs') (Join-Path $PSScriptRoot 'DailyBattle.cs') (Join-Path $PSScriptRoot 'DailyEventPlay.cs') (Join-Path $PSScriptRoot 'DailyEvents.cs') (Join-Path $PSScriptRoot 'DailyReport.cs') (Join-Path $PSScriptRoot 'DailyCraft.cs') (Join-Path $PSScriptRoot 'TradeData.cs') (Join-Path $PSScriptRoot 'TradeGame.cs') (Join-Path $PSScriptRoot 'TradeRunner.cs') (Join-Path $PSScriptRoot 'TradeTalent.cs') (Join-Path $PSScriptRoot 'MapRun.cs') (Join-Path $PSScriptRoot 'PackCache.cs') $lockSource
+& $compiler /nologo /noconfig /nostdlib+ /codepage:65001 /target:library ('/out:' + $binary) @defines @refs (Join-Path $PSScriptRoot 'AccountSnapshot.cs') (Join-Path $PSScriptRoot 'GearAssistant.cs') (Join-Path $PSScriptRoot 'GearOps.cs') (Join-Path $PSScriptRoot 'GearOpen.cs') (Join-Path $PSScriptRoot 'GearVerify.cs') (Join-Path $PSScriptRoot 'AssistantUI.cs') (Join-Path $PSScriptRoot 'FishingAssistant.cs') (Join-Path $PSScriptRoot 'NetProxy.cs') (Join-Path $PSScriptRoot 'DailyRunner.cs') (Join-Path $PSScriptRoot 'DailyTasks.cs') (Join-Path $PSScriptRoot 'DailySettle.cs') (Join-Path $PSScriptRoot 'DailySettleHunt.cs') (Join-Path $PSScriptRoot 'DailySettleClaim.cs') (Join-Path $PSScriptRoot 'DailyRemain.cs') (Join-Path $PSScriptRoot 'DailyGear.cs') (Join-Path $PSScriptRoot 'DailyMyRoom.cs') (Join-Path $PSScriptRoot 'Friendship.cs') (Join-Path $PSScriptRoot 'GachaLog.cs') (Join-Path $PSScriptRoot 'SoulWager.cs') (Join-Path $PSScriptRoot 'SoulAutoCore.cs') (Join-Path $PSScriptRoot 'SoulAuto.cs') (Join-Path $PSScriptRoot 'SoulTables.cs') (Join-Path $PSScriptRoot 'VersionGuard.cs') (Join-Path $PSScriptRoot 'GearMeltGuard.cs') (Join-Path $PSScriptRoot 'DailyEventShop.cs') (Join-Path $PSScriptRoot 'DailyBattle.cs') (Join-Path $PSScriptRoot 'DailyEventPlay.cs') (Join-Path $PSScriptRoot 'DailyEvents.cs') (Join-Path $PSScriptRoot 'DailyReport.cs') (Join-Path $PSScriptRoot 'DailyCraft.cs') (Join-Path $PSScriptRoot 'TradeData.cs') (Join-Path $PSScriptRoot 'TradeGame.cs') (Join-Path $PSScriptRoot 'TradeRunner.cs') (Join-Path $PSScriptRoot 'TradeTalent.cs') (Join-Path $PSScriptRoot 'MapRun.cs') (Join-Path $PSScriptRoot 'PackCache.cs') $lockSource
 if ($LASTEXITCODE -ne 0) { throw '编译失败，未安装' }
-if ($Action -eq 'Build') { Write-Output $binary; return }
+if ($Action -eq 'Build') {
+    # 本机开发版编译完就挂上「等游戏关闭再装」：游戏没开立刻装，开着就等关了装；同一时间只留一个在等，装的是关游戏那一刻最新的一份（发布版 -Release 不装）
+    if (-not $Release) { Start-Process pwsh -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'install-plugin-when-closed.ps1')) }
+    Write-Output $binary; return
+}
 # 安装交给 install-plugin.ps1：检查 BepInEx、备份旧 DLL、只改快照目录这一项（以前这里会把整份 cfg 重写成只剩导出目录）
 & (Join-Path $PSScriptRoot 'install-plugin.ps1') -GameDir $GameDir -Dll $binary
 if ($LASTEXITCODE -ne 0) { throw "安装失败（install-plugin.ps1 退出码 $LASTEXITCODE）" }

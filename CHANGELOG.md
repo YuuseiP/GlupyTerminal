@@ -1,5 +1,14 @@
 # 更新记录 / Changelog
 
+## 0.2.2 · 2026-12-21
+
+修复镜中之战用 F10 按攻略摆阵后点「保存」会断线（#8）。Fixed the disconnect when saving a Mirror War formation arranged by F10 (#8).
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.2.2 · 游戏内助手插件 `AccountSnapshot.dll` 0.1.36（关掉游戏后终端会自动换上 / the terminal installs it once the game is closed）· 魂之盘决策程序、便携 Node.js、BepInEx 与 0.2.1 相同 / Soul Wager decision program, portable Node.js and BepInEx unchanged from 0.2.1 · 适配的游戏客户端与 0.2.0 相同（2.41.13）/ same supported game client as 0.2.0 (2.41.13)。0.0.5 及以上会自动更新 / 0.0.5 and newer update themselves.
+
+- 修复：镜中之战「攻击阵形 / 防御阵形」里用 F10 按攻略摆好阵形后，点游戏的「保存」会被服务器拒绝（`RPE_REQUEST_MISSING_PARAM`）并断线。原因是助手改阵容时没有像游戏自己加人那样，为新上阵的角色补上保存时要带的装备信息；现在会补齐（先沿用存档里的那份，没有就按角色当前穿戴），并在摆阵前检查角色和服装是否存在，读不到就不摆并在 F10 里说明。保存时各角色的装备按当前穿戴记录，想用攻略配装请先在大厅「穿戴」一键穿好再摆阵保存。Fixed: after F10 arranged a Mirror War attack / defense formation from a guide, pressing the game's Save was rejected by the server (`RPE_REQUEST_MISSING_PARAM`) and disconnected. The assistant replaced the formation without adding the per-character equipment info the game adds when you place a character yourself; it now fills that in (reusing the saved entry, otherwise the character's current gear) and checks that each character and costume exists before arranging, explaining in F10 if not. Equipment is recorded as currently worn, so equip the guide's gear from the Wear tab first.
+- 验证：已在游戏里实测进攻、防守两边摆阵后保存不再断线。Verified in game: saving after arranging attack and defense formations no longer disconnects.
+
 ## 0.2.1 · 2026-12-20
 
 终端界面全面改版；魂之盘决策程序按第 4 季新规则修正并换上第 16～20 组新模型；修复魂之盘误报未开放与写文件偶发占用失败。Full UI redesign for the terminal; Soul Wager decision program updated for season 4 rules with new models for gates 16–20; fixed false Soul Wager unlock warnings and transient file-replace errors.

@@ -2452,6 +2452,8 @@ public sealed partial class GearAssistant : MonoBehaviour
             {
                 var c = use[i];
                 long main = c.SeqCostume.Count > 0 ? c.SeqCostume[0] : c.Costume > 0 ? c.Costume : CurrentCostume(c.Char);
+                if (PvpCharInfo(c.Char) == null) { pvpStatus = "账号里找不到「" + c.Name + "」，没有摆（快照可能过旧，先同步一次）"; return; }
+                if (main <= 0) { pvpStatus = "读不到「" + c.Name + "」的服装，没有摆"; return; }
                 var info = new PvpBattleUserDeckInfo { CharInvenIndex = c.Char, Position = c.Pos, Sequence = i + 1, CostumeInvenIndex = main };
                 for (int k = 0; k < c.SeqCostume.Count; k++) info.CostumeSeq.Add(new PvpBattleUserDeckCostumeSeq(c.SeqCostume[k], c.SeqBurst[k]));
                 built.Add(info);
@@ -2459,11 +2461,53 @@ public sealed partial class GearAssistant : MonoBehaviour
             var deck = pvpInfo.ὦὮὡὭὦὨὠὡὥὪὦ;
             deck.Clear();
             deck.AddRange(built);
+            int added = PvpSyncItems(built);
             pvpInfo.RefreshDeckEnvrionment(false);
             pvpStatus = "已按攻略摆好" + (pvpDefense ? "防守" : "进攻") + "阵形（" + built.Count + " 人）：确认无误后点游戏的「保存」；不想要就点游戏的取消 / 返回放弃";
-            log.LogInfo("PVP 摆阵：" + (pvpDefense ? "防守" : "进攻") + " " + string.Join("，", use.Select(c => c.Name + "@" + c.Pos).ToArray()));
+            log.LogInfo("PVP 摆阵：" + (pvpDefense ? "防守" : "进攻") + " " + string.Join("，", use.Select(c => c.Name + "@" + c.Pos).ToArray()) + "（补装备信息 " + added + " 人）");
         }
         catch (Exception error) { pvpStatus = "摆阵失败：" + error.Message; Guard("ApplyPvp", error); }
+    }
+
+    static CharDBInfo PvpCharInfo(long charInvenIndex)
+    {
+        try { return ὪὮὣὫὮὮὣὩὥὯὠ.ὦὬὣὢὤὥὯὣὬὦὪ(charInvenIndex); } catch { return null; }
+    }
+
+    // 游戏发 PvpBattleDeckSave 时，每个上阵角色的装备信息（ContentsItemInfo）从这一边的「编辑中装备表」按角色查；
+    // 游戏自己加人时会顺手补一条（先抄存档里那条，没有就按当前穿戴新建），直接改阵容列表不补，
+    // 新上阵的角色就缺这一项，服务器回 RPE_REQUEST_MISSING_PARAM 并断线（issue #8，2.41.13 反编译核对）。
+    // 这里照游戏的做法补齐，并去掉已不在阵上的角色。返回新补的人数。
+    int PvpSyncItems(List<PvpBattleUserDeckInfo> built)
+    {
+        var list = ὭὮὬὤὬὣὫὢὯὭὦ.ὥὤὡὮὩὦὧὭὣὬὦ(pvpDefense);
+        var saved = ὭὮὬὤὬὣὫὢὯὭὦ.ὣὫὭὮὭὡὩὯὩὩὡ(pvpDefense);
+        var keep = new HashSet<long>(built.Select(b => b.CharInvenIndex));
+        list.RemoveAll(x => x == null || !keep.Contains(x.CharInvenIndex));
+        int added = 0;
+        foreach (var d in built)
+        {
+            long ci = d.CharInvenIndex;
+            if (list.Any(x => x.CharInvenIndex == ci)) continue;
+            var old = saved == null ? null : saved.Find(x => x != null && x.CharInvenIndex == ci);
+            if (old != null) { list.Add(old.Clone()); added++; continue; }
+            var info = new ContentsCharItemInfo { CharInvenIndex = ci };
+            var ch = PvpCharInfo(ci);
+            if (ch != null) info.ConnectPotentialCostume = ch.ConnectPotentialCostume;
+            for (int i = 0; i < 5; i++) info.EquipInfo.Add(new ContentsEquipDBInfo { EquipInvenIndex = 0L, EquipType = i });
+            List<EquipDBInfo> worn = null;
+            try { ὬὪὤὧὪὩὣὪὨὬὮ.ὯὭὪὮὥὤὨὬὮὤὣ(ci, out worn); } catch { worn = null; }
+            if (worn != null)
+                foreach (var equip in worn)
+                {
+                    if (equip == null || equip.InvenIndex == 0L) continue;
+                    int type = DoomType(equip);
+                    if (type >= 0 && type <= 4) info.EquipInfo[type].EquipInvenIndex = equip.InvenIndex;
+                }
+            list.Add(info);
+            added++;
+        }
+        return added;
     }
 
     void DrawPvp(Color good, Color warn, Color bad, Color muted)
