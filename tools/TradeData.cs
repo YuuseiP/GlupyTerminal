@@ -66,17 +66,26 @@ static class TradeData
     static int savedSeed;
     static string savedSeedDay = "";
     internal static string SeedSource = "";
+    // 客户端内存里的种子换天后不会自己清：记下它是哪天给的，过了 23:00 还没重新开过店就不当今天的用
+    static int liveSeed;
+    static string liveSeedDay = "";
+    // 刚开过一次店（服务器刚给过种子）：哪怕数值没变也算今天的
+    internal static void SeedOpened()
+    {
+        try { liveSeed = ὠὭὪὣὠὣὭὭὭὨὭ.ὣὥὩὡὢὣὨὮὦὠὦ; liveSeedDay = ServerNow().ToString("yyyy-MM-dd"); } catch { }
+    }
     internal static int ShopSeed()
     {
         int live = ὠὭὪὣὠὣὭὭὭὨὭ.ὣὥὩὡὢὣὨὮὦὠὦ;
         string day = ServerNow().ToString("yyyy-MM-dd");
-        if (live != 0)
+        if (live != liveSeed) { liveSeed = live; liveSeedDay = day; }
+        if (live != 0 && liveSeedDay == day)
         {
             SeedSource = "商店";
             if (live != savedSeed || day != savedSeedDay)
             {
                 savedSeed = live; savedSeedDay = day;
-                try { if (seedFile != null) File.WriteAllText(seedFile, JsonConvert.SerializeObject(new { day, seed = live })); } catch { }
+                try { if (seedFile != null) Publish(seedFile, JsonConvert.SerializeObject(new { day, seed = live })); } catch { }
             }
             return live;
         }
@@ -157,6 +166,8 @@ static class TradeData
     internal static long ProductKey(int shop, int product) { return (long)shop * 100000000L + product; }
 
     static long CrystalNow() { try { return ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(ὬὢὩὮὠὫὨὨὦὦὥ.Catalyst); } catch { return -1; } }   // 天赋神药现有数量，终端算料理做满用
+
+    static long GoldNow() { try { return ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(ὬὢὩὮὠὫὨὨὦὦὥ.Gold); } catch { return -1; } }
 
     static Dictionary<string, int> TableDupes() { lock (Dupes) return new Dictionary<string, int>(Dupes); }
 
@@ -510,7 +521,7 @@ static class TradeData
 
         return new
         {
-            kind = "trade-data", schema = Schema, talents, tableDupes = TableDupes(), crystal = CrystalNow(), generator = GearAssistant.AssistantVersion, client = ClientLock.Mvid,
+            kind = "trade-data", schema = Schema, talents, tableDupes = TableDupes(), crystal = CrystalNow(), gold = GoldNow(), generator = GearAssistant.AssistantVersion, client = ClientLock.Mvid,
             at = DateTime.UtcNow.ToString("o"), serverNow = serverNow.ToString("yyyy-MM-ddTHH:mm:ss"), serverDay = day, serverDate = serverNow.ToString("yyyy-MM-dd"),
             seed, seedKnown = seed != 0, seedSource = SeedSource, formulaCheck,
             packs = packs.Values.ToArray(), shops = shopOut, sell = sellOut, products = productOut, recipes = recipeOut, mapRewards = mapOut, absorbRewards = absorbOut, packDbs, stealNpcs = stealOut, favorites = favoriteOut,

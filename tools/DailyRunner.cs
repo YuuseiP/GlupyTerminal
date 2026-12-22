@@ -486,7 +486,7 @@ public sealed partial class GearAssistant
                     if (block == BlockBattle) tradeDrainStart = 0f;   // 战斗交给跑商自己等，不计时
                     else if (tradeDrainStart <= 0f) tradeDrainStart = Time.realtimeSinceStartup;
                     if (tradeDrainStart <= 0f || Time.realtimeSinceStartup - tradeDrainStart < 300f) block = "";
-                    else { TradeSay("一键日常等跑商收尾超过 5 分钟，丢下它"); tradeRunning = false; tradeStopAsked = false; tradeFinishing = false; tradeTask = null; craftWatch = false; tradeDrainStart = 0f; block = "跑商收尾超时"; }
+                    else { TradeSay("一键日常等跑商收尾超过 5 分钟，丢下它"); MapStopWalk(); tradeRunning = TradeBusy = tradeForceStop = false; tradeStopAsked = false; tradeFinishing = false; tradeTask = null; craftWatch = false; tradeDrainStart = 0f; block = "跑商收尾超时"; }
                 }
                 else tradeDrainStart = 0f;
                 if (block == BlockBattle && BgAny())

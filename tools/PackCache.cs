@@ -13,7 +13,7 @@ using UnityEngine;
 // 账号没拥有的卡带（未解锁）不扫、不打开、不进去。账号进度（已开多少、调查过没有、天赋次数）不进缓存，每次实时读（不用开库）。
 static class PackCache
 {
-    const int Schema = 1;
+    const int Schema = 3;   // 3（12-22）：每张图加 ways（传送点编号）； 2（助手 0.1.37）：加 shops（店 → 商人 NPC）、吸收物品的 exp（按掉落概率算的期望数量）
     const double MaxAgeDays = 7;
     internal static string Dir;                       // captures/account/pack-cache（TradeData.Poll / 助手启动时设）
     static readonly Dictionary<int, JObject> memory = new Dictionary<int, JObject>();
@@ -110,11 +110,21 @@ static class PackCache
         try
         {
             string path = FileOf(pack);
-            if (path != null) { Directory.CreateDirectory(Dir); File.WriteAllText(path + ".tmp", scanned.ToString(Newtonsoft.Json.Formatting.None)); if (File.Exists(path)) File.Delete(path); File.Move(path + ".tmp", path); }
+            if (path != null) { Directory.CreateDirectory(Dir); File.WriteAllText(path + ".tmp", scanned.ToString(Newtonsoft.Json.Formatting.None)); AccountSnapshot.ReplaceFile(path + ".tmp", path); }
         }
         catch { }
         why = "";
         return scanned;
+    }
+
+    // 开这家店的商人（NPC 编号），没有 / 还没扫到返回 0。不调游戏的查商人函数：它对别的卡带会直接读没打开的库、查不到就弹错误窗
+    internal static int ShopNpc(int pack, int shop)
+    {
+        JObject e;
+        if (!memory.TryGetValue(pack, out e)) { string why; e = Peek(pack, out why); }
+        var list = e == null ? null : e["shops"] as JArray;
+        if (list != null) foreach (JArray x in list) if ((int)x[0] == shop) return (int)x[1];
+        return 0;
     }
 
     // 表在不在：用游戏会抛异常的查询重载（不会的那个重载 prepare 失败直接弹错误窗，ὢὯὦὦὩὩὦὠὩὡὭ.cs:33-37）。库必须已开着
@@ -164,14 +174,19 @@ static class PackCache
                     if (g.Type == 1) normal++; else hidden++;
                     RewardGroupTable rg;
                     if (!groupsCommon.TryGetValue(g.RewardGroupId, out rg)) continue;
+                    // 一个宝箱按 Ratio 随机出一种（DropCount 次），不是全给：期望 = 数量 × 概率
+                    double ratioSum = 0;
+                    for (int i = 0; i < rg.Ratio.Count; i++) ratioSum += Math.Max(0, rg.Ratio[i]);
                     for (int i = 0; i < rg.ItemId.Count; i++)
                     {
                         int type = i < rg.ItemType.Count ? rg.ItemType[i] : 0;
                         if (type != 5 && type != 8) continue;
+                        double chance = ratioSum > 0 ? (i < rg.Ratio.Count ? Math.Max(0, rg.Ratio[i]) : 0) / ratioSum * Math.Max(1, rg.DropCount) : 1;
                         long k = (long)type << 32 | (uint)rg.ItemId[i];
                         JObject it;
-                        if (!gains.TryGetValue(k, out it)) gains[k] = it = new JObject { { "type", type }, { "id", rg.ItemId[i] }, { "name", TradeData.ItemName(type, rg.ItemId[i]) }, { "boxes", 0 }, { "count", 0 } };
+                        if (!gains.TryGetValue(k, out it)) gains[k] = it = new JObject { { "type", type }, { "id", rg.ItemId[i] }, { "name", TradeData.ItemName(type, rg.ItemId[i]) }, { "boxes", 0 }, { "count", 0 }, { "exp", 0.0 } };
                         it["boxes"] = (int)it["boxes"] + 1;
+                        it["exp"] = Math.Round((double)it["exp"] + chance * (i < rg.ItemCount.Count ? rg.ItemCount[i] : 0), 2);
                         it["count"] = Math.Max((int)it["count"], i < rg.ItemCount.Count ? rg.ItemCount[i] : 0);
                     }
                 }
@@ -184,8 +199,17 @@ static class PackCache
 
         // 偷窃：FieldNpcTable 里带偷窃天赋组的 NPC（groups = 它自己的偷窃天赋组，跑商偷窃步骤用）
         var npcs = hasNpc ? ὪὯὥὤὭὧὭὢὦὭὥ.ὤὬὬὦὫὮὠὤὦὥὬ<Proto.Design.pack1.FieldNpcTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, "FieldNpcTable", packId) : null;
+        // 商店：交互类型 3（Shop）的 NPC，[店编号, NPC 编号]；同一家店有几个商人时取第一个（同游戏查商人的函数）
+        var shops = new JArray();
         if (npcs != null)
         {
+            var seenShops = new HashSet<int>();
+            foreach (var n in npcs)
+            {
+                if (n == null) continue;
+                for (int i = 0; i < n.InteractionList.Count && i < n.InteractionValue.Count; i++)
+                    if (n.InteractionList[i] == 3 && n.InteractionValue[i] > 0 && seenShops.Add(n.InteractionValue[i])) shops.Add(new JArray(n.InteractionValue[i], n.Id));
+            }
             var thieves = npcs.Where(n => n != null && n.TalentSkillGroupList.Any(stealGroups.Contains)).GroupBy(n => n.Id).Select(g => g.First()).ToList();
             if (thieves.Count > 0)
                 steal.Add(new JObject { { "packId", packId }, { "npcs", new JArray(thieves.Select(n => (object)new JObject {
@@ -203,6 +227,18 @@ static class PackCache
         {
             var rows = ὪὯὥὤὭὧὭὢὦὭὥ.ὤὬὬὦὫὮὠὤὦὥὬ<Proto.Design.pack1.FieldResearchObjectTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, "FieldResearchObjectTable", packId);
             if (rows != null) foreach (var r in rows) if (r != null && !researchById.ContainsKey(r.Id)) researchById[r.Id] = r;
+        }
+        var ways = new Dictionary<int, List<int>>();
+        if (HasTable(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, packId, "FieldWaypointTable"))
+        {
+            var rows = ὪὯὥὤὭὧὭὢὦὭὥ.ὤὬὬὦὫὮὠὤὦὥὬ<Proto.Design.pack1.FieldWaypointTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, "FieldWaypointTable", packId);
+            if (rows != null) foreach (var w in rows)
+                {
+                    if (w == null) continue;
+                    List<int> ids;
+                    if (!ways.TryGetValue(w.MapId, out ids)) ways[w.MapId] = ids = new List<int>();
+                    if (!ids.Contains(w.Id)) ids.Add(w.Id);
+                }
         }
         foreach (int mapId in mapIds.OrderBy(x => x))
         {
@@ -230,13 +266,13 @@ static class PackCache
                     research.Add(new JArray(r.Id, kind == ὨὬὮὧὩὬὤὢὠὪὢ.Special ? 1 : 0));
                 }
             if (chests.Count + once.Count + research.Count == 0) continue;
-            mapsOut[mapId.ToString()] = new JObject { { "chests", chests }, { "once", once }, { "research", research } };
+            mapsOut[mapId.ToString()] = new JObject { { "chests", chests }, { "once", once }, { "research", research }, { "ways", new JArray(ways.ContainsKey(mapId) ? ways[mapId].ToArray() : new int[0]) } };
         }
-        return new JObject { { "schema", Schema }, { "absorb", absorb }, { "steal", steal }, { "maps", mapsOut } };
+        return new JObject { { "schema", Schema }, { "absorb", absorb }, { "steal", steal }, { "shops", shops }, { "maps", mapsOut } };
     }
 
     // ---------- 账号进度（不开库，实时读） ----------
-    // 返回 [宝箱已开, 宝箱总数, 一次性已拿, 一次性总数]；这张图没结构返回 null。
+    // 返回 [宝箱已开, 宝箱总数, 一次性已拿, 一次性总数, 传送点已激活, 传送点总数]；这张图没结构返回 null。
     // 已开 / 已拿只在当前卡带可读（readOpen）：别的卡带的这份数据要游戏发 FieldObjectPreviewRequest 才有（世界地图预览），助手不发请求，
     // 读到的是空表、恒为 0（冷审高 1）。readOpen = false 时已开 / 已拿返回 -1，由调用方沿用上次在那张卡带里读到的
     internal static int[] Progress(JObject entry, int pack, int map, bool readOpen)
@@ -248,7 +284,9 @@ static class PackCache
         foreach (JArray c in m["chests"]) { if (readOpen) { var got = ὪὥὯὫὧὤὫὨὯὫὮ.ὥὮὬὮὧὠὡὧὦὩὬ(pack, (int)c[0]); co += got == null ? 0 : got.Count; } ct += (int)c[2]; }
         foreach (JArray o in m["once"]) { if (readOpen) { var got = ὪὥὯὫὧὤὫὨὯὫὮ.ὥὮὬὮὧὠὡὧὦὩὬ(pack, (int)o[0]); oo += got == null ? 0 : got.Count; } ot += (int)o[1]; }
         foreach (JArray r in m["research"]) { if (readOpen && ὪὮὣὫὮὮὣὩὥὯὠ.ὢὮὥὩὥὬὫὥὥὪὨ(pack, (int)r[0])) oo++; ot++; }
-        return readOpen ? new[] { co, ct, oo, ot } : new[] { -1, ct, -1, ot };
+        int wo = 0, wt = 0;
+        foreach (var w in (m["ways"] as JArray) ?? new JArray()) { wt++; if (readOpen && ὪὮὣὫὮὮὣὩὥὯὠ.ὨὬὪὩὨὬὫὦὨὣὢ((int)w)) wo++; }
+        return readOpen ? new[] { co, ct, oo, ot, wo, wt } : new[] { -1, ct, -1, ot, -1, wt };
     }
 
     internal static JObject Stats(IEnumerable<int> packs)

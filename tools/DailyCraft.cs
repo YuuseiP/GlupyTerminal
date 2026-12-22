@@ -1101,7 +1101,8 @@ public sealed partial class GearAssistant
                 if (now >= nextCraftPlanRead) { nextCraftPlanRead = now + 3f; LoadCraftPlan(false); }
                 if (now >= nextCraftStatus) { nextCraftStatus = now + (craftRunning ? 1f : 5f); WriteCraftStatus(); }
                 // 一键日常中途停下 / 出错时制作那一项的 IEnumerator 不会走到复位那一行：没人在制作就复位提示旁观
-                if (craftWatch && !craftRunning && !(dailyRunning && dailyCurrent != null && dailyCurrent.Id == "craftweekly"))
+                // 跑商 / 跑图也用这套旁观（craftNotices、craftPaidPopup），它在跑时不能清（清了付费检查就失效）
+                if (craftWatch && !craftRunning && !tradeRunning && !(dailyRunning && dailyCurrent != null && dailyCurrent.Id == "craftweekly"))
                 {
                     craftWatch = false;
                     lock (craftNotices) craftNotices.Clear();

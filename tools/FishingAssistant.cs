@@ -205,6 +205,7 @@ public sealed class FishingAssistant : MonoBehaviour
 
     void Begin()
     {
+        if (GearAssistant.TradeBusy) { warn = "跑商 / 跑图正在进行，自动钓鱼没开"; log.LogInfo(warn); return; }
         active = true;
         warn = "";
         castTries = 0;

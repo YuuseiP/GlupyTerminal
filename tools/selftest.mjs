@@ -1360,7 +1360,7 @@ guard('卡带库自动读取', () => {
   // 随机价种子只由服务器在开商店时给：按服务器日期存档，同日重开沿用
   if (!/shop-seed\.json/.test(data) || !/savedSeedDay == day/.test(data)) problems.push('当天种子没有存档沿用');
   if (!/'PackCache\.cs'/.test(read('tools/snapshot.ps1'))) problems.push('PackCache.cs 没加进编译清单');
-  if (!/return readOpen \? new\[\] \{ co, ct, oo, ot \} : new\[\] \{ -1, ct, -1, ot \};/.test(cache)) problems.push('别的卡带的已开 / 已拿不该读（不发请求读到的是空表），要返回 -1 沿用旧值');
+  if (!/return readOpen \? new\[\] \{ co, ct, oo, ot, wo, wt \} : new\[\] \{ -1, ct, -1, ot, -1, wt \};/.test(cache)) problems.push('别的卡带的已开 / 已拿 / 已激活传送点不该读（不发请求读到的是空表），要返回 -1 沿用旧值');
   if (!/PackCache\.Progress\(entry, pack, map, current\)/.test(map) || !/"openKnown"\] == false\) return -1;/.test(map)) problems.push('跑图进度没区分当前卡带 / 别的卡带的已开数（会用 0 覆盖真实进度）');
   if ((cache.match(/HasTable\(/g) ?? []).length < 5) problems.push('扫描前没探测表在不在（缺表时游戏查询会弹窗）');
   if (/ὯὫὭὩὩὠὯὣὨὧὤ/.test(cache.replace(/\/\/.*$/gm, ''))) problems.push('还在用会断言的调查表单行查询');
@@ -1558,7 +1558,7 @@ guard('跑商', () => {
   if (ab.gaps.length !== 1 || ab.gaps[0].short !== 8 || ab.packs[0]?.packId !== 1 || ab.packs[0]?.covers.length !== 1) problems.push(`吸收推荐算错：${JSON.stringify([ab.gaps, ab.packs.map(p => [p.packId, p.covers.length])])}`);
   if (!TR.mapMaterials(da)[0]?.maps.some(m => m.items.some(x => x.acquire.includes('吸收')))) problems.push('各图材料没并进吸收物件');
   const pl = TR.plan({ cook: { on: true }, crystalFloor: '12' });
-  if (pl.kind !== 'trade-plan' || pl.cook.max !== 0 || pl.cook.reserve !== 1 || pl.cook.on !== true || pl.crystalFloor !== 12 || pl.sell !== true || pl.buy.on !== false || pl.buy.takeover !== 1 || pl.buy.potion !== 1) problems.push(`跑商设置补默认值错：${JSON.stringify(pl)}`);
+  if (pl.kind !== 'trade-plan' || pl.cook.max !== 0 || pl.cook.reserve !== 1 || pl.cook.on !== true || pl.crystalFloor !== 12 || pl.talentUp !== 1 || TR.plan({ talentUp: 0 }).talentUp !== 0 || pl.sell !== true || pl.buy.on !== false || pl.buy.takeover !== 1 || pl.buy.potion !== 1) problems.push(`跑商设置补默认值错：${JSON.stringify(pl)}`);
   // 采购单（12-19）：同一食材三家店，今天价 80 / 90 / 120、限购 5 / 3 / 10；料理缺 7 → 最便宜那家买满 5，再去第二便宜那家买 2，最贵那家不去
   const offers = [
     { shop: 3, product: 31, itemId: 7001, unit: 1, price: 100, rate: 120, left: 10 },
@@ -1578,7 +1578,7 @@ guard('跑商', () => {
   const sd = JSON.parse(fs.readFileSync(path.join(ROOT, 'captures', 'test', 'trade-data.sample.json'), 'utf8'));
   const tl = TR.talents(sd);
   if (!sd.talents) problems.push('样例数据里没有 talents');
-  else if (!tl.known || tl.rows.length !== 3 || !/示例法师.*手动升级.*材料还不够/.test(tl.advice[0]?.text) || !tl.advice.some(a => /用不了：没有 示例盗贼/.test(a.text)) || !tl.advice.some(a => /10% → 20%.*出处未核实/.test(a.text))) problems.push(`天赋体检建议错：${JSON.stringify(tl.advice)}`);
+  else if (!tl.known || tl.rows.length !== 3 || !/示例法师.*材料还不够.*自动升级/.test(tl.advice[0]?.text) || !tl.advice.some(a => /用不了：没有 示例盗贼/.test(a.text)) || !tl.advice.some(a => /10% → 20%.*出处未核实/.test(a.text))) problems.push(`天赋体检建议错：${JSON.stringify(tl.advice)}`);
   if (TR.talents({}).known) problems.push('没有 talents 时不该当成已体检');
   // 同一个商品 Id 出现在两家店（12-19 实机：游戏表第 0 列不是唯一 id，按 Id 建字典会撞键丢整张表）：两家都要算进采购单
   const dupOffers = [{ shop: 101, product: 1, itemId: 8001, unit: 1, price: 40, rate: 104, left: 50 }, { shop: 108, product: 1, itemId: 8001, unit: 1, price: 40, rate: 90, left: 50 }];
@@ -1659,8 +1659,28 @@ guard('跑商', () => {
     const order = TR.mapOrder([m(1, 11, 3), m(1, 12, 0), m(2, 21, -1), m(3, 31, 5, true), m(2, 22, 9), m(1, 13, 8), { ...m(4, 41, 7), open: false }]).map(x => x.name);
     const want = ['3-31', '2-21', '2-22', '1-13', '1-11'];
     if (JSON.stringify(order) !== JSON.stringify(want)) problems.push(`跑图顺序不对：${JSON.stringify(order)}，应为 ${JSON.stringify(want)}`);
+    // 12-22：有价值时最值钱的几张（= 今天剩的吸收次数）排最前，其余再按卡带归拢
+    const v = (pack, map, value) => ({ ...m(pack, map, 5), value });
+    const byValue = TR.mapOrder([v(1, 11, 100), v(1, 12, 900), v(2, 21, 800), v(2, 22, 50), v(3, 31, 700)], 2).map(x => x.name);
+    if (JSON.stringify(byValue) !== JSON.stringify(['1-12', '2-21', '3-31', '1-11', '2-22'])) problems.push(`按价值排的跑图顺序不对：${JSON.stringify(byValue)}`);
+    // 12-22：按账号的吸收次数定今天跑几张。满级三个角色 / 只有一个一级 / 一个都没有 / 最后一天 / 关掉走过去开
+    const q = (left, uses, daily, days, walk) => { const r = TR.mapQuota({ left, uses, daily, days, walk }); return [r.absorb, r.future, r.walk, r.later].join(','); };
+    for (const [got, exp] of [[q(79, 21, 21, 6), '21,58,0,58'], [q(79, 3, 3, 6), '3,18,9,67'], [q(79, 0, 0, 6), '0,0,12,67'], [q(50, 7, 7, 0), '7,0,43,0'], [q(79, 3, 3, 6, 0), '3,18,0,76'], [q(5, 21, 21, 6), '5,0,0,0'], [q(0, 21, 21, 6), '0,0,0,0']])
+      if (got !== exp) problems.push(`跑图配额不对：${got}，应为 ${exp}`);
+    {
+      // 每天照配额跑，周重置前一定跑完（吸收 + 走过去开），也不会有哪天比第一天多走
+      for (const daily of [0, 3, 6, 7, 14, 21]) {
+        let left = 79, first = -1;
+        for (let days = 6; days >= 0; days--) { const r = TR.mapQuota({ left, uses: daily, daily, days }); if (first < 0) first = r.walk; if (r.walk > first) problems.push(`每天吸收 ${daily} 次：剩 ${days} 天时要走 ${r.walk} 张，比第一天 ${first} 多`); left -= r.absorb + r.walk; }
+        if (left !== 0) problems.push(`每天吸收 ${daily} 次：一周后还剩 ${left} 张没跑`);
+      }
+      const o = TR.mapOrder([v(1, 11, 900), v(1, 12, 800), v(2, 21, 700), v(2, 22, 600), v(3, 31, 500), v(3, 32, 0)], TR.mapQuota({ left: 5, uses: 1, daily: 1, days: 1 })).map(x => x.name);
+      if (JSON.stringify(o) !== JSON.stringify(['1-11', '2-21', '2-22', '3-32', '1-12', '3-31'])) problems.push(`按配额排的跑图顺序不对：${JSON.stringify(o)}`);
+    }
+    const cs = fs.readFileSync(path.join(ROOT, 'tools', 'MapRun.cs'), 'utf8');
+    if (!cs.includes('q.Future = (int)Math.Min(rest, (long)q.Days * q.Daily);') || !cs.includes('(rest - q.Future + q.Days) / (q.Days + 1)')) problems.push('插件 MapQuotaOf 的算法和终端 mapQuota 对不上了，两边一起改');
     const pm = TR.plan({});
-    if (pm.map?.on !== false || pm.map?.walk !== 1 || pm.map?.collect !== 1 || pm.map?.talents !== 1 || pm.map?.max !== 0) problems.push(`trade-plan 跑图默认值不对：${JSON.stringify(pm.map)}`);
+    if (pm.map?.on !== false || pm.map?.walk !== 1 || pm.map?.collect !== 1 || pm.map?.talents !== 1 || pm.map?.way !== 1 || pm.map?.speed !== 1 || pm.map?.hide !== 1 || pm.map?.spread !== 1 || pm.map?.max !== 0) problems.push(`trade-plan 跑图默认值不对：${JSON.stringify(pm.map)}`);
   }
   const text = JSON.stringify([TR.today(rd, {}).income, TR.recipes(rd).map(x => x.profit)]);
   /NaN/.test(text) ? fail('跑商真实数据算出 NaN') : ok(`跑商真实数据：出售 ${rd.sell?.length ?? 0} 行、商品 ${rd.products?.length ?? 0}、料理 ${rd.recipes?.length ?? 0}、种子${rd.seedKnown ? '已读到' : '未读到'}`);

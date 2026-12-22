@@ -31,7 +31,7 @@ public sealed partial class GearAssistant
         return names.ToArray();
     }
     const int WindowId = 0x47524C46;
-    internal const string AssistantVersion = "0.1.36";   // 页脚、心跳、版本守卫弹窗都用这个（0.0.1 = 首个公开版，内部开发版号到 0.6.12 为止）
+    internal const string AssistantVersion = "0.1.37";   // 页脚、心跳、版本守卫弹窗都用这个（0.0.1 = 首个公开版，内部开发版号到 0.6.12 为止）
     const float TitleHeight = 38f, FooterHeight = 18f, MinWidth = 420f, MinHeight = 320f;
 
     int tab = TabHome;

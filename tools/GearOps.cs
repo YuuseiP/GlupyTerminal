@@ -322,6 +322,7 @@ public sealed partial class GearAssistant
     // ---------- 执行 ----------
     void StartOps(int mode)
     {
+        if (tradeRunning) { opsStatus = "没开始：跑商正在进行"; opsLevel = 1; return; }
         if (craftRunning) { opsStatus = "没开始：" + CraftPlanBlockText; opsLevel = 1; return; }   // F10「按锻造清单制作」在跑（DailyCraft.cs）
         StartOpsWith(mode, PlanWorks(mode), mode == 1 ? "玩家确认「强化 + 精炼」" : "玩家确认「分解」");
     }

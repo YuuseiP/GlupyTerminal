@@ -9,7 +9,7 @@ using Proto.Design.common;
 using Proto.Net;
 using UnityEngine;
 
-// 跑图（助手 0.1.29 起，trade-daily-plan.md §4、§4.1、§4.2；共享笔记 map-objects.md、map-talents.md）。全部未实机验证。
+// 跑图（助手 0.1.29 起，trade-daily-plan.md §4、§4.1、§4.2；共享笔记 map-objects.md、map-talents.md）。
 // 范围：公共库 MapRewardTable 里能出食物 / 材料的图（全部卡带都能读，不用进卡带）。
 // 进度：卡带自己的库只在进过那张卡带后才开着，所以按图的细数（每周宝箱组「已开 / 总数」、野外奖励怪「已清 / 总数」、一次性物件「已拿 / 总数」）
 //   只在当前卡带里读，用游戏地图界面自己的统计函数 MapUI.GetRegenRewardInfos / GetOnceRewardInfos（MapRewardInfoPopupUI 同一份），
@@ -24,7 +24,7 @@ using UnityEngine;
 // 打断：等待都走 TradeWait（战斗 / 剧情先等完，确认窗不按、整轮停）；导航失败码 9504 / 5300053 / 9510 / 1500198 记日志、跳到下一个物件 / 下一张图。
 public sealed partial class GearAssistant
 {
-    const int TalentOverwhelm = 3, TalentSummon = 20;
+    const int TalentOverwhelm = 3, TalentSummon = 20, TalentResearch = 6;
     static readonly int[] MapNavFailCodes = { 9504, 5300053, 9510, 1500198 };
 
     sealed class MapTarget
@@ -33,6 +33,7 @@ public sealed partial class GearAssistant
         public string PackName = "", Name = "";
         public HashSet<int> Items = new HashSet<int>();
         public bool Gap;
+        public double Value;   // 全部没开时吸收一次值多少金币：宝箱里食物 / 材料的期望数量 × 出售日价
     }
 
     string mapProgressPath;
@@ -47,6 +48,8 @@ public sealed partial class GearAssistant
 
     static string MapWeek()
     {
+        // 没登录 / 没进大厅不问：游戏算重置时间要读配置表，表没开会弹错误窗
+        if (!TradeData.GameReady() || !LoggedIn()) return "";
         try
         {
             var t = ὥὠὧὣὧὬὮὢὨὢὭ.ὡὡὫὣὢὯὣὬὭὭὤ.GetWeeklyResetTime();
@@ -80,7 +83,8 @@ public sealed partial class GearAssistant
     {
         var e = MapEntry(pack, map);
         if (e == null || (bool?)e["openKnown"] == false) return -1;   // 没在那张卡带里读过已开多少：当作不知道（排序时当剩很多）
-        return Math.Max(0, (int)e["chestTotal"] - (int)e["chestOpen"]) + Math.Max(0, (int)e["monTotal"] - (int)e["monDone"]) + Math.Max(0, (int)e["onceTotal"] - (int)e["onceDone"]);
+        return Math.Max(0, (int)e["chestTotal"] - (int)e["chestOpen"]) + Math.Max(0, (int)e["monTotal"] - (int)e["monDone"]) + Math.Max(0, (int)e["onceTotal"] - (int)e["onceDone"])
+            + Math.Max(0, ((int?)e["wayTotal"] ?? 0) - ((int?)e["wayDone"] ?? 0));
     }
 
     // ---------- 有材料的图（公共库，全部卡带） ----------
@@ -120,6 +124,9 @@ public sealed partial class GearAssistant
             }
             foreach (int id in items) t.Items.Add(id);
         }
+        var priceOf = new Dictionary<long, double>();
+        foreach (var r in TradeData.Rows<SellItemTable>("SellItemTable"))
+            if (r.PremiumPriceType == 1 && r.ElementType != 10) { long k = (long)r.ElementType << 32 | (uint)r.ElementId; if (!priceOf.ContainsKey(k)) priceOf[k] = TradeSellHigh(r); }
         // 卡带设计缓存里扫出来的图（吸收宝箱能出食物 / 材料的）补进来：地图奖励表里没列、要扫卡带库才知道的图
         foreach (var e in PackCache.Cached())
         {
@@ -141,6 +148,12 @@ public sealed partial class GearAssistant
                     list.Add(t);
                 }
                 foreach (int id in ids) t.Items.Add(id);
+                t.Value = 0;
+                foreach (var x in (JArray)a["items"])
+                {
+                    double each;
+                    if (priceOf.TryGetValue((long)((int?)x["type"] ?? 0) << 32 | (uint)((int?)x["id"] ?? 0), out each)) t.Value += ((double?)x["exp"] ?? 0) * each;
+                }
             }
         }
         mapTargetsCache = list;
@@ -148,23 +161,108 @@ public sealed partial class GearAssistant
         return list;
     }
 
+    // 能跑图的卡带：开放了，剧情也打完了（没打完的门没开、走动会触发剧情）
     static bool MapPackOpen(int pack)
     {
-        return TradePackMovable(pack);
+        return TradePackMovable(pack) && TradePackStory(pack) == 0;
     }
 
-    // 跑的顺序（终端 bd2-trade.js mapOrder 同一套）：① 出料理缺口素材的图在前；② 本周剩得多的在前（没读到过的当剩很多，先去看）；
-    // ③ 按卡带归拢（卡带的先后 = 它最靠前那张图的先后），少来回切卡带；本周已经拿完的不跑
-    List<MapTarget> MapOrder(List<MapTarget> targets)
+    // 这张图现在去值多少：全部宝箱的价值 × 本周还没开的比例（没读到过的当全没开），出料理缺口素材的 ×1.5
+    long MapScore(MapTarget t)
     {
-        var rank = new Dictionary<MapTarget, int>();
-        var sorted = targets.Select(t => new { t, left = MapLeft(t.Pack, t.Map) })
+        double part = 1;
+        var e = MapEntry(t.Pack, t.Map);
+        if (e != null && (bool?)e["openKnown"] != false && (int)e["chestTotal"] > 0) part = Math.Max(0, (int)e["chestTotal"] - (int)e["chestOpen"]) / (double)(int)e["chestTotal"];
+        return (long)Math.Round(t.Value * part * (t.Gap ? 1.5 : 1));
+    }
+
+    // 今天还能吸收几次（没体检过 / 没有吸收角色 = 0）
+    int MapAbsorbLeft() { return MapUsesLeft(TalentAbsorb); }
+
+    // 这种天赋今天还能用几次：只算账号里有、能用的角色各自剩的次数，再按天赋神药（扣掉保留的）够用几次封顶。没有角色 = 0
+    int MapUsesLeft(int type)
+    {
+        TradeTalent.Entry e;
+        if (tradeTalents == null || !tradeTalents.TryGetValue(type, out e)) return 0;
+        long money = TradeCrystal();
+        bool known = money >= 0;
+        money = Math.Max(0, money - Math.Max(0, TradeNum("crystalFloor", 0)));
+        int total = 0;
+        foreach (var row in e.Counted.OrderBy(x => x.CatalystValue))
+        {
+            long n = Math.Max(0, TradeTalent.LeftOf(row));
+            if (known && row.CatalystValue > 0) { n = Math.Min(n, money / row.CatalystValue); money -= n * row.CatalystValue; }
+            total += (int)n;
+        }
+        return total;
+    }
+
+    // ---------- 今天跑几张：按这个账号的吸收次数算（主人 12-22：缺五星角色的号次数少，要动态调整） ----------
+    // 有宝箱的图 left 张：今天吸收 absorb 张；future 张留给周重置前后面 days 天的吸收（每天 daily 次）；
+    // 还排不下的只能走过去开，平摊到今天和后面每天，今天走 walk 张；later = 今天不跑的。终端 bd2-trade.js mapQuota 同一套，改一边要改另一边
+    sealed class MapQuota { public int Left, Absorb, Future, Walk, Later, Daily, Days; }
+    static MapQuota MapQuotaOf(int left, int uses, int daily, int days, bool walkOn)
+    {
+        var q = new MapQuota { Left = left, Daily = Math.Max(0, daily), Days = Math.Max(0, days) };
+        q.Absorb = Math.Min(left, Math.Max(0, uses));
+        int rest = left - q.Absorb;
+        q.Future = (int)Math.Min(rest, (long)q.Days * q.Daily);
+        q.Walk = walkOn ? (rest - q.Future + q.Days) / (q.Days + 1) : 0;
+        q.Later = rest - q.Walk;
+        return q;
+    }
+
+    // 周重置前，今天之后还有几整天；读不到 = 0（当最后一天，全部今天跑）
+    int MapDaysAfter()
+    {
+        try { return Math.Max(0, (int)Math.Floor((ὥὠὧὣὧὬὮὢὨὢὭ.ὡὡὫὣὢὯὣὬὭὭὤ.GetWeeklyResetTime() - TradeServerNow()).TotalDays)); }
+        catch { return 0; }
+    }
+
+    // 试走（trade-plan.json map.dry = 1，页面上没有）：只走到图里，不召集 / 压制 / 吸收 / 拾取，不耗本周的宝箱。测找路和躲怪用（主人 12-22：宝箱测一张少一张）
+    bool MapDry() { return TradeNum("map.dry", 0) != 0; }
+
+    MapQuota MapToday(int left)
+    {
+        if (MapDry()) return new MapQuota { Left = left, Walk = left };
+        bool talents = TradeNum("map.talents", 1) != 0, spread = TradeNum("map.spread", 1) != 0;
+        TradeTalent.Entry e;
+        int daily = talents && tradeTalents != null && tradeTalents.TryGetValue(TalentAbsorb, out e) ? e.DailyLimit : 0;
+        return MapQuotaOf(left, talents ? MapAbsorbLeft() : 0, daily, spread ? MapDaysAfter() : 0, TradeNum("map.walk", 1) != 0 && TradeNum("map.collect", 1) != 0);
+    }
+    MapQuota mapQuota;                                        // 最近一次排的
+    readonly HashSet<MapTarget> mapLater = new HashSet<MapTarget>();   // 今天不跑的
+    readonly HashSet<int> mapTodo = new HashSet<int>();       // 今天要跑、还没跑到的图（召集 / 压制先留给它们）
+
+    // 跑的顺序（终端 bd2-trade.js mapOrder 同一套，改一边要改另一边）：本周拿完的不跑；按价值从高到低，
+    // 再按料理缺口、本周剩得多的（没读到过的当剩很多）。吸收每天只有几次，所以最前面 = 最值钱的几张（张数 = 今天剩的吸收次数），
+    // 后面是其余的；两段里面各自按卡带归拢（卡带的先后 = 它最靠前那张图的先后），少来回切卡带
+    List<MapTarget> MapOrder(List<MapTarget> targets, bool plan = false)
+    {
+        var sorted = targets.Select(t => new { t, left = MapLeft(t.Pack, t.Map), score = MapScore(t) })
             .Where(x => x.left != 0)
-            .OrderByDescending(x => x.t.Gap).ThenByDescending(x => x.left < 0 ? int.MaxValue : x.left).ThenBy(x => x.t.Pack).ThenBy(x => x.t.Map).Select(x => x.t).ToList();
-        for (int i = 0; i < sorted.Count; i++) rank[sorted[i]] = i;
-        var packFirst = new Dictionary<int, int>();
-        foreach (var t in sorted) if (!packFirst.ContainsKey(t.Pack)) packFirst[t.Pack] = rank[t];
-        return sorted.OrderBy(t => packFirst[t.Pack]).ThenBy(t => rank[t]).ToList();
+            .OrderByDescending(x => x.score).ThenByDescending(x => x.t.Gap).ThenByDescending(x => x.left < 0 ? int.MaxValue : x.left).ThenBy(x => x.t.Pack).ThenBy(x => x.t.Map).ToList();
+        int valued = sorted.Count(x => x.score > 0);
+        if (plan)
+        {
+            // 最值钱的先吸收，接着的留给后面几天吸收，再往后排不下的今天走过去开一部分；没宝箱的图（怪、一次性、传送点）今天顺路跑
+            var q = mapQuota = MapToday(valued);
+            var list = sorted.Select(x => x.t).ToList();
+            var today = list.Skip(q.Absorb + q.Future).Take(q.Walk).Concat(list.Skip(valued)).ToList();
+            var later = list.Skip(q.Absorb).Take(q.Future).Concat(list.Take(valued).Skip(q.Absorb + q.Future + q.Walk)).ToList();
+            mapLater.Clear();
+            foreach (var t in later) mapLater.Add(t);
+            return MapByPack(list.Take(q.Absorb).ToList()).Concat(MapByPack(today)).Concat(MapByPack(later)).ToList();
+        }
+        int top = Math.Min(MapAbsorbLeft(), valued);
+        return MapByPack(sorted.Take(top).Select(x => x.t).ToList()).Concat(MapByPack(sorted.Skip(top).Select(x => x.t).ToList())).ToList();
+    }
+
+    static List<MapTarget> MapByPack(List<MapTarget> list)
+    {
+        var first = new Dictionary<int, int>();
+        for (int i = 0; i < list.Count; i++) if (!first.ContainsKey(list[i].Pack)) first[list[i].Pack] = i;
+        return list.OrderBy(t => first[t.Pack]).ToList();   // OrderBy 是稳定的：卡带里面保持原顺序
     }
 
     void MapMarkGaps(List<MapTarget> targets)
@@ -227,13 +325,15 @@ public sealed partial class GearAssistant
     void MapRefreshMap(int pack, int map, bool current, JObject entry)
     {
         var old = MapEntry(pack, map);
-        var e = new JObject { { "chestOpen", 0 }, { "chestTotal", 0 }, { "monDone", 0 }, { "monTotal", 0 }, { "onceDone", 0 }, { "onceTotal", 0 }, { "at", DateTime.UtcNow.ToString("o") } };
+        var e = new JObject { { "chestOpen", 0 }, { "chestTotal", 0 }, { "monDone", 0 }, { "monTotal", 0 }, { "onceDone", 0 }, { "onceTotal", 0 }, { "wayDone", 0 }, { "wayTotal", 0 }, { "at", DateTime.UtcNow.ToString("o") } };
         try
         {
             var p = PackCache.Progress(entry, pack, map, current);
             if (p != null)
             {
                 e["chestTotal"] = p[1]; e["onceTotal"] = p[3];
+                // 只有传送点、没有东西拿的图（狩猎场、城镇角落）不专门为传送点去
+                if (p[1] + p[3] > 0 && TradeNum("map.way", 1) != 0) { e["wayTotal"] = p[5]; e["wayDone"] = current ? p[4] : old == null ? 0 : (int?)old["wayDone"] ?? 0; }
                 if (current) { e["chestOpen"] = p[0]; e["onceDone"] = p[2]; e["openKnown"] = true; }
                 else if (old != null && (bool?)old["openKnown"] != false && old["chestOpen"] != null)
                 {
@@ -308,18 +408,19 @@ public sealed partial class GearAssistant
         }
         var targets = MapTargets();
         MapMarkGaps(targets);
-        var order = MapOrder(targets.Where(t => MapPackOpen(t.Pack)).ToList());
+        var order = MapOrder(targets.Where(t => MapPackOpen(t.Pack)).ToList(), true);
         var maps = new JArray();
         foreach (var t in targets.OrderBy(x => x.Pack).ThenBy(x => x.Map))
         {
             var e = MapEntry(t.Pack, t.Map);
             int idx = order.IndexOf(t);
-            maps.Add(new JObject { { "pack", t.Pack }, { "packName", t.PackName }, { "map", t.Map }, { "name", t.Name }, { "gap", t.Gap }, { "open", MapPackOpen(t.Pack) },
-                { "order", idx }, { "progress", e == null ? null : e.DeepClone() }, { "left", MapLeft(t.Pack, t.Map) } });
+            maps.Add(new JObject { { "pack", t.Pack }, { "packName", t.PackName }, { "map", t.Map }, { "name", t.Name }, { "gap", t.Gap }, { "open", MapPackOpen(t.Pack) }, { "story", TradePackStory(t.Pack) },
+                { "order", idx }, { "later", mapLater.Contains(t) }, { "value", MapScore(t) }, { "progress", e == null ? null : e.DeepClone() }, { "left", MapLeft(t.Pack, t.Map) } });
         }
         mapStatus = new JObject { { "week", MapWeek() }, { "maps", maps }, { "packCounts", MapPackCounts() },
             { "packCache", PackCache.Stats(PackCache.AllPacks()) },
             { "talents", new JObject { { "summon", MapTalentJson(TalentSummon) }, { "overwhelm", MapTalentJson(TalentOverwhelm) }, { "absorb", MapTalentJson(TalentAbsorb) } } },
+            { "quota", new JObject { { "left", mapQuota.Left }, { "absorb", mapQuota.Absorb }, { "walk", mapQuota.Walk }, { "future", mapQuota.Future }, { "later", mapQuota.Later }, { "daily", mapQuota.Daily }, { "days", mapQuota.Days } } },
             { "tomorrow", new JArray(mapTomorrow.ToArray()) } };
     }
 
@@ -333,32 +434,52 @@ public sealed partial class GearAssistant
         MapMarkGaps(targets);
         var chosen = TradeInts("map.packs");
         var open = targets.Where(t => MapPackOpen(t.Pack) && (chosen.Count == 0 || chosen.Contains(t.Pack))).ToList();
-        var order = MapOrder(open);
+        var order = MapOrder(open, true);
+        var quota = mapQuota;
+        var later = new HashSet<MapTarget>(mapLater);   // 跑的途中刷新进度会重排，这一轮按开头定的
+        var toAbsorb = new HashSet<MapTarget>(order.Take(quota.Absorb));
+        mapTodo.Clear();
+        foreach (var t in order) if (!later.Contains(t)) mapTodo.Add(t.Map);
         int maxMaps = (int)Math.Max(0, TradeNum("map.max", 0));
-        TradeSay("跑图：有材料的图 " + targets.Count + " 张，开放的 " + open.Count + " 张，本周还要跑 " + order.Count + " 张" + (order.Count(t => t.Gap) > 0 ? "（其中 " + order.Count(t => t.Gap) + " 张出料理缺口素材，先跑）" : ""));
+        var unread = targets.Where(t => TradePackMovable(t.Pack) && TradePackStory(t.Pack) != 0).GroupBy(t => t.PackName).Select(g => g.Key).ToList();
+        if (unread.Count > 0) TradeSay("剧情没打完、不跑的卡带 " + unread.Count + " 张：" + string.Join("、", unread.ToArray()));
+        TradeSay("跑图：有材料的图 " + targets.Count + " 张，能跑的 " + open.Count + " 张，本周还要跑 " + order.Count + " 张" + (order.Count(t => t.Gap) > 0 ? "（其中 " + order.Count(t => t.Gap) + " 张出料理缺口素材，先跑）" : ""));
         if (order.Count == 0) yield break;
-        int doneMaps = 0, index = 0;
-        foreach (var packGroup in order.GroupBy(t => t.Pack).ToList())
+        TradeSay("今天的安排：吸收 " + quota.Absorb + " 张" + (quota.Walk > 0 ? "、走过去开 " + quota.Walk + " 张" : "") + (quota.Later > 0 ? "，留到后面 " + quota.Later + " 张（离周重置还有 " + quota.Days + " 天，每天能吸收 " + quota.Daily + " 次）" : "")
+            + "；压制还能用 " + MapUsesLeft(TalentOverwhelm) + " 次、召集 " + MapUsesLeft(TalentSummon) + " 次");
+        int doneMaps = 0, index = 0, failedRow = 0;
+        // 顺序里同一张卡带可能出现两段（值钱的几张在前、其余在后），按连着的一段一段跑
+        var runs = new List<List<MapTarget>>();
+        foreach (var t in order) { if (runs.Count == 0 || runs[runs.Count - 1][0].Pack != t.Pack) runs.Add(new List<MapTarget>()); runs[runs.Count - 1].Add(t); }
+        foreach (var packGroup in runs)
         {
+            int packId = packGroup[0].Pack;
+            if (maxMaps > 0 && doneMaps >= maxMaps) { foreach (var t in packGroup) mapTomorrow.Add(t.PackName + " · " + t.Name + "（这轮跑满 " + maxMaps + " 张）"); continue; }
             if (tradeStopAsked) throw new TradeFail("玩家点了停止", 0);
+            if (packGroup.All(t => MapDefer(t, later))) { foreach (var t in packGroup) mapTomorrow.Add(t.PackName + " · " + t.Name + "（排在后面几天）"); index += packGroup.Count; continue; }
             var packBox = new TradeBox();
-            yield return TradeRunStack(TradeEnterPack(packGroup.Key), packBox);
+            yield return TradeRunStack(TradeEnterPack(packId), packBox);
             if (packBox.Why != "")
             {
                 if (packBox.Value != 1) throw new TradeFail(packBox.Why, (int)packBox.Value);
-                TradeSay(TradePackName(packGroup.Key) + " 跳过：" + packBox.Why);
+                TradeSay(TradePackName(packId) + " 跳过：" + packBox.Why);
+                if (++failedRow >= 5) throw new TradeFail("连续 5 次都没跑成，跑图停下（最后一次：" + packBox.Why + "）", 1);
                 foreach (var t in packGroup) mapTomorrow.Add(t.PackName + " · " + t.Name + "（进不去卡带）");
-                index += packGroup.Count();
+                index += packGroup.Count;
                 continue;
             }
-            MapRefreshPack(packGroup.Key);
+            MapRefreshPack(packId);
             foreach (var t in packGroup)
             {
                 index++;
+                mapTodo.Remove(t.Map);
                 if (tradeStopAsked) throw new TradeFail("玩家点了停止", 0);
+                TradeNewDay();
                 if (maxMaps > 0 && doneMaps >= maxMaps) { mapTomorrow.Add(t.PackName + " · " + t.Name + "（这轮跑满 " + maxMaps + " 张）"); continue; }
+                if (MapDefer(t, later)) { mapTomorrow.Add(t.PackName + " · " + t.Name + "（排在后面几天）"); continue; }
+                if (toAbsorb.Contains(t) && quota.Days > 0 && quota.Daily > 0 && MapOut(TalentAbsorb)) { mapTomorrow.Add(t.PackName + " · " + t.Name + "（今天吸收用完，后面几天再吸）"); continue; }
                 if (!MapCanProgress()) { mapTomorrow.Add(t.PackName + " · " + t.Name + "（今天吸收 / 召集 / 压制次数用完）"); continue; }
-                if (MapLeft(t.Pack, t.Map) == 0) { TradeSay(t.Name + "：本周已经拿完，跳过"); continue; }
+                if (MapLeft(t.Pack, t.Map) == 0 && !MapDry()) { TradeSay(t.Name + "：本周已经拿完，跳过"); continue; }
                 var box = new TradeBox();
                 yield return TradeRunStack(MapRunOne(t, index, order.Count), box);
                 if (box.Why != "")
@@ -367,16 +488,25 @@ public sealed partial class GearAssistant
                     if (box.Value >= 2) throw new TradeFail(box.Why, (int)box.Value);
                     TradeSay(t.Name + " 跳过：" + box.Why);
                     mapTomorrow.Add(t.PackName + " · " + t.Name + "（" + box.Why + "）");
+                    if (++failedRow >= 5) throw new TradeFail("连续 5 张图都没跑成，跑图停下（最后一张：" + box.Why + "）", 1);
                 }
-                else doneMaps++;
+                else { doneMaps++; failedRow = 0; tradeTotals["maps"] = doneMaps; }
                 if (TradePackNow() == t.Pack) { MapRefreshPack(t.Pack); }
                 try { MapPreview(); } catch { }   // 跑的时候也刷新终端 / F10 的进度（冷审低）
                 yield return TradeCloseAll();
             }
         }
-        tradeTotals["maps"] = TradeTotal("maps") + doneMaps;
         if (mapTomorrow.Count > 0) TradeSay("明天继续：" + string.Join("；", mapTomorrow.Take(20).ToArray()) + (mapTomorrow.Count > 20 ? " 等 " + mapTomorrow.Count + " 张" : ""));
     }
+
+    // 排在后面几天的图今天不跑；今天的都跑完了吸收还有剩（跑的途中升了星、有的图没跑成），就接着吸收下一张
+    bool MapDefer(MapTarget t, HashSet<MapTarget> later)
+    {
+        return later.Contains(t) && (MapScore(t) <= 0 || TradeNum("map.talents", 1) == 0 || MapOut(TalentAbsorb) || MapAbsorbLeft() == 0);
+    }
+
+    // 召集 / 压制能不能用在路过的图上：这张图本来就在今天的名单里，或者留够名单里每张一次之后还有富余
+    bool MapSpare(int type, int map) { return !MapOut(type) && (mapTodo.Contains(map) || MapUsesLeft(type) > mapTodo.Count); }
 
     // 还有没有能推进的：召集 / 压制 / 吸收还有次数，或者「走过去开」开着（走过去不花次数）
     bool MapCanProgress()
@@ -394,7 +524,7 @@ public sealed partial class GearAssistant
         if (tradeTalents != null && tradeTalents.TryGetValue(type, out e))
         {
             if (e.Best == null) return mapTalentOut[type] = true;
-            if (e.DailyLimit > 0 && e.UsedToday >= e.DailyLimit) return mapTalentOut[type] = true;
+            if (e.DailyLimit > 0 && e.Left == 0) return mapTalentOut[type] = true;
         }
         return false;
     }
@@ -403,6 +533,7 @@ public sealed partial class GearAssistant
     {
         TradeSay("—— 第 " + index + " / " + count + " 张：" + t.PackName + " · " + t.Name + (t.Gap ? "（出料理缺口素材）" : "") + " ——");
         yield return MapGo(t);
+        if (MapDry()) { TradeSay("试走到了 " + t.Name + "，什么都没拿"); yield break; }
         if (TradeNum("map.talents", 1) != 0)
         {
             yield return MapUseTalent(TalentSummon, "召集");
@@ -424,9 +555,17 @@ public sealed partial class GearAssistant
         if (text == "") return "";
         foreach (int code in MapNavFailCodes)
         {
-            try { string s = ὢὦὢὥὣὭὤὩὯὬὨ.ὤὢὮὨὠὧὦὣὡὠὬ(code); if (!String.IsNullOrEmpty(s) && text.Contains(s)) return code + "（" + s + "）"; } catch { }
+            try { string s = ὢὦὢὥὣὭὤὩὯὬὨ.ὤὢὮὨὠὧὦὣὡὠὬ(code); if (MapTextMatch(text, s)) return code + "（" + s + "）"; } catch { }
         }
         return "";
+    }
+
+    // 游戏文字里可能有 {0} 这样的占位：按占位拆开，每一段都在提示里才算
+    static bool MapTextMatch(string text, string pattern)
+    {
+        if (String.IsNullOrEmpty(pattern)) return false;
+        var parts = System.Text.RegularExpressions.Regex.Split(pattern, "\\{\\d+[^}]*\\}").Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+        return parts.Sum(x => x.Length) >= 2 && parts.All(text.Contains);
     }
 
     static void MapClearNav()
@@ -435,9 +574,175 @@ public sealed partial class GearAssistant
     }
 
     // 玩家移动控制器直接走到坐标（同玩家点地移动）。arrive = 到了算几米；gate = 走进门（切了图就算完）
-    sealed class MapWalk { public bool Failed, Started, Arrived; public string Why = ""; }
+    sealed class MapWalk { public bool Failed, Started, Arrived, Fought, Slow, Evicted; public string Why = ""; }
+
+    // ---------- 加速跑（飞奔天赋，类型 13）：路远时先开再走，路上到时间了还剩很远就停下续一次 ----------
+    const float MapSpeedFar = 35f;   // 剩下的路超过这么多米才值得开（开一次要停两三秒）
+    bool mapSpeedOut;                // 这一轮用不了（没有角色、天赋神药不够、连着没生效）
+    int mapSpeedMiss;
+
+    static bool MapSpeeding()
+    {
+        try
+        {
+            ὪὥὪὡὭὩὬὩὥὪὡ d;
+            var m = TalentSkillManager.ὯὥὣὭὮὡὯὠὨὭὦ;
+            return m != null && m.TryGetTalentSkillDurationData(ὢὮὭὠὮὨὥὨὯὩὪ.MoveSpeedUp, out d) && d != null && d.ὬὬὮὠὫὢὠὧὦὭὫ && d.ὪὪὥὢὢὯὨὨὠὤὬ > 1f;
+        }
+        catch { return false; }
+    }
+
+    bool MapSpeedWanted(Vector3 target)
+    {
+        if (mapSpeedOut || TradeNum("map.speed", 1) == 0) return false;
+        var pl = TradePlayer();
+        return pl != null && Vector3.Distance(pl.transform.position, target) > MapSpeedFar && !MapSpeeding();
+    }
+
+    static bool MapSpeedReady(TalentSkillTable row)
+    {
+        try { long cool = ὮὪὯὧὬὠὠὣὠὧὠ.ὯὠὨὡὯὧὯὪὭὩὦ(row.GroupId); return cool <= 0 || ὥὠὧὣὧὬὮὢὨὢὭ.ὡὡὫὣὢὯὣὬὭὭὤ.UnixTimeStampToDateTime(cool) <= TradeServerNow(); } catch { return true; }
+    }
+
+    // 开加速跑只是为了省时间：没开成就照常走，停止 / 整轮停的照样往上报
+    // ---------- 隐身（类型 17）：守卫看见人会把人赶回去（神圣审判 14，12-22 实机），追人的怪会拉进战斗；隐身时它们发现不了（AIController.cs:1271 / :1319）----------
+    const int TalentStealth = 17;
+    bool mapHideOut;
+    int mapHideMiss;
+    int mapHideMap;   // 在这张图被赶回来过：之后每段路都先隐身
+
+    static bool MapHiding()
+    {
+        try
+        {
+            ὪὥὪὡὭὩὬὩὥὪὡ d;
+            var m = TalentSkillManager.ὯὥὣὭὮὡὯὠὨὭὦ;
+            return m != null && m.TryGetTalentSkillDurationData(ὢὮὭὠὮὨὥὨὯὩὪ.Stealth, out d) && d != null && d.ὪὪὥὢὢὯὨὨὠὤὬ > 0f;
+        }
+        catch { return false; }
+    }
+
+    // 压制过后还剩怪或守卫、离要走的直线 15 米以内：先隐身
+    bool MapHideWanted(Vector3 target)
+    {
+        if (mapHideOut || TradeNum("map.hide", 1) == 0 || TradeNum("map.talents", 1) == 0 || MapHiding()) return false;
+        var pl = TradePlayer();
+        if (pl == null) return false;
+        Vector3 a = pl.transform.position, ab = target - a;
+        if (ab.magnitude < 6f) return false;
+        if (mapHideMap == MapNow()) return true;
+        try
+        {
+            foreach (var m in GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ.ὪὠὢὯὮὪὪὬὫὧὣ)
+            {
+                if (m == null || !m.gameObject.activeInHierarchy || m.ὭὩὧὨὩὫὪὫὡὭὡ == null || m.ὭὩὧὨὩὫὪὫὡὭὡ.ὧὦὠὮὥὫὢὭὫὭὫ == 2) continue;   // 2 = 奖励怪，不会打人
+                var p = m.transform.position;
+                var near = a + ab * Mathf.Clamp01(Vector3.Dot(p - a, ab) / ab.sqrMagnitude);
+                if (Vector3.Distance(p, near) < 15f) return true;
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    void MapBuffOut(int type) { if (type == TalentStealth) mapHideOut = true; else mapSpeedOut = true; }
+    bool MapBuffMissed(int type)
+    {
+        int n = type == TalentStealth ? ++mapHideMiss : ++mapSpeedMiss;
+        if (n >= 3) MapBuffOut(type);
+        return n >= 3;
+    }
+
+    // 开一次加速跑 / 隐身：开不成不影响走路，连着 3 次不成这一轮就不用了
+    IEnumerator MapBuffTry(int type)
+    {
+        string label = type == TalentStealth ? "隐身" : "加速跑";
+        var box = new TradeBox();
+        yield return TradeRunStack(MapBuffUp(type, label), box);
+        if (box.Why == "") yield break;
+        if (box.Value != 1) throw new TradeFail(box.Why, (int)box.Value);
+        bool stop = MapBuffMissed(type);
+        TradeSay(label + "没开成：" + box.Why + (stop ? "，这一轮不用了" : ""));
+        yield return TradeCloseAll();
+    }
+
+    IEnumerator MapBuffUp(int type, string label)
+    {
+        bool hide = type == TalentStealth;
+        Func<bool> on = () => hide ? MapHiding() : MapSpeeding();
+        yield return TradeOpenSelfMenu();
+        TalentSkillTable skill;
+        yield return TradeShowTalent(type, MapSpeedReady);
+        var item = TradeTalentItem(type, out skill, MapSpeedReady);
+        long crystal = TradeCrystal();
+        string why = item == null ? "天赋菜单里没有（没有会" + label + "的角色）" : crystal >= 0 && crystal - skill.CatalystValue < tradeCrystalFloor ? "天赋神药不够" : "";
+        if (why != "") { MapBuffOut(type); TradeSay(label + "没用：" + why); yield return TradeCloseAll(); yield break; }
+        if (!MapSpeedReady(skill)) { yield return TradeCloseAll(); yield break; }   // 都在冷却：这段先照常走
+        lock (craftNotices) craftNotices.Clear();
+        craftWatch = true;
+        TradeClickTalent(item, label);
+        yield return TradeWait("等" + label + "生效", 10f, () => on() || CraftNoticeText() != "", 1);
+        string total = hide ? "hide" : "speed";
+        if (on()) { if (hide) mapHideMiss = 0; else mapSpeedMiss = 0; tradeTotals[total] = TradeTotal(total) + 1; }
+        else if (MapBuffMissed(type)) TradeSay(label + "连着 3 次没生效（游戏提示：" + (CraftNoticeText() == "" ? "无" : CraftNoticeText()) + "），这一轮不用了");
+        yield return TradeCloseAll();
+        yield return TradeWait("开完" + label + "等能走动", 20f, () => TradeFieldIdle(), 1);
+    }
+
+    // 走过去；路上被怪拦下打了一场就等打完接着走（最多 4 场），加速跑到时间了就续上接着走（最多 12 次）
+    // 走到了却没切图：过门靠碰到门的触发范围（PlayerController.OnTriggerEnter），导航终点可能停在范围外，
+    // 或进范围时正好被别的动作挡掉。退回去几步，再对准触发范围的中心走，最多两次（12-22 实机：沙漠之花门 2）
+    IEnumerator MapGateAgain(GateSpotData door, Vector3 back, MapWalk walk)
+    {
+        int here = MapNow();
+        for (int i = 0; i < 2 && MapNow() == here && !TradeSwitching(); i++)
+        {
+            var player = TradePlayer();
+            if (player == null) yield break;
+            var pos = player.transform.position;
+            var box = door.ὮὤὡὢὫὮὭὤὡὫὥ;
+            var center = box != null ? box.bounds.center : door.ὤὫὣὭὠὡὯὣὦὯὡ;
+            TradeSay("到门 " + door.ὫὪὧὥὨὣὩὯὯὮὠ + " 没切图（离门 " + Vector3.Distance(pos, center).ToString("0.0") + "，触发范围 " + (box == null ? "没有" : box.enabled + " " + box.bounds.size.ToString("0.0"))
+                + (CraftNoticeText() == "" ? "" : "，游戏提示：" + CraftNoticeText()) + "），退几步再走一次");
+            yield return TradeWait("等能走动", 20f, () => TradeFieldIdle(), 1);
+            var away = pos + Vector3.ClampMagnitude(back - pos, 4f);
+            if (Vector3.Distance(away, pos) > 1f) yield return MapWalkTo(away, 0.7f, "门边", false, walk);
+            if (MapNow() != here || TradeSwitching()) yield break;
+            center.y = pos.y;
+            yield return MapWalkTo(center, 0.3f, "门", true, walk);
+            if (walk.Failed && MapNow() == here && !TradeSwitching()) yield return MapWalkTo(door.ὤὫὣὭὠὡὯὣὦὯὡ, 0.3f, "门", true, walk);
+        }
+    }
 
     IEnumerator MapWalkTo(Vector3 target, float arrive, string what, bool gate, MapWalk walk)
+    {
+        int from = MapNow();
+        for (int i = 0, slow = 0; i < 4; i++)
+        {
+            if (MapSpeedWanted(target) && slow < 12) yield return MapBuffTry(TalentSpeed);
+            if (MapHideWanted(target)) yield return MapBuffTry(TalentStealth);
+            walk.Evicted = walk.Failed = walk.Started = walk.Arrived = walk.Fought = walk.Slow = false;
+            walk.Why = "";
+            yield return MapWalkOnce(target, arrive, what, gate, walk);
+            if (walk.Slow && MapNow() == from && !TradeSwitching()) { slow++; i--; if (slow >= 12) mapSpeedOut = mapHideOut = true; continue; }
+            if (walk.Evicted && MapNow() == from && !TradeSwitching())
+            {
+                mapHideMap = from;
+                bool can = !mapHideOut && TradeNum("map.hide", 1) != 0 && TradeNum("map.talents", 1) != 0;
+                if (!can || i >= 3) { walk.Failed = true; walk.Why = "被这张图的守卫发现、赶回来了" + (can ? "" : "，又用不了隐身"); yield break; }
+                TradeSay("走去" + what + "被守卫发现、赶回来了，隐身再走一次");
+                yield return TradeWait("等能走动", 30f, () => TradeFieldIdle(), 1);
+                continue;
+            }
+            if (!walk.Fought || walk.Arrived || MapNow() != from || TradeSwitching()) yield break;
+            var pl = TradePlayer();
+            if (!gate && pl != null && Vector3.Distance(pl.transform.position, target) <= arrive) yield break;
+            TradeSay("走去" + what + "的路上打了一场，接着走");
+            yield return TradeWait("打完等能走动", 60f, () => TradeFieldIdle(), 1);
+        }
+    }
+
+    IEnumerator MapWalkOnce(Vector3 target, float arrive, string what, bool gate, MapWalk walk)
     {
         var field = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ;
         var player = TradePlayer();
@@ -449,7 +754,8 @@ public sealed partial class GearAssistant
         craftWatch = true;
         int startMap = MapNow();
         bool arrived = false;   // SetMoveNav 的回调是「到了」（MoveController.cs:491-498 走到终点先 StopMove 再回调），不是失败
-        try
+        int again = 0;
+        Action go = () =>
         {
             MapClearNav();
             if (field.ὦὩὤὪὩὢὢὮὩὧὠ == MoveController.ὨὧὥὬὥὯὬὮὬὮὦ.CharController) mover.ChangeMoveType(MoveController.ὨὧὥὬὥὯὬὮὬὮὦ.Navigation);
@@ -459,11 +765,14 @@ public sealed partial class GearAssistant
             UnityEngine.AI.NavMeshHit hit;
             if (agent != null && UnityEngine.AI.NavMesh.SamplePosition(dest, out hit, agent.height * 2f, agent.areaMask)) dest = hit.position;
             if (!mover.SetMoveNav(dest, () => { arrived = true; }, true)) { walk.Failed = true; walk.Why = "游戏算不出这条路"; }   // 第三个参数 true：路径不完整时返回 false
-        }
+        };
+        try { go(); }
         catch (Exception error) { walk.Failed = true; walk.Why = "下移动出错：" + error.Message; }
         if (walk.Failed) { MapStopWalk(); yield break; }
         walk.Started = true;
         float still = 0f;
+        bool spedUp = MapSpeeding();   // 这一段是加速着出发的：到时间了还剩很远就停下来续
+        bool hid = MapHiding();
         Vector3 last = player.transform.position;
         bool keep = false;
         try
@@ -475,8 +784,20 @@ public sealed partial class GearAssistant
                 if (pl == null) return false;
                 if (!gate && Vector3.Distance(pl.transform.position, target) <= arrive) return true;
                 if (arrived || MapNavFail() != "") return true;
+                if (inBattle) { walk.Fought = true; still = 0f; last = pl.transform.position; return false; }
+                // 没切图、没战斗，人却一下子跳开老远 = 被守卫发现、赶回来了
+                if (Vector3.Distance(pl.transform.position, last) > 8f && Bpm() == null && MapNow() == startMap && !TradeSwitching()) { walk.Evicted = true; return true; }
+                if ((spedUp && MapSpeedWanted(target) || hid && MapHideWanted(target)) && TradeFieldIdle()) { walk.Slow = true; return true; }
                 // 原地不动 4 秒（被挡住、导航结束但没到）也算走完，交给调用方判断
-                if (Vector3.Distance(pl.transform.position, last) < 0.05f) still += Time.unscaledDeltaTime; else { still = 0f; last = pl.transform.position; }
+                if (Vector3.Distance(pl.transform.position, last) < 0.05f) still += Math.Min(0.25f, Time.unscaledDeltaTime); else { still = 0f; last = pl.transform.position; }
+                // 过门后游戏会再清一次移动指令，角色站着不动（12-22 实机，十次里三四次）：1 秒没动、离得还远就重新下一次
+                if (still > 1f && again < 3 && TradeFieldIdle() && Vector3.Distance(pl.transform.position, target) > Math.Max(2f, arrive * 2))
+                {
+                    again++;
+                    still = 0f;
+                    try { go(); } catch { }
+                    return walk.Failed;
+                }
                 return still > 4f && TradeFieldIdle();
             }, 1);
             if (gate && MapNow() == startMap && !TradeSwitching())
@@ -495,7 +816,35 @@ public sealed partial class GearAssistant
         }
     }
 
-    // 进门条件里会弹提示 / 对话框的先排除（GateSpotData.cs:329-379 IsPossibleJoinGate）：路障（Type 1）、要收藏才能进的、通往狩猎场（MapType 1）的
+    // 进门条件里会弹提示 / 对话框的先排除（GateSpotData.cs:329-379 IsPossibleJoinGate）：路障（Type 1）、要收藏才能进的、通往狩猎场的
+    // 从 from 到 target 最少还要过几扇能用的门；不经过 avoid（现在这张图）。到不了 = 99
+    static int MapHops(int from, int target, int avoid)
+    {
+        try
+        {
+            var dist = new Dictionary<int, int> { { from, 0 } };
+            var queue = new Queue<int>();
+            queue.Enqueue(from);
+            while (queue.Count > 0)
+            {
+                int at = queue.Dequeue();
+                if (at == target) return dist[at];
+                var map = ὨὫὣὯὣὯὪὫὦὨὫ.ὥὠὯὭὫὩὣὡὪὧὧ(at);
+                if (map == null) continue;
+                foreach (int id in map.GateId)
+                {
+                    if (!MapGateUsable(id)) continue;
+                    int to = ὨὫὣὯὣὯὪὫὦὨὫ.ὤὥὧὬὨὬὤὨὡὣὥ(ὨὫὣὯὣὯὪὫὦὨὫ.ὡὭὫὡὪὡὦὮὡὧὠ(id));
+                    if (to == avoid || dist.ContainsKey(to)) continue;
+                    dist[to] = dist[at] + 1;
+                    queue.Enqueue(to);
+                }
+            }
+        }
+        catch { }
+        return 99;
+    }
+
     static bool MapGateUsable(int gateId)
     {
         try
@@ -508,9 +857,43 @@ public sealed partial class GearAssistant
                 if (have == null || !have.ContainsKey(dto.ὪὥὮὣὫὨὯὥὢὠὩ)) return false;
             }
             var to = ὨὫὣὯὣὯὪὫὦὨὫ.ὥὠὯὭὫὩὣὡὪὧὧ(ὨὫὣὯὣὯὪὫὦὨὫ.ὤὥὧὬὨὬὤὨὡὣὥ(dto));
-            return to != null && to.MapType != 1;
+            if (to == null) return false;
+            if (to.MapType != 1) return true;
+            // MapType 1 = 有怪的野外图（试炼之路这些宝箱最多的图都是），不等于狩猎场：只有卡带库 HuntingGroundTable 里的才花行动力（归一键日常「狩猎」），不进
+            if (ὭὣὩὮὦὡὬὩὥὮὠ.ὢὬὮὬὠὣὮὢὥὡὦ(to.Id)) return false;
+            return !MapBagFull();
         }
         catch { return false; }
+    }
+
+    // 背包 / 装备栏超格时，从没怪的图进有怪的图游戏会弹提示窗、不让进（GateSpotData.cs:339-347）
+    static bool MapBagFull()
+    {
+        var field = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ;
+        return field.ὮὮὧὧὩὤὯὥὢὦὤ.MapType == 0 && (ὪὮὣὫὮὮὣὩὥὯὠ.ὪὨὩὢὪὧὬὧὤὫὪ || ὬὪὤὧὪὩὣὪὨὬὮ.ὢὮὡὮὩὮὫὦὩὦὠ);
+    }
+
+    // 找不到门时写进日志：地图表里这张图有哪些门、通往哪、哪些在场景里、为什么不能走
+    static string MapGateNote(HashSet<int> wanted)
+    {
+        try
+        {
+            var field = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ;
+            var scene = field.ὮὧὫὪὨὫὣὤὦὯὨ.Where(g => g != null).ToDictionary(g => g.ὫὪὧὥὨὣὩὯὯὮὠ, g => g.gameObject.activeInHierarchy);
+            var parts = new List<string>();
+            foreach (int id in field.ὮὮὧὧὩὤὯὥὢὦὤ.GateId.Union(scene.Keys))
+            {
+                var dto = ὨὫὣὯὣὯὪὫὦὨὫ.ὡὭὫὡὪὡὦὮὡὧὠ(id);
+                if (dto == null) { parts.Add(id + " 没有表"); continue; }
+                int to = ὨὫὣὯὣὯὪὫὦὨὫ.ὤὥὧὬὨὬὤὨὡὣὥ(dto);
+                var map = ὨὫὣὯὣὯὪὫὦὨὫ.ὥὠὯὭὫὩὣὡὪὧὧ(to);
+                bool active;
+                parts.Add(id + "→" + to + (map == null ? "?" : TradeData.Text(map.MapNameTextId)) + "[类型" + dto.ὧὦὠὮὥὫὢὭὫὭὫ + (dto.ὪὥὮὣὫὨὯὥὢὠὩ > 0 ? " 要收藏" + dto.ὪὥὮὣὫὨὯὥὢὠὩ : "") + (map != null && map.MapType == 1 ? ὭὣὩὮὦὡὬὩὥὮὠ.ὢὬὮὬὠὣὮὢὥὡὦ(to) ? " 狩猎场" : " 有怪" : "")
+                    + (ὨὫὣὯὣὯὪὫὦὨὫ.ὧὦὤὬὬὭὮὧὬὡὪ(id) ? "" : " 任务" + dto.ὯὤὦὧὧὧὦὧὠὡὨ + "没完成") + (scene.TryGetValue(id, out active) ? active ? "" : " 没激活" : " 不在场景") + (wanted != null && wanted.Contains(id) ? " 要走" : "") + "]");
+            }
+            return parts.Count == 0 ? "没有门" : string.Join("，", parts.ToArray());
+        }
+        catch (Exception error) { return "读不出来：" + error.Message; }
     }
 
     static void MapStopWalk()
@@ -543,6 +926,7 @@ public sealed partial class GearAssistant
             int here = MapNow();
             int n; seen.TryGetValue(here, out n); seen[here] = n + 1;
             if (n >= 2) throw new TradeFail("去 " + t.Name + " 在 " + here + " 号图来回绕，停下", 1);
+            yield return MapClearRoad(here);
             HashSet<int> gates;
             try { gates = ὨὫὣὯὣὯὪὫὦὨὫ.ὤὨὩὧὪὯὩὭὥὭὧ(t.Map); }   // 游戏自己的「通往那张图的门」（导航跨图同一个函数）
             catch (Exception error) { throw new TradeFail("找去 " + t.Name + " 的门出错：" + error.Message, 1); }
@@ -551,15 +935,19 @@ public sealed partial class GearAssistant
             if (gates != null && player != null)
                 foreach (var g in GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ.ὮὧὫὪὨὫὣὤὦὯὨ)
                     if (g != null && g.gameObject.activeInHierarchy && gates.Contains(g.ὫὪὧὥὨὣὩὯὯὮὠ) && MapGateUsable(g.ὫὪὧὥὨὣὩὯὯὮὠ)) doors.Add(g);
+            if (doors.Count == 0 && MapBagFull()) throw new TradeFail("背包或装备栏超格了，游戏不让进有怪的图：先清一清再跑", 1);
+            if (doors.Count == 0) TradeSay("门的情况：" + MapGateNote(gates));
             if (doors.Count == 0) throw new TradeFail("在 " + here + " 号图找不到能进的、通往 " + t.Name + " 的门（不在同一张卡带、门没加载，或门要收藏 / 是路障）", 1);
             var pos0 = player.transform.position;
             string lastWhy = "";
-            foreach (var door in doors.OrderBy(g => Vector3.Distance(pos0, g.ὤὫὣὭὠὡὯὣὦὯὡ)).Take(3))
+            // 先走过门次数最少的（游戏的名单把绕远的路也算进来，只挑最近的门会在两张图之间打转，12-22 实机：埃兰城），一样的再挑近的
+            foreach (var door in doors.OrderBy(g => MapHops(g.ὥὨὥὪὧὣὨὠὠὡὧ, t.Map, here)).ThenBy(g => Vector3.Distance(pos0, g.ὤὫὣὭὠὡὯὣὦὯὡ)).Take(3))
             {
                 if (tradeStopAsked) throw new TradeFail("玩家点了停止", 0);
                 TradeSay("走向门 " + door.ὫὪὧὥὨὣὩὯὯὮὠ + "（" + here + " 号图 → " + t.Name + "）");
                 var walk = new MapWalk();
                 yield return MapWalkTo(door.ὤὫὣὭὠὡὯὣὦὯὡ, 0.5f, "门", true, walk);
+                if (MapNow() == here && !TradeSwitching() && !walk.Failed) yield return MapGateAgain(door, pos0, walk);
                 if (MapNow() != here || TradeSwitching()) { lastWhy = ""; break; }
                 lastWhy = walk.Failed ? "走向门 " + door.ὫὪὧὥὨὣὩὯὯὮὠ + " 失败：" + walk.Why : "走到门 " + door.ὫὪὧὥὨὣὩὯὯὮὠ + " 没切图";
                 TradeSay(lastWhy + "，试下一扇");
@@ -577,6 +965,33 @@ public sealed partial class GearAssistant
     }
 
     // ---------- 召集 / 压制 / 吸收：自己的天赋菜单里点那个天赋（游戏自己查次数和目标） ----------
+    // 场上还能制伏的怪。压制一次清掉整张图（TalentSkillManager.cs:2430，和距离无关）
+    static int MapFoes(out int all)
+    {
+        int n = 0;
+        all = 0;
+        try
+        {
+            var field = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ;
+            if (field == null || field.ὪὠὢὯὮὪὪὬὫὧὣ == null) return 0;
+            foreach (var m in field.ὪὠὢὯὮὪὪὬὫὧὣ) if (m != null && m.gameObject.activeInHierarchy) { all++; if (m.IsCanOverwhelm()) n++; }
+        }
+        catch { }
+        return n;
+    }
+
+    // 路过的图：有怪就先召集 + 压制再走，不然走到门口的路上会被拦下来打（主人 12-22）
+    IEnumerator MapClearRoad(int here)
+    {
+        if (TradeNum("map.talents", 1) == 0 || MapDry()) yield break;
+        int all, foes = MapFoes(out all);
+        if (all == 0) yield break;
+        TradeSay(here + " 号图路上有 " + all + " 只怪，能压制的 " + foes + " 只" + (foes == 0 ? "，撞上了就自动打" : MapOut(TalentOverwhelm) ? "，但今天压制用完了，撞上了就自动打" : !MapSpare(TalentOverwhelm, here) ? "，压制只剩 " + MapUsesLeft(TalentOverwhelm) + " 次，留给今天要跑的 " + mapTodo.Count + " 张，撞上了就自动打" : "，先压制再走"));
+        if (foes == 0 || !MapSpare(TalentOverwhelm, here)) yield break;
+        if (mapTodo.Contains(here)) yield return MapUseTalent(TalentSummon, "召集");   // 召集是领怪的奖励，不是今天要跑的图不用
+        yield return MapUseTalent(TalentOverwhelm, "压制");
+    }
+
     IEnumerator MapUseTalent(int type, string label)
     {
         if (MapOut(type)) yield break;
@@ -586,11 +1001,12 @@ public sealed partial class GearAssistant
             yield return TradeAbsorbHere(got);
             yield return TradeCloseAll();
             if (got.Ok) { tradeTotals["absorb"] = TradeTotal("absorb") + got.Count; TradeSay("吸收：" + got.Why); }
-            else { TradeSay("吸收没做：" + got.Why); if (got.Why.Contains("用完")) mapTalentOut[type] = true; }
+            else { TradeSay("吸收没做：" + got.Why); if (got.Why.Contains("用完") || got.Why.Contains("没有吸收") || got.Why.Contains("天赋神药")) mapTalentOut[type] = true; }
             yield break;
         }
         yield return TradeOpenSelfMenu();
         TalentSkillTable skill;
+        yield return TradeShowTalent(type);
         var item = TradeTalentItem(type, out skill);
         if (item == null) { mapTalentOut[type] = true; TradeSay(label + "：天赋菜单里没有（队里没有" + label + "角色）"); yield return TradeCloseAll(); yield break; }
         int used = ὮὪὯὧὬὠὠὣὠὧὠ.ὧὩὬὥὠὭὫὤὫὣὢ(skill.GroupId);
@@ -606,15 +1022,101 @@ public sealed partial class GearAssistant
         if (now > used)
         {
             tradeTotals[type == TalentSummon ? "summon" : "overwhelm"] = TradeTotal(type == TalentSummon ? "summon" : "overwhelm") + (now - used);
-            TradeSay(label + "：今天第 " + now + (limit > 0 ? " / " + limit : "") + " 次");
-            if (limit > 0 && now >= limit) mapTalentOut[type] = true;
+            TradeSay(label + "：" + TradeTalentUsed(type, now, limit));
             // 召集 / 压制有动画和服务器回包（奖励弹窗），等它们结束
             yield return new WaitForSecondsRealtime(3f);
-            yield return TradeWait("等" + label + "结束", 30f, () => !TradeTalentBusy() && CraftUi<ItemGetPopupUI>(true) == null || CraftUi<ItemGetPopupUI>(true) != null, 1);
+            float shown = -1f;
+            yield return TradeWait("等" + label + "结束", 40f, () =>
+            {
+                if (!TradeTalentBusy()) return true;
+                if (CraftUi<ItemGetPopupUI>(true) == null) { shown = -1f; return false; }
+                if (shown < 0f) shown = Time.realtimeSinceStartup;
+                return Time.realtimeSinceStartup - shown > 5f;   // 奖励窗开了 5 秒还没结束：先关窗
+            }, 1);
             yield return new WaitForSecondsRealtime(1f);
             CraftCloseUi(CraftUi<ItemGetPopupUI>(true));
         }
         else TradeSay(label + "没用上（游戏提示：" + (CraftNoticeText() == "" ? "无" : CraftNoticeText()) + "）");
+        yield return TradeCloseAll();
+    }
+
+    // 「今天第 3 / 21 次」：会这种天赋的角色合计；没体检到就用这个角色自己的
+    string TradeTalentUsed(int type, int now, int limit)
+    {
+        TradeTalent.Entry e;
+        if (tradeTalents != null && tradeTalents.TryGetValue(type, out e) && e.DailyLimit > 0) { now = e.UsedToday; limit = e.DailyLimit; }
+        return "今天第 " + now + (limit > 0 ? " / " + limit : "") + " 次";
+    }
+
+    // 探查：让整张图的隐藏宝箱显形、让「特殊」场景物品能互动（范围 = 天赋表第一个值，比图还大；持续 = 第二个值，秒）。隐藏宝箱平时是藏着的，吸收收不到、走过去也开不了
+    // （FieldRewardObjectController.SetPlayingProcessByTalentskill：探查期间且在范围内才显示）；特殊场景物品看得见，但只有探查期间能互动
+    // （FieldResearchObjectController.InteractionFieldObject）。没有要探查的就不用，用不了也不算失败
+    static List<FieldRewardObjectController> MapHidden(bool shown)
+    {
+        var list = new List<FieldRewardObjectController>();
+        try
+        {
+            var field = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ;
+            if (field == null) return list;
+            foreach (var c in field.GetFieldRewardObjects(new List<FieldRewardObjectController.ὬὮὢὮὢὫὧὯὪὤὢ> { FieldRewardObjectController.ὬὮὢὮὢὫὧὯὪὤὢ.HiddenBox }))
+                if (c != null && c.ὠὫὨὤὩὫὨὭὦὧὤ && c.gameObject.activeInHierarchy == shown) list.Add(c);
+        }
+        catch { }
+        return list;
+    }
+
+    static bool MapResearching()
+    {
+        try { var m = TalentSkillManager.ὯὥὣὭὮὡὯὠὨὭὦ; return m != null && m.IsTalentSkillReseaching(ὢὮὭὠὮὨὥὨὯὩὪ.FieldRewardResearch); } catch { return false; }
+    }
+
+    // 有奖励、还没拿、和任务无关的场景物品（调查点）。special = 只有探查期间能互动的那种。返回奖励登记编号，不能拿的返回 0
+    static int MapResearchId(FieldResearchObjectController r, int pack, bool special)
+    {
+        if (r == null || !r.gameObject.activeInHierarchy) return 0;
+        var table = TradeField(r, "ὨὪὬὡὯὩὯὩὪὦὣ") as ὭὯὣὤὠὩὢὤὬὠὥ;
+        if (table == null || table.ὧὦὠὮὥὫὢὭὫὭὫ != (special ? ὨὬὮὧὩὬὤὢὠὪὢ.Special : ὨὬὮὧὩὬὤὢὠὪὢ.Normal)) return 0;
+        if (MapInt(r, "ὬὭὤὪὮὥὬὣὧὤὬ") > 0) return 0;   // 和任务挂钩的：互动会推进任务 / 剧情（FieldResearchObjectController.cs:131），不碰
+        if (table.ὮὠὣὨὭὯὨὮὪὡὭ <= 0 && table.ὭὩὬὬὭὣὥὡὭὡὥ <= 0) return 0;   // 游戏只在这两种奖励有值时发领取（FieldResearchObjectController.cs:163）
+        int rid = MapInt(table, "ὮὯὣὨὬὮὣὨὮὭὩ");
+        return rid <= 0 || ὪὮὣὫὮὮὣὩὥὯὠ.ὢὮὥὩὥὬὫὥὥὪὨ(pack, rid) ? 0 : rid;
+    }
+
+    // 这张图上要探查才拿得到的特殊场景物品
+    static List<FieldObjectBase> MapSpecials(int pack)
+    {
+        var list = new List<FieldObjectBase>();
+        try
+        {
+            var field = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ;
+            if (field != null && field.ὣὧὯὮὯὠὭὠὨὪὬ != null) foreach (var r in field.ὣὧὯὮὯὠὭὠὨὪὬ) if (MapResearchId(r, pack, true) > 0) list.Add(r);
+        }
+        catch { }
+        return list;
+    }
+
+    bool mapRevealOut;   // 这一轮探查用不了（没有角色、天赋神药不够）：别每张图都试
+
+    // items = 场景物品也算（走过去捡之前）；false = 只看隐藏宝箱（吸收之前）
+    IEnumerator MapReveal(bool items)
+    {
+        int hidden = MapHidden(false).Count, special = items && !MapResearching() ? MapSpecials(TradePackNow()).Count : 0;
+        if (hidden + special == 0 || mapRevealOut) yield break;
+        yield return TradeOpenSelfMenu();
+        TalentSkillTable skill;
+        yield return TradeShowTalent(TalentResearch);
+        var item = TradeTalentItem(TalentResearch, out skill);
+        long crystal = TradeCrystal();
+        string why = item == null ? "天赋菜单里没有探查" : crystal >= 0 && crystal - skill.CatalystValue < tradeCrystalFloor ? "天赋神药不够" : "";
+        if (why != "") { mapRevealOut = true; TradeSay("探查没用：" + why + "，隐藏宝箱和要探查的场景物品拿不到"); yield return TradeCloseAll(); yield break; }
+        lock (craftNotices) craftNotices.Clear();
+        craftWatch = true;
+        TradeClickTalent(item, "探查");
+        yield return TradeWait("等探查生效", 15f, () => MapResearching() || CraftNoticeText() != "", 1);
+        yield return TradeWait("等探查动画", 20f, () => { try { var m = TalentSkillManager.ὯὥὣὭὮὡὯὠὨὭὦ; return m == null || !m.IsPlayingTalentAnim(); } catch { return true; } }, 1);
+        yield return new WaitForSecondsRealtime(0.5f);
+        TradeSay(!MapResearching() ? "探查没用上（游戏提示：" + (CraftNoticeText() == "" ? "无" : CraftNoticeText()) + "）"
+            : "探查：" + (hidden > 0 ? MapHidden(true).Count + " / " + hidden + " 个隐藏宝箱显形" : "") + (hidden > 0 && special > 0 ? "，" : "") + (special > 0 ? special + " 个场景物品能捡了" : ""));
         yield return TradeCloseAll();
     }
 
@@ -624,7 +1126,8 @@ public sealed partial class GearAssistant
     }
 
     // ---------- 走过去开吸收收不到的 ----------
-    sealed class MapThing { public FieldObjectBase Obj; public string What; public Func<bool> Done; }
+    // Reveal = 只有探查期间能互动（特殊场景物品、隐藏宝箱）
+    sealed class MapThing { public FieldObjectBase Obj; public string What; public bool Reveal; public Func<bool> Done; }
 
     List<MapThing> MapThings(int pack, HashSet<FieldObjectBase> skipped)
     {
@@ -634,10 +1137,10 @@ public sealed partial class GearAssistant
         bool boxes = TradeNum("map.walk", 1) != 0 && MapOut(TalentAbsorb);
         var types = new List<FieldRewardObjectController.ὬὮὢὮὢὫὧὯὪὤὢ>
         {
-            // 可破坏物（CrashObject）游戏里只能冲刺撞开（IsTypeInteractionDirect），直接互动等于绕过条件，不碰；隐藏宝箱平时是隐藏的，走过去也开不了
+            // 可破坏物（CrashObject）游戏里只能冲刺撞开（IsTypeInteractionDirect），直接互动等于绕过条件，不碰；隐藏宝箱只有探查显形的时候才在列表里
             FieldRewardObjectController.ὬὮὢὮὢὫὧὯὪὤὢ.UniqueBox, FieldRewardObjectController.ὬὮὢὮὢὫὧὯὪὤὢ.FootBoard, FieldRewardObjectController.ὬὮὢὮὢὫὧὯὪὤὢ.LostCoin
         };
-        if (boxes) types.Add(FieldRewardObjectController.ὬὮὢὮὢὫὧὯὪὤὢ.NormalBox);
+        if (boxes) { types.Add(FieldRewardObjectController.ὬὮὢὮὢὫὧὯὪὤὢ.NormalBox); types.Add(FieldRewardObjectController.ὬὮὢὮὢὫὧὯὪὤὢ.HiddenBox); }
         try
         {
             foreach (var c in field.GetFieldRewardObjects(types))
@@ -651,9 +1154,10 @@ public sealed partial class GearAssistant
                     case FieldRewardObjectController.ὬὮὢὮὢὫὧὯὪὤὢ.UniqueBox: what = "独特宝箱"; break;
                     case FieldRewardObjectController.ὬὮὢὮὢὫὧὯὪὤὢ.FootBoard: what = "踏板"; break;
                     case FieldRewardObjectController.ὬὮὢὮὢὫὧὯὪὤὢ.LostCoin: what = "遗失硬币"; break;
+                    case FieldRewardObjectController.ὬὮὢὮὢὫὧὯὪὤὢ.HiddenBox: what = "隐藏宝箱"; break;
                     default: what = "宝箱"; break;
                 }
-                list.Add(new MapThing { Obj = c, What = what, Done = () => ctl == null || !ctl.ὠὫὨὤὩὫὨὭὦὧὤ });
+                list.Add(new MapThing { Obj = c, What = what, Reveal = what == "隐藏宝箱", Done = () => ctl == null || !ctl.ὠὫὨὤὩὫὨὭὦὧὤ });
             }
         }
         catch (TradeFail) { throw; }
@@ -664,19 +1168,29 @@ public sealed partial class GearAssistant
             if (researches != null)
                 foreach (var r in researches)
                 {
-                    if (r == null || skipped.Contains(r) || !r.gameObject.activeInHierarchy) continue;
-                    var table = TradeField(r, "ὨὪὬὡὯὩὯὩὪὦὣ") as ὭὯὣὤὠὩὢὤὬὠὥ;
-                    if (table == null || table.ὧὦὠὮὥὫὢὭὫὭὫ != ὨὬὮὧὩὬὤὢὠὪὢ.Normal) continue;
-                    if (MapInt(r, "ὬὭὤὪὮὥὬὣὧὤὬ") > 0) continue;   // 和任务挂钩的调查点：互动会推进任务 / 剧情（FieldResearchObjectController.cs:131），不碰
-                    if (table.ὮὠὣὨὭὯὨὮὪὡὭ <= 0 && table.ὭὩὬὬὭὣὥὡὭὡὥ <= 0) continue;   // 游戏只在这两种奖励有值时发领取（FieldResearchObjectController.cs:163）
-                    int rid = MapInt(table, "ὮὯὣὨὬὮὣὨὮὭὩ");
-                    if (rid <= 0 || ὪὮὣὫὮὮὣὩὥὯὠ.ὢὮὥὩὥὬὫὥὥὪὨ(pack, rid)) continue;
-                    int p = pack;
-                    list.Add(new MapThing { Obj = r, What = "调查点", Done = () => ὪὮὣὫὮὮὣὩὥὯὠ.ὢὮὥὩὥὬὫὥὥὪὨ(p, rid) });
+                    if (r == null || skipped.Contains(r)) continue;
+                    int rid = MapResearchId(r, pack, false), p = pack;
+                    bool special = rid == 0 && MapResearching() && (rid = MapResearchId(r, pack, true)) > 0;
+                    if (rid == 0) continue;
+                    int id = rid;
+                    list.Add(new MapThing { Obj = r, What = "场景物品", Reveal = special, Done = () => ὪὮὣὫὮὮὣὩὥὯὠ.ὢὮὥὩὥὬὫὥὥὪὨ(p, id) });
                 }
         }
         catch (TradeFail) { throw; }
-        catch (Exception error) { TradeSay("读调查点出错：" + error.Message); }
+        catch (Exception error) { TradeSay("读场景物品出错：" + error.Message); }
+        // 没激活的传送点：互动一次就激活（WayPointController：没激活 → 登记，已激活 → 打开传送界面，所以只对没激活的互动）
+        if (TradeNum("map.way", 1) != 0)
+            try
+            {
+                foreach (var w in field.ὣὨὦὧὠὦὠὥὬὯὥ)
+                {
+                    if (w == null || skipped.Contains(w) || !w.gameObject.activeInHierarchy || MapInt(w, "ὬὭὤὪὮὥὬὣὧὤὬ") > 0) continue;
+                    int id = w.ὫὪὧὥὨὣὩὯὯὮὠ;
+                    if (id <= 0 || ὪὮὣὫὮὮὣὩὥὯὠ.ὨὬὪὩὨὬὫὦὨὣὢ(id)) continue;
+                    list.Add(new MapThing { Obj = w, What = "传送点", Done = () => ὪὮὣὫὮὮὣὩὥὯὠ.ὨὬὪὩὨὬὫὦὨὣὢ(id) });
+                }
+            }
+            catch (Exception error) { TradeSay("读传送点出错：" + error.Message); }
         return list;
     }
 
@@ -693,10 +1207,14 @@ public sealed partial class GearAssistant
         return 0;
     }
 
+    const string MapHiddenAgain = "走到时又藏起来了";
+
     IEnumerator MapCollect(MapTarget t)
     {
         var skipped = new HashSet<FieldObjectBase>();
-        int got = 0, failedCount = 0;
+        int got = 0, failedCount = 0, reveals = 0;
+        var kinds = new Dictionary<string, int>();
+        bool boxes = TradeNum("map.walk", 1) != 0 && TradeNum("map.talents", 1) != 0 && MapOut(TalentAbsorb);
         for (int round = 0; round < 80; round++)
         {
             if (tradeStopAsked) throw new TradeFail("玩家点了停止", 0);
@@ -704,12 +1222,23 @@ public sealed partial class GearAssistant
             var player = TradePlayer();
             if (player == null) yield break;
             var things = MapThings(t.Pack, skipped);
-            if (things.Count == 0) break;
+            if (things.Count == 0)
+            {
+                // 不用探查的都拿完了，还有要探查的（场景物品；吸收用完时还有隐藏宝箱）：探查一次再捡。探查有时限，没走完的下一次再探
+                bool need = MapSpecials(t.Pack).Any(c => !skipped.Contains(c)) || boxes && MapHidden(false).Any(c => !skipped.Contains(c));
+                if (!need || reveals >= 6 || mapRevealOut || TradeNum("map.talents", 1) == 0) break;
+                reveals++;
+                yield return MapReveal(true);
+                if (MapThings(t.Pack, skipped).Count == 0) break;
+                continue;
+            }
             var pos = player.transform.position;
-            var next = things.OrderBy(x => Vector3.Distance(pos, x.Obj.ὤὫὣὭὠὡὯὣὦὯὡ)).First();
+            // 探查期间先捡只有探查时拿得到的，再按远近
+            var next = things.OrderByDescending(x => x.Reveal).ThenBy(x => Vector3.Distance(pos, x.Obj.ὤὫὣὭὠὡὯὣὦὯὡ)).First();
             var box = new TradeBox();
             skipped.Add(next.Obj);   // 每个物件这一轮只试一次，不论成败（冷审 H2：不重复发领取）
             yield return TradeRunStack(MapTakeOne(next), box);
+            if (box.Why == MapHiddenAgain) { skipped.Remove(next.Obj); MapStopWalk(); continue; }   // 还没互动，探查时限到了又藏起来：再探查一次后重走
             if (box.Why != "")
             {
                 if (box.Value == 0) throw new TradeFail("玩家点了停止", 0);
@@ -720,8 +1249,9 @@ public sealed partial class GearAssistant
                 continue;
             }
             got++;
+            int kind; kinds.TryGetValue(next.What, out kind); kinds[next.What] = kind + 1;
         }
-        if (got > 0) { tradeTotals["picked"] = TradeTotal("picked") + got; TradeSay(t.Name + "：走过去开了 " + got + " 个"); }
+        if (got > 0) { tradeTotals["picked"] = TradeTotal("picked") + got; TradeSay(t.Name + "：走过去拿了 " + got + " 个（" + string.Join("、", kinds.Select(k => k.Key + " " + k.Value).ToArray()) + "）"); }
         if (failedCount > 0) TradeSay(t.Name + "：" + failedCount + " 个没开成（到不了或没反应）");
     }
 
@@ -744,6 +1274,7 @@ public sealed partial class GearAssistant
         bool before;
         try { before = thing.Done(); } catch { before = false; }
         if (before) yield break;
+        if (!obj.gameObject.activeInHierarchy || thing.Reveal && !MapResearching()) throw new TradeFail(MapHiddenAgain, 1);
         lock (craftNotices) craftNotices.Clear();
         craftWatch = true;
         TradeGuard("开" + thing.What);

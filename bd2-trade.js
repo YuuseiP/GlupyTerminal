@@ -162,7 +162,7 @@
         return [kk, lim];
       };
       let [k, limit] = capped(kOwn, limOwn);
-      let unitProfit = c.profit;
+      let unitProfit = c.profit, margin = -1;
       const [kTry, limTry] = capped(kAll, limAll);
       if (kTry > k) {
         let cost = 0;
@@ -170,7 +170,7 @@
           const enough = own(m.id) >= kTry * m.cnt;
           cost += m.cnt * (enough || !shopBuy.has(m.id) ? unitHigh(m.id) : Math.max(unitHigh(m.id), shopBuy.get(m.id)));
         }
-        if (c.value - cost > 0) { k = kTry; limit = limTry; unitProfit = c.value - cost; }
+        if (c.value - cost > 0) { k = kTry; limit = limTry; unitProfit = margin = c.value - cost; }
       }
       if (k > stock && unitProfit - potion <= 0) { k = stock; limit = '天赋神药存货（再做要拿金币买药，就不赚了）'; }
       // 吸收推荐用：卡住份数的素材差多少才追上第二紧的素材（第二紧的没有就按再做一倍算）
@@ -190,7 +190,10 @@
         fromBag.set(m.id, (fromBag.get(m.id) ?? 0) + fb);
         if (use > fb) { fromBuy.set(m.id, (fromBuy.get(m.id) ?? 0) + use - fb); if (left.has(m.id) && left.get(m.id) < UNL) left.set(m.id, Math.max(0, left.get(m.id) - (use - fb))); }
       }
-      out.push({ recipe: c.r, id: num(c.r.id), name: c.r.result || c.r.name || `料理 ${c.r.id}`, sellDay: num(c.dish.highDay), portions: k, limit, profit: c.profit, value: c.value, fromBag, fromBuy, gap });
+      // 每个素材最多肯花多少（保本价）：最便宜那家的最贵可能价 + 剩下的利润摊到要补买的素材上（同插件 Caps）
+      const boughtPer = mats.reduce((s, m) => s + (fromBuy.has(m.id) ? m.cnt : 0), 0);
+      const caps = new Map([...fromBuy.keys()].filter(id => shopBuy.has(id)).map(id => [id, shopBuy.get(id) + (margin > 0 && boughtPer > 0 ? Math.floor(margin / boughtPer) : 0)]));
+      out.push({ caps, recipe: c.r, id: num(c.r.id), name: c.r.result || c.r.name || `料理 ${c.r.id}`, sellDay: num(c.dish.highDay), portions: k, limit, profit: c.profit, value: c.value, fromBag, fromBuy, gap });
     }
     return out;
   }
@@ -200,7 +203,8 @@
     const out = new Map();
     const cook = settings.cook ?? {};
     if (cook.reserve === 0 || cook.reserve === false) return out;
-    for (const a of cookAlloc(data, settings)) for (const [id, n] of a.fromBag) {
+    // 天赋神药一时不够不影响留料（药会再有，素材卖掉就没了；同插件 forReserve）
+    for (const a of cookAlloc({ ...data, crystal: null }, settings)) for (const [id, n] of a.fromBag) {
       if (!(n > 0)) continue;
       const k = key(5, id);
       if (!out.has(k)) out.set(k, { count: 0, dishes: [] });
@@ -233,13 +237,14 @@
       const enabled = !!sellCats[s.category];
       let keep = num(keepOf[key(s.type, s.itemId)]);
       let note = '';
-      if (s.category === 'contract') { keep = contracts.keep.get(s.id) ?? 0; if (contracts.short) note = '契约书凑不够要留的 5 星数，一本都不卖'; }
+      if (s.category === 'contract') { keep = Math.max(keep, contracts.keep.get(s.id) ?? 0); if (contracts.short) note = '契约书凑不够要留的 5 星数，一本都不卖'; }
       else if (s.category === 'slime' && keepOf[key(s.type, s.itemId)] == null) { keep = s.owned; note = '史莱姆没设保留量，不卖'; }
       const res = s.category === 'contract' ? null : reserve.get(key(s.type, s.itemId));
       if (res && res.count > keep) keep = res.count;
       const keepFor = res ? res.dishes.join('、') : '';
       const unit = Math.max(1, num(s.unit));
-      const sell = enabled ? Math.max(0, Math.floor((num(s.owned) - keep) / unit) * unit) : 0;
+      if (unit > 1) note = `整包出售（一包 ${unit} 个）的数量规则没核实，不自动卖`;
+      const sell = enabled && unit === 1 ? Math.max(0, Math.floor((num(s.owned) - keep) / unit) * unit) : 0;
       const high = highPrice(s);
       return { ...s, catName: CAT[s.category] ?? s.category, shopName: shopLabel(ix, s.highShop), enabled, keep, keepFor, sell, high, income: Math.floor(sell / unit) * high, note: enabled ? note : `「${CAT[s.category] ?? s.category}」没打开出售` };
     }).sort((a, b) => b.income - a.income || a.id - b.id);
@@ -345,27 +350,46 @@
     const packs = new Map();
     for (const a of data?.absorbRewards ?? []) {
       const hits = (a.items ?? []).filter(it => gaps.has(key(it.type, it.id)));
-      if (!packs.has(a.packId)) packs.set(a.packId, { packId: a.packId, name: ix.packs.get(a.packId)?.tag || ix.packs.get(a.packId)?.name || `卡带 ${a.packId}`, boxes: 0, covers: new Map(), maps: [] });
+      if (!packs.has(a.packId)) packs.set(a.packId, { packId: a.packId, name: ix.packs.get(a.packId)?.tag || ix.packs.get(a.packId)?.name || `卡带 ${a.packId}`, boxes: 0, value: 0, covers: new Map(), maps: [] });
       const p = packs.get(a.packId);
       p.boxes += num(a.normal) + num(a.hidden);
+      if (a.mapId > 0) p.value += (a.items ?? []).reduce((s, it) => { const r = ix.sellByItem.get(key(it.type, it.id)); return s + (r ? num(it.exp) * highPrice(r) / Math.max(1, num(r.unit)) : 0); }, 0);
       p.maps.push({ mapId: a.mapId, name: a.map || `地图 ${a.mapId}`, normal: num(a.normal), hidden: num(a.hidden), hits: hits.map(it => it.name) });
       for (const it of hits) p.covers.set(key(it.type, it.id), gaps.get(key(it.type, it.id)));
     }
     const list = [...packs.values()].map(p => ({ ...p, covers: [...p.covers.values()] }))
-      .sort((a, b) => b.covers.length - a.covers.length || b.boxes - a.boxes || a.packId - b.packId);
+      .sort((a, b) => Math.round(b.value) - Math.round(a.value) || b.covers.length - a.covers.length || b.boxes - a.boxes || a.packId - b.packId);
     return { gaps: [...gaps.values()], packs: list, known: Array.isArray(data?.absorbRewards) };
   }
 
-  // 跑图的顺序（插件 MapRun.cs MapOrder 同一套，改一边要改另一边）：本周拿完的（left = 0）不跑；① 出料理缺口素材的图在前；
-  // ② 本周剩得多的在前（没读到过的 left < 0 当剩很多）；③ 按卡带归拢：卡带的先后 = 它最靠前那张图的先后
-  function mapOrder(maps) {
+  // 跑图的顺序（插件 MapRun.cs MapOrder 同一套，改一边要改另一边）：本周拿完的（left = 0）不跑；按价值从高到低（m.value：插件算的
+  // 「没开的宝箱值多少金币」，出料理缺口素材的已经 ×1.5），再按料理缺口、本周剩得多的（没读到过的 left < 0 当剩很多）。
+  // 吸收每天只有几次：最前面是最值钱的 uses 张（今天剩的吸收次数），后面是其余的；两段里各自按卡带归拢（卡带的先后 = 它最靠前那张图的先后）
+  // 今天跑几张（插件 MapQuotaOf 同一套）：有宝箱的图 left 张，今天能吸收 uses 次、每天 daily 次、重置前后面还有 days 天。
+  // 吸得完的排进今天和后面几天的吸收；排不下的只能走过去开，平摊到今天和后面每天
+  function mapQuota({ left, uses, daily, days, walk = 1 }) {
+    const d = Math.max(0, num(days)), n = Math.max(0, num(left)), absorb = Math.min(n, Math.max(0, num(uses)));
+    const rest = n - absorb, future = Math.min(rest, d * Math.max(0, num(daily))), w = walk ? Math.ceil((rest - future) / (d + 1)) : 0;
+    return { left: n, absorb, future, walk: w, later: rest - w, daily: Math.max(0, num(daily)), days: d };
+  }
+  // uses 传数字 = 只把最值钱的几张排前；传 mapQuota 的结果 = 今天吸收的 → 今天走过去开的和没宝箱的 → 留到后面几天的
+  function mapOrder(maps, uses = 0) {
     const big = Number.MAX_SAFE_INTEGER;
     const sorted = (maps ?? []).filter(m => num(m.left) !== 0 && m.open !== false)
-      .sort((a, b) => (b.gap ? 1 : 0) - (a.gap ? 1 : 0) || (num(b.left) < 0 ? big : num(b.left)) - (num(a.left) < 0 ? big : num(a.left)) || num(a.pack) - num(b.pack) || num(a.map) - num(b.map));
-    const rank = new Map(sorted.map((m, i) => [m, i]));
-    const first = new Map();
-    for (const m of sorted) if (!first.has(m.pack)) first.set(m.pack, rank.get(m));
-    return sorted.sort((a, b) => first.get(a.pack) - first.get(b.pack) || rank.get(a) - rank.get(b));
+      .sort((a, b) => num(b.value) - num(a.value) || (b.gap ? 1 : 0) - (a.gap ? 1 : 0) || (num(b.left) < 0 ? big : num(b.left)) - (num(a.left) < 0 ? big : num(a.left)) || num(a.pack) - num(b.pack) || num(a.map) - num(b.map));
+    const byPack = list => {
+      const first = new Map();
+      list.forEach((m, i) => { if (!first.has(m.pack)) first.set(m.pack, i); });
+      return [...list].sort((a, b) => first.get(a.pack) - first.get(b.pack));
+    };
+    const valued = sorted.filter(m => num(m.value) > 0).length;
+    if (uses && typeof uses === 'object') {
+      const { absorb, future, walk } = uses, skip = absorb + future;
+      const today = [...sorted.slice(skip, skip + walk), ...sorted.slice(valued)], later = [...sorted.slice(absorb, skip), ...sorted.slice(skip + walk, valued)];
+      return [...byPack(sorted.slice(0, absorb)), ...byPack(today), ...byPack(later)];
+    }
+    const top = Math.min(Math.max(0, num(uses)), valued);
+    return [...byPack(sorted.slice(0, top)), ...byPack(sorted.slice(top))];
   }
 
   // 跑商设置 trade-plan.json（插件读）：页面存的 App.store.trade 补上默认值，整份写给助手
@@ -426,7 +450,7 @@
       const names = new Map();
       for (const r of data?.recipes ?? []) for (const m of r.materials ?? []) names.set(m.id, m.name);
       for (const a of cookAlloc(data, settings)) if (a.sellDay === day)
-        for (const [id, n] of a.fromBuy) { const x = get(id, names.get(id) ?? `素材 ${id}`); x.cook += n; x.cookCap = capOf.get(id) ?? 0; }
+        for (const [id, n] of a.fromBuy) { const x = get(id, names.get(id) ?? `素材 ${id}`); const cap = a.caps?.get(id) ?? capOf.get(id) ?? 0; x.cookCap = x.cook > 0 ? Math.min(x.cookCap, cap) : cap; x.cook += n; }
     }
     for (const s of data?.sell ?? []) if (s.listed && s.type === 5 && s.highDay === day && sellCats[s.category] && keepOf[key(s.type, s.itemId)] == null)
       get(s.itemId, s.name).sellUnit = Math.floor(highPrice(s) / Math.max(1, num(s.unit)));
@@ -440,7 +464,7 @@
   }
 
   // ---- 天赋体检（插件 0.1.23 起写 trade-data.json 的 talents，TradeTalent.cs）----
-  // 返回 { known, rows, advice }：rows 按跑商 / 跑图用途排；advice 是「最该先练哪个」，先是经验已满等手动升级的，再是没有的，再是砍价往上练
+  // 返回 { known, rows, advice }：rows 按跑商 / 跑图用途排；advice 是「最该先练哪个」，先是经验已满等升级的（助手开跑时自动升，材料不够的要补），再是没有的，再是砍价往上练
   const GUIDE_DISCOUNT = '攻略数字：砍价从达人升到传说，商店收益约 3 万 → 约 13 万（主控转述的攻略说法，原始出处未核实）';
   function talents(data) {
     const list = Array.isArray(data?.talents) ? data.talents : null;
@@ -454,7 +478,7 @@
       return { ...t, bestHolder: best, mine, top, next, missing: (t.holders ?? []).filter(h => !h.owned).map(h => h.name) };
     });
     const advice = [];
-    for (const t of rows) for (const h of t.mine) if (h.expFull) advice.push({ rank: 0, text: `${h.name} 的「${t.name || t.key}」经验已满，去角色天赋页手动升级${h.matsOk ? '' : '（升级材料还不够）'}` });
+    for (const t of rows) for (const h of t.mine) if (h.expFull) advice.push({ rank: 0, text: `${h.name} 的「${t.name || t.key}」熟练度已满，${h.matsOk ? '下一轮开跑时自动升级' : '升级材料还不够，补齐后自动升级'}` });
     for (const t of rows) if (!t.usable) advice.push({ rank: 1, text: `${t.purpose}用不了：${t.mine.length ? `${t.mine.map(h => h.name).join(' / ')} 体力为 0` : `没有 ${t.missing.slice(0, 3).join(' / ') || '带这个天赋的角色'}`}` });
     const d = rows.find(t => t.classType === 16);
     if (d?.bestHolder && d.top && d.bestHolder.level < d.top.level) {
@@ -467,17 +491,18 @@
     return { known: true, rows, advice };
   }
 
-  const PLAN_DEFAULT = { sell: true, cook: { on: false, max: 0, buy: 1, reserve: 1 }, absorb: { on: false, packs: [] }, steal: { on: false, max: 50, packs: [] }, buy: { on: false, discount: 0, takeover: 1, potion: 1 }, loop: { on: false, shop: 0, count: 0 }, map: { on: false, packs: [], talents: 1, collect: 1, walk: 1, max: 0 }, crystalFloor: 0, goldFloor: 0 };   // 主人 12-18：只有钻石和抽卡算付费，天赋神药 / 粉尘 / 金币默认不设下限
+  const PLAN_DEFAULT = { sell: true, cook: { on: false, max: 0, buy: 1, reserve: 1 }, absorb: { on: false, packs: [] }, steal: { on: false, max: 50, packs: [] }, buy: { on: false, discount: 0, takeover: 1, potion: 1 }, loop: { on: false, shop: 0, count: 0 }, map: { on: false, packs: [], talents: 1, collect: 1, walk: 1, way: 1, speed: 1, hide: 1, spread: 1, max: 0 }, talentUp: 1, crystalFloor: 0, goldFloor: 0 };   // 主人 12-18：只有钻石和抽卡算付费，天赋神药 / 粉尘 / 金币默认不设下限
   function plan(settings = {}) {
     const s = settings ?? {};
     const pick = (k) => ({ ...PLAN_DEFAULT[k], ...(s[k] ?? {}) });
     return { kind: 'trade-plan', at: new Date().toISOString(), sellCats: { ...(s.sellCats ?? {}) }, keep: { ...(s.keep ?? {}) }, contractRecruits: Math.max(0, Math.floor(num(s.contractRecruits))),
       sellRaw: num(s.sellRaw) ? 1 : 0, sellRawAt: s.sellRawAt ?? '',
       sell: s.sell ?? PLAN_DEFAULT.sell, cook: pick('cook'), absorb: pick('absorb'), steal: pick('steal'), buy: pick('buy'), loop: pick('loop'), map: pick('map'), mapAt: s.mapAt ?? '',
+      talentUp: num(s.talentUp ?? PLAN_DEFAULT.talentUp) ? 1 : 0,
       crystalFloor: Math.max(0, Math.floor(num(s.crystalFloor ?? PLAN_DEFAULT.crystalFloor))), goldFloor: Math.max(0, Math.floor(num(s.goldFloor ?? PLAN_DEFAULT.goldFloor))) };
   }
 
-  const api = { calendar, monthGrid, sellVerdict, today, sellCatsOf, mapOrder, cookAlloc, cookReserve, recipes, sources, talents, GUIDE_DISCOUNT, procure, buySheet, packPrice, mapMaterials, absorbSuggest, plan, PLAN_DEFAULT, contractKeep, shopLabel: (data, id) => shopLabel(index(data), id), CAT, DEFAULT_SELL, ACQUIRE, key };
+  const api = { calendar, monthGrid, sellVerdict, today, sellCatsOf, mapOrder, mapQuota, cookAlloc, cookReserve, recipes, sources, talents, GUIDE_DISCOUNT, procure, buySheet, packPrice, mapMaterials, absorbSuggest, plan, PLAN_DEFAULT, contractKeep, shopLabel: (data, id) => shopLabel(index(data), id), CAT, DEFAULT_SELL, ACQUIRE, key };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BD2Trade = api;
 })(globalThis);

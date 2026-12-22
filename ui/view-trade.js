@@ -34,7 +34,7 @@
       const r = await fetch('/captures/account/trade-status.json?at=' + Date.now(), { cache: 'no-store' });
       if (!r.ok) return false;
       const s = await r.json();
-      const { at, crystal, gold, ...rest } = s;
+      const { at, ...rest } = s;   // 金币 / 天赋神药变了也重画
       const k = JSON.stringify(rest);
       const changed = k !== statusKey || !status;
       status = s; statusKey = k;
@@ -98,13 +98,15 @@
   const tabName = () => TABS.find(([k]) => k === tab)?.[1] ?? '';
   const SOURCE_NOTE = '数据由游戏内助手（0.1.20 起）直接读游戏的出售表、商品表、料理表和地图奖励表，写在 <code>captures/account/trade-data.json</code>；<b>要开着游戏、登录后才刷新</b>（背包或收藏变了约 5 秒内重写）。日期按游戏服务器时钟。';
   const pluginOn = () => App.status?.plugin?.state === 'on';
+  // 现在不能开始的原因（按钮置灰、悬停显示）；'' = 能开始
+  const startBlock = () => (!pluginOn() ? '游戏内助手没在运行' : status && status.canRead === false ? '游戏还没登录，或正在加载：进到能走动的地图再开始' : '');
   const openSteps = new Set();   // 展开的步骤 / 折叠块（只在本页内存里，不写进计划、不发请求）
 
   // 页头（所有子页相同）：标题 + 一句话；右：重新读取（次）、开始跑商 / 停止（主，最右）
   function pageHead(sub, withRun = true) {
     const running = !!status?.running;
     const main = !withRun ? '' : running ? '<button class="btn primary" data-act="trade-stop">停止跑商</button>'
-      : `<button class="btn primary" data-act="trade-start" ${pluginOn() ? '' : 'disabled title="游戏内助手没在运行"'}>开始跑商</button>`;
+      : `<button class="btn primary" data-act="trade-start" ${startBlock() ? `disabled title="${esc(startBlock())}"` : ''}>开始跑商</button>`;
     return `<div class="ph"><div class="ph-titles"><h1>跑商</h1><p class="ph-sub">${sub}</p></div>
       <div class="ph-actions"><button class="btn" data-act="trade-reload">重新读取</button>${main}</div></div>`;
   }
@@ -129,6 +131,7 @@
     const t = T.today(d, cfg());
     if (status?.running) return `正在跑：${esc(status.step || '…')}`;
     if (!pluginOn()) return '游戏内助手没在运行：开着游戏、登录后才能开始';
+    if (startBlock()) return startBlock();
     return status?.result ? `空闲 · 上一轮：${esc(status.result)}` : `空闲 · 今天 ${t.day} 号`;
   }
 
@@ -237,8 +240,8 @@
       const chosen = new Set(pv('absorb.packs') ?? []);
       if (!ab.known) return frow(lab('进哪些卡带', '要用助手 0.1.21 进游戏后才有吸收物件数据'), '<small class="muted">还没有数据</small>');
       const gaps = ab.gaps.length ? `缺：${ab.gaps.slice(0, 6).map(g => `${g.name} 差 ${g.short}`).join("、")}${ab.gaps.length > 6 ? ` 等 ${ab.gaps.length} 种` : ""}` : '没有缺口（赚钱的料理做满都不缺卡住份数的材料）';
-      const packs = ab.packs.filter(p => p.boxes > 0).slice(0, 12).map(p => `<label><input type="checkbox" data-tp-pack="${p.packId}" ${chosen.has(p.packId) ? 'checked' : ''}> ${esc(p.name)}<small class="muted">（宝箱 ${p.boxes}${p.covers.length ? `，补 ${esc(p.covers.map(c => c.name).join('/'))}` : ''}）</small></label>`).join('');
-      return frow(lab('进哪些卡带', esc(gaps)), packs || '<small class="muted">没有推荐的卡带</small>', '进勾选的卡带，在落地那张图上用吸收，用到今天次数满或没宝箱；都不勾 = 按推荐');
+      const packs = ab.packs.filter(p => p.boxes > 0).slice(0, 12).map(p => `<label><input type="checkbox" data-tp-pack="${p.packId}" ${chosen.has(p.packId) ? 'checked' : ''}> ${esc(p.name)}<small class="muted">（宝箱 ${p.boxes}${p.value > 0 ? `，约 ${fmt(p.value)} 金币` : ''}${p.covers.length ? `，补 ${esc(p.covers.map(c => c.name).join('/'))}` : ''}）</small></label>`).join('');
+      return frow(lab('进哪些卡带', esc(gaps)), packs || '<small class="muted">没有推荐的卡带</small>', '每天次数有限：从没开的宝箱最值钱的图开始，一张图吸收一次，用到今天次数满。勾了就只去勾的卡带，都不勾 = 全部已解锁的。「跑图」也开着时并到跑图里做');
     };
     const shops = (d.shops ?? []).filter(s => s.npc);
     const loopShop = pv('loop.shop');
@@ -253,7 +256,7 @@
         optRow('buy.discount', '买东西前先砍价', '砍一次对所有卡带的店都生效', '砍一次价对商店里所有卡带的店都生效，一键购买全部收藏一次买完；钻石和抽卡相关的不买') +
         optRow('buy.takeover', '助手接管收藏', '按利润挑，买完恢复你的收藏', '按利润挑：今天能高价卖、或赚钱料理缺的限购食材；买前把收藏设成这一份，买完恢复你原来的收藏；关掉 = 只买你自己收藏的') +
         optRow('buy.potion', '天赋神药不够先买', '吸收 / 偷窃 / 砍价要用，金币买', '吸收 / 偷窃 / 砍价要用的天赋神药不够时，在商店用金币补买')),
-      step('absorb', 'absorb.on', '吸收', nPacks ? `${nPacks} 张卡带` : '全部推荐卡带', absorbBody),
+      step('absorb', 'absorb.on', '吸收', pv('map.on') ? '并到跑图里做' : nPacks ? `${nPacks} 张卡带里最值钱的图` : '最值钱的图先吸收', absorbBody),
       step('cook', 'cook.on', '料理', cookSum, () =>
         frow(lab('每道最多做几份', '成品今天是出售日就做满'), `${numIn('cook.max', 6)} <span class="unit">份（0 = 不限）</span>`, '按每份利润从高到低分素材，做到最紧缺的素材用完') +
         optRow('cook.buy', '素材不够先去商人那买', '吸收、买来的素材都按免费算', '素材不够的料理，先去商人那把素材买齐再做') +
@@ -270,6 +273,7 @@
     return `<section class="sec"><div class="sec-head"><h2>这一轮做什么</h2>${hint('按顺序做，没开的跳过；改了立刻写给助手')}</div>
       <ul class="steps">${items.join('')}</ul>
       <div class="sec-sub">保底</div>
+      ${optRow('talentUp', '天赋熟练度满了自动升级', '只花金币和天赋技能书')}
       ${frow('天赋神药至少留', `${numIn('crystalFloor')} <span class="unit">个（0 = 不限）</span>`, '默认不限；只有钻石和抽卡相关的算付费，一律不碰')}
       ${frow('金币至少留', `${numIn('goldFloor', 8)} <span class="unit">（0 = 不限）</span>`, '默认不限；只有钻石和抽卡相关的算付费，一律不碰')}</section>`;
   }
@@ -322,7 +326,7 @@
     return `<section class="sec"><details class="sec-fold" data-fold="talent" ${openSteps.has('talent') ? 'open' : ''}><summary>天赋体检全表</summary>
       ${tl.advice.length ? `<div class="note"><b>最该先做：</b>${tl.advice.slice(0, 4).map(a => esc(a.text)).join('<br>')}</div>` : ''}
       <table class="t"><thead><tr><th>天赋</th><th>谁带</th><th>档位</th><th class="num">经验</th><th>这一级效果</th></tr></thead><tbody>${tl.rows.map(row).join('')}</tbody></table>
-      <div class="note">跑商一轮开始前助手先体检：没有能用的就跳过那一步（日志写原因），只检查不自动升级。数据来自游戏内助手读的角色天赋和天赋表；「能用」= 有这个角色且体力大于 0；要进游戏才刷新。</div></details></section>`;
+      <div class="note">跑商一轮开始前助手先体检：没有能用的就跳过那一步（日志写原因），熟练度满了、材料够的自动升级（只花金币和天赋技能书，可在上面关掉）。数据来自游戏内助手读的角色天赋和天赋表；「能用」= 有这个角色且体力大于 0；要进游戏才刷新。</div></details></section>`;
   }
 
   // 今天的采购单：助手跑过就显示它实际用的那一份（trade-buy-sheet.json，当天的），没跑过显示终端按 trade-data.json 的预估
@@ -362,38 +366,56 @@
     const st = status;
     const running = !!st?.running;
     const ms = st?.map;
-    const startMap = running ? '' : `<button class="btn sm" data-act="trade-start-map" ${pluginOn() ? '' : 'disabled title="游戏内助手没在运行"'}>只跑图</button>`;
-    const maps = ms?.maps ?? [];
-    const order = T.mapOrder(maps);
+    const startMap = running ? '' : `<button class="btn sm" data-act="trade-start-map" ${startBlock() ? `disabled title="${esc(startBlock())}"` : ''}>只跑图</button>`;
+    // 狩猎场（宝箱 / 奖励怪 / 一次性物件总数全是 0，材料只从战斗奖励出）：花行动力扫荡，归一键日常的「狩猎」，不算跑图的图
+    const isHunt = m => m.left === 0 && m.progress && !(m.progress.chestTotal > 0 || m.progress.monTotal > 0 || m.progress.onceTotal > 0);
+    const hunts = (ms?.maps ?? []).filter(isHunt);
+    const allMaps = (ms?.maps ?? []).filter(m => !isHunt(m));
+    // 剧情没打完的卡带助手不进（进去会自动播剧情，通往别的图的门也没开）
+    const unread = [...new Map(allMaps.filter(m => m.story > 0).map(m => [m.pack, m.packName])).values()];
+    const maps = allMaps.filter(m => !(m.story > 0));
+    const absorbT = ms?.talents?.absorb;
+    const absorbLeft = absorbT?.ok && absorbT.limit > 0 ? Math.max(0, absorbT.limit - Math.max(0, absorbT.used)) : 0;
+    // 助手按账号里实际有的角色算好的今天安排；旧版助手没有这一项，只按吸收次数排
+    const quota = ms?.quota;
+    const order = quota ? maps.filter(m => m.order >= 0).sort((a, b) => a.order - b.order) : T.mapOrder(maps, absorbLeft);
     const chosen = new Set(pv('map.packs') ?? []);
     const packs = [...new Map(maps.filter(m => m.open).map(m => [m.pack, m.packName])).entries()];
     const packChecks = packs.map(([id, name]) => `<label><input type="checkbox" data-tp-map-pack="${id}" ${chosen.has(id) ? 'checked' : ''}> ${esc(name)}</label>`).join('') || '<small class="muted">还没有数据</small>';
-    const form = `<div class="fgroup"><header><h3>跑图设置</h3><small>每张图召集 → 压制 → 吸收，再走过去开吸收收不到的</small><span class="sec-tools">${startMap}</span></header>
+    const form = `<div class="fgroup"><header><h3>跑图设置</h3><small>每张图召集 → 压制 → 探查 → 吸收，再走过去拿吸收收不到的</small><span class="sec-tools">${startMap}</span></header>
       ${optRow('map.on', '自动跑图', '接在一键跑商后面跑', 'F10 同一个开关，两边同步')}
-      ${optRow('map.talents', '用召集 / 压制 / 吸收')}
-      ${optRow('map.collect', '走过去开吸收收不到的', '独特宝箱、遗失硬币、有奖励的调查点等')}
-      ${optRow('map.walk', '宝箱也走过去开', '吸收用完后')}
+      ${optRow('map.talents', '用召集 / 压制 / 探查 / 吸收', '探查让隐藏宝箱显形，再一起吸收')}
+      ${optRow('map.collect', '走过去拿吸收收不到的', '独特宝箱、遗失硬币、场景物品（含探查后才能拿的）')}
+      ${optRow('map.way', '激活传送点', '路过的图上没激活的传送点')}
+      ${optRow('map.speed', '赶路时自动用加速跑', '飞奔天赋，路远才用')}
+      ${optRow('map.hide', '路上有守卫或压制不掉的怪时隐身', '隐身天赋；被守卫看见会被赶回起点')}
+      ${optRow('map.spread', '按吸收次数分到每天跑', '关掉就一天全跑完')}
+      ${optRow('map.walk', '宝箱也走过去开', '吸收次数一周都不够时，每天分几张')}
       ${frow('每轮最多几张图', `${numIn('map.max', 4)} <span class="unit">张（0 = 不限）</span>`)}
       ${frow(lab('只跑哪些卡带', '都不选 = 全部'), packChecks)}</div>`;
     const prog = m => {
       const p = m.progress;
       if (!p) return '<small class="muted">没读到（进过这张卡带后补上）</small>';
+      if (p.openKnown === false) return `<small class="muted">本周还没进过：宝箱 ${p.chestTotal} 个${p.onceTotal > 0 ? ` · 一次性 ${p.onceTotal} 个` : ''}</small>`;
       const part = (a, b, label) => b > 0 ? `${label} ${a}/${b}` : '';
-      return `<small>${[part(p.chestOpen, p.chestTotal, '宝箱'), part(p.monDone, p.monTotal, '怪'), part(p.onceDone, p.onceTotal, '一次性')].filter(Boolean).join(' · ') || '没有可拿的'}</small>${p.note ? ` <small class="muted">${esc(p.note)}</small>` : ''}`;
+      return `<small>${[part(p.chestOpen, p.chestTotal, '宝箱'), part(p.monDone, p.monTotal, '怪'), part(p.onceDone, p.onceTotal, '一次性'), part(p.wayDone, p.wayTotal, '传送点')].filter(Boolean).join(' · ') || '没有可拿的'}</small>${p.note ? ` <small class="muted">${esc(p.note)}</small>` : ''}`;
     };
-    const rows = order.map((m, i) => `<tr><td class="num">${i + 1}</td><td>${esc(m.packName)}</td><td>${esc(m.name)}${m.gap ? ' <span class="tag warn">料理缺口</span>' : ''}</td><td>${prog(m)}</td><td class="num">${m.left < 0 ? '?' : m.left}</td></tr>`).join('');
+    const rows = order.map((m, i) => `<tr><td class="num">${m.later ? '<small class="muted">后几天</small>' : i + 1}</td><td>${esc(m.packName)}</td><td>${esc(m.name)}${m.gap ? ' <span class="tag warn">料理缺口</span>' : ''}</td><td>${prog(m)}</td><td class="num">${m.left < 0 ? '—' : m.left}</td><td class="num">${m.value > 0 ? fmt(m.value) : '—'}</td></tr>`).join('');
     const done = maps.filter(m => m.left === 0);
     const tomorrow = ms?.tomorrow ?? [];
     let progress;
     if (!ms) progress = `<section class="sec"><div class="sec-head"><h2>本周各图进度</h2></div><div class="empty"><b>还没有跑图数据。</b>要用游戏内助手 0.1.29 及以上，进游戏后约 30 秒写出。</div></section>`;
     else if (ms.error) progress = `<section class="sec"><div class="sec-head"><h2>本周各图进度</h2></div><div class="empty">${esc(ms.error)}</div></section>`;
-    else progress = wrapTable('本周各图进度', `有材料的图 ${maps.length} 张；周重置 ${ms.week || '?'}`,
-      `${tomorrow.length ? `<div class="note">上一轮留到明天：${esc(tomorrow.join('；'))}</div>` : ''}<table class="t"><thead><tr><th class="num">顺序</th><th>卡带</th><th>地图</th><th>本周进度</th><th class="num">剩</th></tr></thead><tbody>${rows || '<tr><td colspan="5"><small class="muted">本周都跑完了</small></td></tr>'}</tbody></table>`);
+    else progress = wrapTable('本周各图进度', quota ? `今天还能吸收 ${quota.absorb} 张${quota.walk > 0 ? `、走过去开 ${quota.walk} 张` : ''}${quota.later > 0 ? `，留到后面 ${quota.later} 张（还有 ${quota.days} 天，每天吸收 ${quota.daily} 次）` : ''}；周重置 ${ms.week || '?'}`
+        : `有材料的图 ${maps.length} 张；最值钱的 ${absorbLeft} 张先跑（今天还能吸收 ${absorbLeft} 次）；周重置 ${ms.week || '?'}`,
+      `${tomorrow.length ? `<div class="note">上一轮留到明天：${esc(tomorrow.join('；'))}</div>` : ''}<table class="t"><thead><tr><th class="num">顺序</th><th>卡带</th><th>地图</th><th>本周进度</th><th class="num">剩</th><th class="num" title="没开的宝箱里食物 / 材料的期望数量 × 出售日价；出料理缺口素材的按 1.5 倍">约值金币</th></tr></thead><tbody>${rows || '<tr><td colspan="6"><small class="muted">本周都跑完了</small></td></tr>'}</tbody></table>`);
     const tal = k => { const t = ms?.talents?.[k]; if (!t) return '?'; if (!t.ok) return '没有能用的角色'; return t.limit > 0 && t.used >= 0 ? `剩 ${t.limit - t.used}<small>/ ${t.limit}</small>` : '?'; };
     const side = !ms ? '' : `<section class="sec"><div class="sec-head"><h2>今天剩余次数</h2></div>
       <dl class="kv"><dt>召集</dt><dd>${tal('summon')}</dd><dt>压制</dt><dd>${tal('overwhelm')}</dd><dt>吸收</dt><dd>${tal('absorb')}</dd></dl></section>
       <section class="sec"><div class="sec-head"><h2>本周统计</h2></div>
-      <dl class="kv"><dt>有材料的图</dt><dd>${maps.length}<small>张</small></dd><dt>读到进度</dt><dd>${maps.filter(m => m.left >= 0).length}<small>张</small></dd><dt>已拿完</dt><dd>${done.length}<small>张</small></dd><dt>周重置</dt><dd>${esc(ms.week || '?')}</dd></dl></section>`;
+      <dl class="kv"><dt>有材料的图</dt><dd>${maps.length}<small>张</small></dd><dt>读到进度</dt><dd>${maps.filter(m => m.left >= 0).length}<small>张</small></dd><dt>已拿完</dt><dd>${done.length}<small>张</small></dd><dt>周重置</dt><dd>${esc(ms.week || '?')}</dd></dl>
+      ${unread.length ? `<div class="note">剧情没打完、助手不进的卡带 ${unread.length} 张：${esc(unread.join('、'))}</div>` : ''}
+      ${hunts.length ? `<div class="note">另有 ${hunts.length} 张是狩猎场（花行动力打），归一键日常的「狩猎」。</div>` : ''}</section>`;
     return `<div class="layout"><div class="layout-main">${form}${progress}</div><div class="layout-side">${side}</div></div>`;
   }
   const mapFootExtra = () => {
@@ -517,6 +539,7 @@
       }
       if (name === 'trade-cal-day') { calDay = +act.dataset.v || 0; App.dirty.add('trade'); App.keepScroll = true; App.render(); }
       if (name === 'trade-start' || name === 'trade-start-map') {
+        if (startBlock()) { App.toast(startBlock()); return; }
         act.disabled = true;
         await savePlan();
         pending = name === 'trade-start-map' ? '已通知助手开始跑图，几秒内会在游戏里动起来…' : '已通知助手开始，几秒内会在游戏里动起来…';
@@ -553,7 +576,7 @@
     else if (t.dataset.tradeRaw != null) { c.sellRaw = t.checked ? 1 : 0; c.sellRawAt = new Date().toISOString(); App.dirty.add('trade'); }
     else if (t.dataset.tradeRecruits != null) c.contractRecruits = Math.max(0, Math.floor(+t.value || 0));
     else if (t.dataset.tp != null) {
-      setPath(c, t.dataset.tp, t.type === 'checkbox' ? (['buy.discount', 'buy.takeover', 'buy.potion', 'cook.buy', 'cook.reserve', 'map.talents', 'map.collect', 'map.walk'].includes(t.dataset.tp) ? (t.checked ? 1 : 0) : t.checked) : Math.max(0, Math.floor(+t.value || 0)));
+      setPath(c, t.dataset.tp, t.type === 'checkbox' ? (['buy.discount', 'buy.takeover', 'buy.potion', 'cook.buy', 'cook.reserve', 'map.talents', 'map.collect', 'map.walk', 'map.way', 'map.speed', 'map.hide', 'map.spread', 'talentUp'].includes(t.dataset.tp) ? (t.checked ? 1 : 0) : t.checked) : Math.max(0, Math.floor(+t.value || 0)));
       if (t.dataset.tp === 'map.on') c.mapAt = new Date().toISOString();   // F10 同一个开关，按修改时间两边同步
     }
     else if (t.dataset.tpMapPack != null) {

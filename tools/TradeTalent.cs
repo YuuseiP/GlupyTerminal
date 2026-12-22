@@ -10,7 +10,7 @@ using Proto.Net;
 // 这一级的实际效果（天赋表 ValueList / CatalystValue / GetExp）、今天用了几次（服务器下发 UseCount）。
 // 角色天赋：CharTable.TalentId → TalentTable（ClassType、MaxLevel、TalentSkillGroupId）→ TalentSkillTable(组, 等级)；
 // 等级、经验在 CharDBInfo.TalentLevel / TalentExp（经验是累计值，进度 = TalentExp − 前几级 NeedExp 之和，CharTalentUI.cs:271-290）。
-// 全部未实机验证。
+// 熟练度满了的由 TradeRunner.TradeTalentUpgrades 自动升级（12-22 起）。
 static class TradeTalent
 {
     // 跑商 / 跑图要用的（天赋类型，键，说明）；其余天赋也列，relevant = false
@@ -43,10 +43,26 @@ static class TradeTalent
         public string Key = "", SkillName = "";
         public List<Holder> Holders = new List<Holder>();
         public Holder Best;   // 能用的里面等级最高的（同级天赋 Id 大的优先，同 DailyCraft.CraftChar）
-        public int UsedToday = -1, DailyLimit;
+        // 有每天次数的天赋（压制 / 吸收 / 召集）：次数按角色（天赋组）各算各的，这里是能用的角色合计；UsedToday 每次现读
+        public List<TalentSkillTable> Counted = new List<TalentSkillTable>();
+        public int DailyLimit { get { return Counted.Sum(x => LimitOf(x)); } }
+        public int UsedToday { get { return Counted.Count == 0 ? -1 : Counted.Sum(x => LimitOf(x) - LeftOf(x)); } }
+        public int Left { get { return Counted.Sum(x => LeftOf(x)); } }
     }
 
-    static string LevelName(int level)
+    static bool HasLimit(TalentSkillTable row) { return row != null && (row.ClassType == 3 || row.ClassType == 4 || row.ClassType == 20) && row.ValueList.Count > 0 && row.ValueList[0] > 0; }
+    static int LimitOf(TalentSkillTable row) { return HasLimit(row) ? (int)row.ValueList[0] : 0; }
+
+    // 这个角色的这种天赋今天还能用几次；没有每天次数限制的返回 -1
+    internal static int LeftOf(TalentSkillTable row)
+    {
+        if (!HasLimit(row)) return -1;
+        int used = 0;
+        try { used = ὮὪὯὧὬὠὠὣὠὧὠ.ὧὩὬὥὠὭὫὤὫὣὢ(row.GroupId); } catch { }
+        return Math.Max(0, LimitOf(row) - used);
+    }
+
+    internal static string LevelName(int level)
     {
         try { string t = AccountSnapshot.Label(26900 + level); if (!String.IsNullOrEmpty(t)) return t; } catch { }
         switch (level) { case 1: return "Novice"; case 2: return "Expert"; case 3: return "Master"; case 4: return "Maestro"; case 5: return "God"; }
@@ -110,7 +126,7 @@ static class TradeTalent
                         if (growth != null)
                         {
                             h.NeedExp = growth.NeedExp;
-                            h.ExpFull = db.TalentLevel < talent.MaxLevel && db.TalentExp >= growth.NeedExp;
+                            h.ExpFull = db.TalentLevel < talent.MaxLevel && h.LevelExp >= growth.NeedExp;   // TalentExp 是累计值，要减掉前几级的（QuickMenuTalentSkillLoopScrollItem.cs「升级」按钮同一算法；12-22 实机改对）
                             h.MatsOk = true;
                             for (int i = 0; i < growth.GrowthItemType.Count; i++)
                             {
@@ -130,12 +146,7 @@ static class TradeTalent
         }
         foreach (var e in result.Values)
         {
-            var row = e.Best != null ? e.Best.Skill : null;
-            if (row != null && (e.ClassType == 3 || e.ClassType == 4 || e.ClassType == 20))
-            {
-                e.DailyLimit = row.ValueList.Count > 0 ? (int)row.ValueList[0] : 0;
-                try { e.UsedToday = ὮὪὯὧὬὠὠὣὠὧὠ.ὧὩὬὥὠὭὫὤὫὣὢ(row.GroupId); } catch { }
-            }
+            e.Counted = e.Holders.Where(h => h.Usable && HasLimit(h.Skill)).Select(h => h.Skill).GroupBy(x => x.GroupId).Select(x => x.First()).ToList();
             e.Holders = e.Holders.OrderByDescending(h => h.Usable).ThenByDescending(h => h.Owned).ThenByDescending(h => h.Level).ThenBy(h => h.CharId).ToList();
         }
         return result;

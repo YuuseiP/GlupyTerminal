@@ -351,6 +351,7 @@ public sealed partial class GearAssistant : MonoBehaviour
             log.LogInfo(ready ? "助手：游戏数据已载入，恢复工作" : "助手：游戏数据已卸载（断线 / 回到标题），暂停一切读取");
             if (!ready)
             {
+                TradeAbort("游戏断线或回到标题");
                 if (opsMode != 0) OpsFinish("游戏断线或回到标题，一键升级已停止；重新登录后看实际状态");
                 if (sendQueue != null) Finish("游戏断线或回到标题，穿戴已停止；重新登录后看实际状态");
                 if (doomQueue != null) DoomFinish("游戏断线或回到标题，末日之书穿戴已停止；重新登录后进一次末日之书界面看实际状态");
@@ -1003,6 +1004,7 @@ public sealed partial class GearAssistant : MonoBehaviour
 
     void StartEquip(int teamIndex)
     {
+        if (tradeRunning) { equipStatus = "没开始：跑商正在进行"; equipLevel = 1; return; }
         if (craftRunning) { equipStatus = "没开始：" + CraftPlanBlockText; equipLevel = 1; return; }   // F10「按锻造清单制作」在跑（DailyCraft.cs）
         var moves = Moves(teamIndex, null);
         log.LogInfo("一键穿戴：玩家点了「确认穿戴」，队伍 " + (teamIndex + 1) + "，" + moves.Count + " 件变更");
@@ -1328,6 +1330,7 @@ public sealed partial class GearAssistant : MonoBehaviour
         try
         {
             if (!gameReady) { doomStatus = "游戏数据未载入，不能穿戴"; doomLevel = 1; return; }
+            if (tradeRunning) { doomStatus = "没开始：跑商正在进行"; doomLevel = 1; return; }
             if (craftRunning) { doomStatus = "没开始：" + CraftPlanBlockText; doomLevel = 1; return; }   // F10「按锻造清单制作」在跑（DailyCraft.cs）
             var moves = DoomMoves(null);
             if (moves == null) { doomStatus = "客户端还没有末日之书数据：先进入一次游戏「末日之书」界面再点"; doomLevel = 1; return; }
@@ -1657,7 +1660,7 @@ public sealed partial class GearAssistant : MonoBehaviour
         var bpm = Bpm();
         inBattle = bpm != null;
         battleLines = new List<string>();
-        if (!inBattle) { guideTeam = -1; roundShift = 0; tacticStage = -1; activeGuide = null; return; }
+        if (!inBattle) { TradeAutoRestore(); guideTeam = -1; roundShift = 0; tacticStage = -1; activeGuide = null; return; }
         try { TrackBattle(); } catch { }
         battleTurn = bpm.GetBattleTurn();
         blueBefore = BlueTurnsBefore(bpm, battleTurn);
