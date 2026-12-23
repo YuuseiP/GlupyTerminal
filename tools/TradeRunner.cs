@@ -11,7 +11,7 @@ using UnityEngine;
 // 跑商（助手 0.1.21 起，trade-daily-plan.md §3）：流程、设置、状态、日志、F10「跑商」页、一键日常「跑商」项。
 // 设置 captures/account/trade-plan.json（终端跑商页写，经 /api/trade-plan）；开始 / 停止 trade-run.json（nonce 区分）；
 // 助手写 trade-status.json（状态 + 今天的出售预览）和 trade.log。
-// 一轮的顺序：砍价 + 买东西（助手挑货、接管收藏、补天赋神药）→ 吸收 → 料理（缺素材先买，做今天能高价卖的菜）→ 卖（出售日）→ 偷窃 → 循环砍价（偷窃 / 砍价失败会降声望，放在出售后面）；做完关掉打开的界面，回到开始时的卡带。
+// 一轮的顺序：砍价 + 买东西（助手挑货、接管收藏、补天赋神药）→ 吸收 → 料理（缺素材先买，做今天能高价卖的菜）→ 卖（出售日）→ 偷窃 → 循环砍价（偷窃 / 砍价失败会降声望，放在出售后面）；做完关掉打开的界面，回奇幻广场。
 // 某一步条件不满足（没开放、没角色、天赋神药低于下限）只跳过这一步；出错（界面找不到、核对不上）整轮停下。
 public sealed partial class GearAssistant
 {
@@ -21,6 +21,7 @@ public sealed partial class GearAssistant
     JObject tradePlan = new JObject();
     bool tradeRunning, tradeStopAsked, tradeFinishing;
     bool tradeForceStop;          // 收尾中又点了一次停止，或断线：连收尾也不做了
+    string tradeNetWhy = "";      // 这一轮因断线停下的原因（TradeAbort）
     internal static bool TradeBusy;   // 给别的组件看（自动钓鱼）：跑商 / 跑图正在跑
     bool tradeOnlyRun;            // 这一轮是指定步骤单跑（trade-run.json 的 only），不是按设置跑整轮
     string tradeStep = "", tradeResult = "", tradeSource = "";
@@ -30,6 +31,8 @@ public sealed partial class GearAssistant
     readonly Dictionary<string, long> tradeTotals = new Dictionary<string, long>();
     readonly List<string> tradeLines = new List<string>();
     readonly List<string> tradeSteps = new List<string>();   // 这一轮各步的结果
+    string tradeStepNote = "";                               // 这一步没事可做（或没做满）的原因，写进结果；空 = 正常做完
+    readonly List<string> tradeIdle = new List<string>();    // 没事可做的步骤和原因：整轮什么都没做时直接列出来
     float tradeNextPoll, tradeNextStatus, tradeNextPreview;
     JArray tradePreview = new JArray();
     string tradePreviewNote = "";
@@ -41,6 +44,103 @@ public sealed partial class GearAssistant
     static readonly string[] TradeStepNames = { "砍价 + 买东西", "吸收", "料理（缺素材先买）", "出售", "偷窃", "循环砍价", "跑图" };
 
     long TradeTotal(string key) { long v; return tradeTotals.TryGetValue(key, out v) ? v : 0; }
+
+    // ---------- 每天的进账（trade-income.json） ----------
+    // 每个动作（卖一种、做一道菜、买一次、偷一次、跑一张图、升一次星）做完，把金币、背包、天赋神药的实际变化记到服务器当天；
+    // 一轮的合计（tradeTotals）下一轮就清掉，页面的「今天已进账」「今天收益」要靠这份。
+    // got / spent = 按步骤的合计（留 60 天）；acts = 一条条动作（留 7 天）：{ t 毫秒, k 种类, name, n 数量, gold, cost, potion 花的天赋神药, items { "类型:编号": 增减 } … }。
+    // 进账 = 金币变化 + 这段时间花掉的（买东西、天赋升级）；对不上的负数算花掉。换了账号（角色编号对不上）就重新记
+    long tradeBookGold = -1, tradeBookSpent, tradeBookPotion = -1;
+    string tradeBookStep = "";
+    Dictionary<string, int> tradeBookBag;
+
+    static JObject TradeAct(string kind, string name, long n = 0)
+    {
+        var act = new JObject { { "k", kind }, { "name", name } };
+        if (n != 0) act["n"] = n;
+        return act;
+    }
+
+    // 出售表里的食物和材料现在各有多少（装备、角色不看）
+    static Dictionary<string, int> TradeBookBag()
+    {
+        var bag = new Dictionary<string, int>();
+        foreach (var row in TradeData.Rows<SellItemTable>("SellItemTable"))
+            if (row.ElementType == 5 || row.ElementType == 8) bag[row.ElementType + ":" + row.ElementId] = TradeBag(row.ElementType, row.ElementId);
+        return bag;
+    }
+
+    void TradeBook(string next, JObject act = null)
+    {
+        try
+        {
+            bool live = TradeCanRead();
+            long gold = live ? TradeGold() : tradeLastGold;   // 断线后读不到：用最后一次读到的
+            long potion = live ? TradeCrystal() : -1;
+            var bag = live ? TradeBookBag() : null;
+            long spent = TradeTotal("spent") + TradeTotal("upGold");
+            if (gold >= 0 && tradeBookGold >= 0)
+            {
+                long cost = spent - tradeBookSpent, got = gold - tradeBookGold + cost;
+                if (got < 0) { cost -= got; got = 0; }
+                var items = new JObject();
+                bool gained = false;
+                if (bag != null && tradeBookBag != null)
+                    foreach (var pair in bag)
+                    {
+                        int was;
+                        if (pair.Value < 0 || !tradeBookBag.TryGetValue(pair.Key, out was) || was < 0 || was == pair.Value) continue;
+                        items[pair.Key] = pair.Value - was;
+                        gained |= pair.Value > was;
+                    }
+                string step = tradeBookStep == "" ? "other" : tradeBookStep;
+                // 没有对应动作的变化（奖励来晚了、动作中途断掉）也留一条，合计才对得上
+                if (act == null && (got > 0 || cost > 0 || gained)) act = TradeAct(step, "");
+                if (act != null)
+                {
+                    act["t"] = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
+                    if (got > 0) act["gold"] = got;
+                    if (cost > 0) act["cost"] = cost;
+                    if (potion >= 0 && tradeBookPotion > potion) act["potion"] = tradeBookPotion - potion;
+                    if (items.Count > 0) act["items"] = items;
+                    TradeBookWrite(step, got, cost, act);
+                }
+            }
+            if (gold >= 0) tradeBookGold = gold;
+            if (potion >= 0) tradeBookPotion = potion;
+            if (bag != null) tradeBookBag = bag;
+            tradeBookSpent = spent;
+        }
+        catch (Exception error) { log.LogWarning("进账没记上：" + error.Message); }
+        tradeBookStep = next;
+    }
+
+    void TradeBookWrite(string step, long got, long cost, JObject act)
+    {
+        string file = Path.Combine(Path.GetDirectoryName(tradeStatusPath), "trade-income.json");
+        var chars = ὪὮὣὫὮὮὣὩὥὯὠ.ὣὥὫὤὦὡὨὢὮὩὧ;
+        string account = chars == null || chars.Count == 0 ? "" : chars.Min(c => c.InvenIndex).ToString();
+        JObject book = null;
+        try { if (File.Exists(file)) book = JObject.Parse(File.ReadAllText(file)); } catch { }
+        if (book != null && account == "") account = (string)book["account"] ?? "";
+        if (book == null || (string)book["account"] != account || !(book["days"] is JObject)) book = new JObject { { "kind", "trade-income" }, { "account", account }, { "days", new JObject() } };
+        var days = (JObject)book["days"];
+        string key = TradeCanRead() ? TradeServerNow().ToString("yyyy-MM-dd") : tradeLastServerDay;
+        if (key == "") return;
+        var day = days[key] as JObject;
+        if (day == null) days[key] = day = new JObject { { "got", new JObject() }, { "spent", 0 } };
+        var gots = (JObject)day["got"];
+        if (got > 0) gots[step] = ((long?)gots[step] ?? 0) + got;
+        day["spent"] = ((long?)day["spent"] ?? 0) + cost;
+        var acts = day["acts"] as JArray;
+        if (acts == null) day["acts"] = acts = new JArray();
+        acts.Add(act);
+        var names = days.Properties().Select(p => p.Name).OrderByDescending(n => n, StringComparer.Ordinal).ToList();
+        foreach (var old in names.Skip(7).Take(53)) ((JObject)days[old]).Remove("acts");
+        foreach (var old in names.Skip(60)) days.Remove(old);
+        book["at"] = DateTime.UtcNow.ToString("o");
+        WriteAtomic(file, book.ToString(Newtonsoft.Json.Formatting.None));
+    }
 
     void InitTrade(string folder)
     {
@@ -68,6 +168,64 @@ public sealed partial class GearAssistant
     }
 
 #if !RELEASE
+    // 开发版录演示用（trade-run.json action = "panel"）：打开 F10 窗口、切到某一页、挪位置、翻到魂之盘卡片，改游戏画面大小。
+    // 只动助手自己的窗口和画面尺寸，不碰游戏里的东西；改画面大小前把原来的写进 trade.log，录完照着改回去
+    static bool demoSoulFocus;
+    void DemoPanel(JObject data)
+    {
+        visible = true;
+        string to = (string)data["tab"] ?? "";
+        int index = to == "daily" || to == "soul" ? TabDaily : to == "trade" ? TabTrade : to == "fish" ? TabFish : to == "home" ? TabHome : -1;
+        demoNoUid = data["uid"] == null || !(bool)data["uid"];
+        DemoUidHook();
+        if (index >= 0) { SetTab(index, true); scroll = Vector2.zero; }
+        demoSoulFocus = to == "soul";
+        if (data["y"] != null) scroll.y = (float)data["y"];
+        var box = data["box"] as JArray;   // [x, y, 宽, 高]，按 1080 高的画面算
+        if (box != null && box.Count == 4) window = new Rect((float)box[0], (float)box[1], (float)box[2], (float)box[3]);
+        var size = data["size"] as JArray;   // [宽, 高, 0 窗口 / 1 全屏]
+        if (size != null && size.Count == 3)
+        {
+            TradeSay("录演示：游戏画面 " + Screen.width + " " + Screen.height + " " + (Screen.fullScreen ? 1 : 0) + " → " + (int)size[0] + " " + (int)size[1] + " " + (int)size[2]);
+            Screen.SetResolution((int)size[0], (int)size[1], (int)size[2] != 0 ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed);
+        }
+    }
+
+    // 录演示时不露 UID：游戏里只有「个人信息」面板显示自己的 UID（UserInfoPanel.UpdateUID，2026-12-23 反编译核对），写上去之后马上藏掉那一行。
+    // 只藏画面上的字；录完 action = "panel" 带 "uid": true 恢复
+    static bool demoNoUid, demoUidHooked;
+    void DemoUidHook()
+    {
+        if (demoUidHooked || !demoNoUid) return;
+        try
+        {
+            new HarmonyLib.Harmony("local.browndust.demo").Patch(typeof(UserInfoPanel).GetMethod("UpdateUID"),
+                null, new HarmonyLib.HarmonyMethod(typeof(GearAssistant).GetMethod("DemoNoUid", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)));
+            demoUidHooked = true;
+            TradeSay("录演示：已藏掉个人信息里的 UID");
+        }
+        catch (Exception error) { TradeSay("录演示：UID 没藏成（" + error.Message + "）"); }
+    }
+
+    static void DemoNoUid(UserInfoPanel __instance)
+    {
+        if (!demoNoUid) return;
+        var text = TradeField(__instance, "_textUID") as Component;
+        if (text != null) text.gameObject.SetActive(false);
+    }
+
+    // 录演示的钓鱼段：能不能开始在这里查，怎么钓在 FishingAssistant.DemoRun
+    void DemoFish(float seconds)
+    {
+        var fish = FishingAssistant.Current;
+        if (fish == null) { TradeSay("录演示：自动钓鱼没有加载"); return; }
+        if (fish.DemoRunning) return;
+        string why = tradeRunning || dailyRunning ? "别的自动流程还在跑" : inBattle ? "正在战斗" : !fish.InScene && !TradeCanRead() ? "还没进到游戏里" : TradeConfirmUp() ? "游戏开着确认窗" : "";
+        if (why != "") { fish.DemoText = "没开始：" + why; TradeSay("录演示钓鱼没开始：" + why); return; }
+        SetTab(TabFish, true);
+        StartCoroutine(fish.DemoRun(Mathf.Clamp(seconds, 20f, 900f)));
+    }
+
     // 开发版测试用（trade-run.json action = "title"）：游戏已经自动登录、标题显示「TOUCH TO START」且没有任何弹窗时，点一下开始。
     // 只点这一下（IntroUI.OnClickUI = 玩家点标题画面）；条款、登录、更新这些弹窗一律不碰
     float tradeTitleUntil, tradeTitleNext;
@@ -76,7 +234,7 @@ public sealed partial class GearAssistant
         try
         {
             if (TradeCanRead()) { tradeTitleUntil = 0; return; }
-            if (TradeConfirmUp() || UnityEngine.Object.FindObjectOfType<AgreementPopupUI>() != null) return;
+            if (TradeConfirmUp() || NetLost() || UnityEngine.Object.FindObjectOfType<AgreementPopupUI>() != null) return;
             var intro = UnityEngine.Object.FindObjectOfType<IntroUI>();
             if (intro == null || !intro.gameObject.activeInHierarchy) return;
             var enter = TradeField(intro, "_objEnter") as GameObject;
@@ -105,6 +263,9 @@ public sealed partial class GearAssistant
         log.LogInfo("跑商：" + text);
         if (tradeTask != null) DailyLog("跑商：" + text);
         try { File.AppendAllText(tradeLogPath, DateTime.Now.ToString("MM-dd HH:mm:ss") + " " + text + Environment.NewLine, new System.Text.UTF8Encoding(false)); } catch { }
+#if !RELEASE
+        TestSee(text);
+#endif
     }
 
     // ---------- 设置 ----------
@@ -130,11 +291,12 @@ public sealed partial class GearAssistant
     }
 
     // 「允许出售多余原材料」（sellRaw，默认关，12-20 主人：「最好是不要卖原材料」）：关着时只卖做好的料理成品（dish），
-    // 料理素材、吸收 / 买来的、史莱姆、契约书等原材料一律不卖；打开才按出售分类开关、做满后卖剩余
+    // 料理素材、吸收 / 买来的、史莱姆等原材料一律不卖；打开才按出售分类开关、做满后卖剩余。招募契约书开着也不卖
     bool TradeSellRaw() { return TradeNum("sellRaw", 0) != 0; }
 
     bool TradeSellCat(string cat)
     {
+        if (cat == "contract") return false;   // 招募契约书是招募用的，永远不卖（12-22 主人）
         if (cat != "dish" && !TradeSellRaw()) return false;
         var cats = tradePlan["sellCats"] as JObject;
         JToken v;
@@ -155,6 +317,7 @@ public sealed partial class GearAssistant
     {
         float now = Time.realtimeSinceStartup;
         if (tradeRunning && tradeTask != null && dailyStopAsked && !tradeStopAsked) TradeStop("一键日常");   // 冷审 M1
+        TradePopupTick();
         if (now >= tradeNextPoll)
         {
             tradeNextPoll = now + 3f;
@@ -180,9 +343,18 @@ public sealed partial class GearAssistant
                         if ((string)data["kind"] == "trade-run" && nonce != "" && nonce != tradeNonce)
                         {
                             tradeNonce = nonce;
-                            if ((string)data["action"] == "stop") TradeStop("格鲁菲终端");
+                            if ((string)data["action"] == "stop")
+                            {
+                                TradeStop("格鲁菲终端");
 #if !RELEASE
+                                if (FishingAssistant.Current != null) FishingAssistant.Current.DemoStop = true;
+#endif
+                            }
+#if !RELEASE
+                            else if ((string)data["action"] == "fish") DemoFish(data["seconds"] == null ? 180f : (float)data["seconds"]);
                             else if ((string)data["action"] == "title") tradeTitleUntil = now + 180f;
+                            else if ((string)data["action"] == "panel") DemoPanel(data);
+                            else if ((string)data["action"] == "test") TestCommand(data);
 #endif
                             else
                             {
@@ -196,6 +368,7 @@ public sealed partial class GearAssistant
             catch (Exception error) { tradeResult = "跑商开始指令读取失败：" + error.Message; tradeLevel = 1; }
         }
 #if !RELEASE
+        TickTest();
         if (now < tradeTitleUntil && now >= tradeTitleNext) { tradeTitleNext = now + 5f; TradeTitleStart(); }
 #endif
         if (!TradeEnabled) { }   // 发布版没开放跑商：不做预览、不扫卡带
@@ -303,6 +476,7 @@ public sealed partial class GearAssistant
     void TradeAbort(string why)
     {
         if (!tradeRunning) return;
+        tradeNetWhy = why;
         tradeStopAsked = tradeForceStop = true;
         MapStopWalk();
         TradeSay(why + "，跑商停下");
@@ -327,12 +501,20 @@ public sealed partial class GearAssistant
             yield break;
         }
         tradeRunning = TradeBusy = true;
+        TradePopupReset();
         tradeStopAsked = tradeForceStop = tradeFinishing = false;
+        tradeNetWhy = "";
         tradeOnlyRun = only != null;
         tradeTask = task;
         tradeSource = from;
         tradeTotals.Clear();
+        tradeBookGold = tradeBookPotion = -1;
+        tradeBookBag = null;
+        tradeBookSpent = 0;
+        tradeBookStep = "";
         tradeSteps.Clear();
+        tradeIdle.Clear();
+        tradeStepNote = "";
         tradeLevel = 0;
         tradeResult = "";
         var result = outcome ?? new TradeOutcome();
@@ -343,11 +525,19 @@ public sealed partial class GearAssistant
             yield return TradeRunStack(TradeMain(only, result), fail);
             if (fail.Why != "") { result.Text = fail.Why; result.Level = (int)fail.Value; }
             craftWatch = false;
-            // 收尾：关界面、回开始的卡带（出错也做；收尾本身出错只记下）
+            // 收尾：关界面、回奇幻广场（出错也做；收尾本身出错只记下）
             var tail = new TradeBox();
             yield return TradeRunStack(TradeFinish(), tail);
             if (tail.Why != "") TradeSay("收尾没做完：" + tail.Why);
+            if (tradeNetWhy != "" && !result.Text.Contains("断线"))
+            {
+                // 断线时停在哪一步没说出来（或写成了「玩家点了停止」）：补上真正的原因
+                bool stopped = result.Text != "" && result.Level == 0;
+                result.Text = result.Text == "" ? "收尾时" + tradeNetWhy : stopped ? tradeNetWhy : result.Text + "；收尾时" + tradeNetWhy;
+                result.Level = Math.Max(result.Level, stopped ? 2 : 1);
+            }
             string summary = TradeSummary();
+            if (summary == TradeNothing && result.Text == "" && tradeIdle.Count > 0) summary = "今天没有要做的事";   // 每一步的原因在 tradeSteps 里，紧跟着显示
             tradeResult = (result.Text != "" ? result.Text + "；" : "") + summary;
             tradeLevel = result.Level;
             TradeSay("结束：" + tradeResult);
@@ -355,6 +545,7 @@ public sealed partial class GearAssistant
         finally
         {
             // 不管怎么结束（包括一键日常丢下它）都复位，不留「还在跑」
+            TradeBook("");
             tradeRunning = TradeBusy = false;
             tradeStopAsked = tradeForceStop = tradeFinishing = false;
             tradeTask = null;
@@ -384,8 +575,12 @@ public sealed partial class GearAssistant
         if (TradeTotal("hide") > 0) parts.Add("隐身 " + TradeTotal("hide") + " 次");
         if (TradeTotal("talentUp") > 0) parts.Add("天赋升级 " + TradeTotal("talentUp") + " 次");
         if (TradeTotal("crystal") > 0) parts.Add("共花天赋神药 " + TradeTotal("crystal"));
-        return parts.Count == 0 ? "没有做任何事" : string.Join("，", parts.ToArray());
+        return parts.Count == 0 ? TradeNothing : string.Join("，", parts.ToArray());
     }
+    const string TradeNothing = "没有做任何事";
+
+    // 这一步没事可做：写一行日志，并把原因留给结果（F10 / 终端显示「偷窃：都偷过了，12-28 09:00 起恢复」，不再只写「完成」）
+    void TradeIdleSay(string why) { tradeStepNote = why; TradeSay(why); }
 
     // 展开嵌套协程；出错不往外抛，写进 box（Why = 原因，Value = 级别）。
     // 里层抛异常时外层的 finally 不会自己执行（外层停在 yield 上）：结束时逐层 Dispose，走路的「停住角色」才会真的做
@@ -425,12 +620,13 @@ public sealed partial class GearAssistant
         }
     }
 
-    int tradeStartPack;
+    const int TradeHomePack = 3009;   // 跑完停在奇幻广场，不回开始时的卡带（主人 12-23 定）
+    bool tradeGoHome;                // 这一轮真的开始了；没开始成的不挪动玩家
 
     IEnumerator TradeMain(HashSet<string> only, TradeOutcome result)
     {
+        tradeGoHome = false;
         tradeDay = TradeServerNow().Date;
-        tradeStartPack = TradePackNow();
         tradeUpFailed.Clear();
         tradeBattleLost = false;
         tradeDiscountMine = false;
@@ -439,6 +635,8 @@ public sealed partial class GearAssistant
         tradeGoldFloor = Math.Max(0, TradeNum("goldFloor", 0));
         TradeSay("服务器日期 " + tradeDay.ToString("yyyy-MM-dd") + "，天赋神药 " + TradeCrystal() + "（保留 " + tradeCrystalFloor + "），金币 " + TradeGold() + "（保留 " + tradeGoldFloor + "）");
         if (!TradeFieldIdle()) throw new TradeFail("不在能走动的地图上，或者开着别的界面（" + TradeTopName() + "）：回到地图再开始", 1);
+        tradeGoHome = true;
+        TradeBook("");   // 从这里开始记
         TradeTalentCheckup();
         yield return TradeTalentUpgrades();
         for (int i = 0; i < TradeStepIds.Length; i++)
@@ -446,14 +644,25 @@ public sealed partial class GearAssistant
             string id = TradeStepIds[i];
             if (only != null && !only.Contains(id)) continue;
             if (only == null && !TradeOn(id)) continue;
+            if (!gameReady) throw new TradeFail(TradeStepNames[i] + "前" + NetWhy(), 2);
             if (tradeStopAsked) throw new TradeFail("玩家点了停止", 0);
             TradeNewDay();
             string blocked = TradeTalentBlock(id);
-            if (blocked != "") { tradeSteps.Add(TradeStepNames[i] + "：跳过（" + blocked + "）"); TradeSay("—— " + TradeStepNames[i] + " —— 跳过：" + blocked); continue; }
+            if (blocked != "") { tradeIdle.Add(TradeStepNames[i] + "：" + blocked); tradeSteps.Add(TradeStepNames[i] + "：跳过（" + blocked + "）"); TradeSay("—— " + TradeStepNames[i] + " —— 跳过：" + blocked); continue; }
             TradeSay("—— " + TradeStepNames[i] + " ——");
+            TradeBook(id);
             var box = new TradeBox();
+            tradeStepNote = "";
             yield return TradeRunStack(TradeStepBody(id), box);
-            if (box.Why == "") { tradeSteps.Add(TradeStepNames[i] + "：完成"); result.Done++; yield return TradeTalentUpgrades(); continue; }
+            if (box.Why == "")
+            {
+                if (tradeStepNote != "") tradeIdle.Add(TradeStepNames[i] + "：" + tradeStepNote);
+                tradeSteps.Add(TradeStepNames[i] + "：" + (tradeStepNote != "" ? tradeStepNote : "完成"));
+                result.Done++;
+                yield return TradeTalentUpgrades();
+                continue;
+            }
+            if (box.Value == 1) tradeIdle.Add(TradeStepNames[i] + "：" + box.Why);
             tradeSteps.Add(TradeStepNames[i] + "：" + box.Why);
             if (box.Value == 0) throw new TradeFail("玩家点了停止", 0);
             if (box.Value >= 2) throw new TradeFail(TradeStepNames[i] + "出错：" + box.Why, 2);
@@ -515,7 +724,7 @@ public sealed partial class GearAssistant
         try { tradeTalents = TradeTalent.Check(); } catch { }   // 等级变了：次数上限、最高级的人跟着换
     }
 
-    // 升不上去只记日志、这一轮不再试；玩家停止、弹了确认窗照样往上报
+    // 升不上去只记日志、这一轮不再试；玩家停止、确认窗关不掉照样往上报
     IEnumerator TradeTalentUpgradeSafe(TradeTalent.Holder next, bool npc)
     {
         var box = new TradeBox();
@@ -524,14 +733,17 @@ public sealed partial class GearAssistant
         if (box.Value == 0) throw new TradeFail(box.Why, 0);
         tradeUpFailed.Add(next.CharId);
         TradeSay(next.Name + " 的天赋没升成：" + box.Why);
+        yield return TradePopupWait();
         if (TradeConfirmUp()) throw new TradeFail(box.Why, 2);
         yield return TradeCloseTalentUp();
     }
 
     IEnumerator TradeCloseTalentUp()
     {
-        for (int i = 0; i < 4 && !TradeConfirmUp(); i++)
+        for (int i = 0; i < 4; i++)
         {
+            yield return TradePopupWait();
+            if (TradeConfirmUp()) yield break;
             var effect = CraftUi<TalentUpgradeEffectUI>(true);
             var up = CraftUi<TalentUpgradeUI>(true);
             UIBase ui = effect != null ? (UIBase)effect : up;
@@ -590,6 +802,11 @@ public sealed partial class GearAssistant
         ui.OnClickUI(up);
         yield return TradeWait("等天赋升级", 20f, () => db.TalentLevel > from, 1);
         tradeTotals["talentUp"] = TradeTotal("talentUp") + 1;
+        tradeTotals["upGold"] = TradeTotal("upGold") + gold;
+        var act = TradeAct("up", h.Name);
+        act["from"] = h.LevelName;
+        act["to"] = TradeTalent.LevelName(db.TalentLevel);
+        TradeBook(tradeBookStep, act);
         TradeSay("天赋升级：" + h.Name + " " + h.LevelName + " → " + TradeTalent.LevelName(db.TalentLevel) + "（花 " + string.Join("、", cost.ToArray()) + "）");
         // 动画：等「跳过」亮起来按一下，再关
         yield return TradeUntil(8f, () => CraftUi<TalentUpgradeEffectUI>(true) != null);
@@ -704,10 +921,12 @@ public sealed partial class GearAssistant
             MapStopWalk();   // 跑图途中停下：角色别接着走
             if (tradeForceStop || !gameReady) yield break;
             yield return TradeCloseAll();
-            if (tradeStartPack > 0 && TradePackNow() != tradeStartPack && !TradeSwitching() && !TradeConfirmUp())
+            if (tradeForceStop || !gameReady || NetLost()) yield break;   // 关界面的那几帧里断线了
+            if (tradeGoHome && TradePackNow() != TradeHomePack && !TradeSwitching() && !TradeConfirmUp())
             {
-                TradeSay("回到开始时的卡带");
-                yield return TradeEnterPack(tradeStartPack);
+                if (!TradePackMovable(TradeHomePack)) { TradeSay("奇幻广场还没开放，停在现在的卡带"); yield break; }
+                TradeSay("跑完了，回奇幻广场");
+                yield return TradeEnterPack(TradeHomePack);
             }
         }
         finally { tradeFinishing = false; }
@@ -860,6 +1079,7 @@ public sealed partial class GearAssistant
         {
             if (row.TalentLevel > level || row.MaterialItemId.Count == 0) continue;
             if (listed.Count > 0 && !listed.ContainsKey(row.Id)) continue;
+            if (TradeData.RecipeLearned(row.Id) == false) continue;   // 没学会的做不了，不给它留素材、不为它跑图
             SellItemTable dish;
             if (!sellBy.TryGetValue((long)5 << 32 | (uint)row.ResultItemId, out dish) || !TradeSellCat(TradeData.Category(dish))) continue;
             double value = unitHigh(row.ResultItemId) * Math.Max(1, row.ResultItemCount);
@@ -964,28 +1184,10 @@ public sealed partial class GearAssistant
         return result;
     }
 
-    // 和终端 bd2-trade.js today() 同一套：出售日 = 今天的行，按分类开关、保留量、契约书三档、史莱姆没设保留量不卖
+    // 和终端 bd2-trade.js today() 同一套：出售日 = 今天的行，按分类开关、保留量、史莱姆没设保留量不卖、招募契约书永远不卖
     List<TradeSellLine> TradeSellPlan(int day, bool withSkipped)
     {
         var rows = TradeData.Table<SellItemTable>("SellItemTable", r => r.Id).Values.Where(r => r.PremiumPriceType == 1 && r.ElementType != 10).ToList();
-        // 契约书：按单价分三档（100 / 10 / 1），先留够「要招几个 5 星 × 100」
-        // 档位按表里全部契约书的单价定（不管手上有没有）：没有顶档时中档不会被当成顶档（冷审 H4）
-        var tiers = rows.Where(r => TradeData.Category(r) == "contract").Select(r => r.PriceCount).Distinct().OrderByDescending(p => p).ToList();
-        var contracts = rows.Where(r => TradeData.Category(r) == "contract").Select(r => new { r, owned = (long)Math.Max(0, TradeBag(r.ElementType, r.ElementId)) }).Where(x => x.owned > 0).ToList();
-        Func<SellItemTable, long> worth = r => new long[] { 100, 10, 1 }[Math.Min(2, tiers.IndexOf(r.PriceCount))];
-        long need = Math.Max(0, TradeNum("contractRecruits", 0)) * 100;
-        long total = contracts.Sum(x => x.owned * worth(x.r));
-        var contractKeep = new Dictionary<int, long>();
-        bool contractShort = total <= need && need > 0;
-        if (total <= need) foreach (var x in contracts) contractKeep[x.r.Id] = x.owned;
-        else
-            foreach (var x in contracts.OrderByDescending(x => worth(x.r)))
-            {
-                long w = worth(x.r);
-                long n = Math.Min(x.owned, (need + w - 1) / w);
-                contractKeep[x.r.Id] = n;
-                need = Math.Max(0, need - n * w);
-            }
         Dictionary<long, TradeReserve> reserve;
         string reserveError = "";
         try { reserve = TradeCookReserve(rows); }
@@ -994,20 +1196,20 @@ public sealed partial class GearAssistant
         foreach (var r in rows.Where(r => r.HighPremiumDay == day))
         {
             var line = new TradeSellLine { Row = r, Shop = r.HighPremiumshopId, Rate = 100 + r.HighPremiumRate, Category = TradeData.Category(r), Name = TradeItemName(r.ElementType, r.ElementId) };
+            if (line.Category == "contract") continue;
             if (line.Category != "dish" && !TradeSellRaw()) continue;   // 原材料不进出售候选（「允许出售多余原材料」关着）
             line.Owned = Math.Max(0, TradeBag(r.ElementType, r.ElementId));
             if (line.Owned <= 0) continue;
             long? keep = TradeKeep(r.ElementType, r.ElementId);
             line.Keep = keep ?? 0;
-            if (line.Category == "contract") { long k; line.Keep = Math.Max(line.Keep, contractKeep.TryGetValue(r.Id, out k) ? k : 0); if (contractShort) line.Note = "契约书凑不够要留的 5 星数，一本都不卖"; }
-            else if (line.Category == "slime" && keep == null) { line.Keep = line.Owned; line.Note = "史莱姆没设保留量，不卖"; }
+            if (line.Category == "slime" && keep == null) { line.Keep = line.Owned; line.Note = "史莱姆没设保留量，不卖"; }
             TradeReserve res;
-            if (line.Category != "contract" && reserve.TryGetValue((long)r.ElementType << 32 | (uint)r.ElementId, out res))
+            if (reserve.TryGetValue((long)r.ElementType << 32 | (uint)r.ElementId, out res))
             {
                 if (res.Count > line.Keep) line.Keep = res.Count;
                 line.KeepFor = string.Join("、", res.Dishes.ToArray());
             }
-            else if (reserveError != "" && line.Category != "contract" && line.Category != "slime" && (r.ElementType == 5 || r.ElementType == 8))
+            else if (reserveError != "" && line.Category != "slime" && (r.ElementType == 5 || r.ElementType == 8))
             {
                 line.Keep = line.Owned;   // 算不出该留多少就先不卖，免得把做菜的素材当生料卖掉
                 line.Note = "算料理要留的素材出错（" + reserveError + "），这次不卖";
@@ -1037,7 +1239,7 @@ public sealed partial class GearAssistant
     IEnumerator TradeSellStep()
     {
         var plan = TradeSellPlan(tradeDay.Day, false);
-        if (plan.Count == 0) { TradeSay("今天出售日没有要卖的（或都留着）"); yield break; }
+        if (plan.Count == 0) { TradeIdleSay("今天是出售日的东西手上没有（或都留着）"); yield break; }
         TradeSay("今天要卖 " + plan.Count + " 种，分 " + plan.Select(l => l.Shop).Distinct().Count() + " 家店，预计 " + plan.Sum(l => l.Income) + " 金币");
         foreach (var group in plan.GroupBy(l => l.Shop))
         {
@@ -1063,6 +1265,14 @@ public sealed partial class GearAssistant
                 yield return TradeRunStack(TradeSellOne(group.Key, line.Row, count, line.Rate, got), box);
                 tradeTotals["sold"] = TradeTotal("sold") + got.Count;
                 tradeTotals["income"] = TradeTotal("income") + got.Value;
+                if (got.Count > 0)
+                {
+                    var act = TradeAct("sell", line.Name, got.Count);
+                    act["id"] = line.Row.ElementType + ":" + line.Row.ElementId;
+                    act["cat"] = line.Category;
+                    act["rate"] = line.Rate;
+                    TradeBook("sell", act);
+                }
                 if (box.Why != "")
                 {
                     if (box.Value != 1) throw new TradeFail(box.Why, (int)box.Value);
@@ -1172,6 +1382,23 @@ public sealed partial class GearAssistant
                 n.CookCap = capBy.TryGetValue(pair.Key, out most) ? most : cap.UnitMax;
             }
         }
+#if !RELEASE
+        // 录演示用（trade-plan.json demoBuy = [{id, count}]，页面上没有）：指定买几个素材，一样最多 50 个，不管今天划不划算
+        var demoBuy = tradePlan.SelectToken("demoBuy") as JArray;
+        if (demoBuy != null)
+        {
+            var demoShops = TradeMatShops();
+            foreach (var x in demoBuy)
+            {
+                TradeMatBuy shop;
+                int id = (int?)x["id"] ?? 0, count = Math.Min(50, (int?)x["count"] ?? 0);
+                if (count <= 0 || !demoShops.TryGetValue(id, out shop)) continue;
+                var n = get(id);
+                n.Cook = Math.Max(n.Cook, count);
+                n.CookCap = Math.Max(n.CookCap, shop.UnitMax);
+            }
+        }
+#endif
         if (TradeOn("sell"))
             foreach (var r in TradeData.Table<SellItemTable>("SellItemTable", r => r.Id).Values)
                 if (r.PremiumPriceType == 1 && r.ElementType == 5 && r.HighPremiumDay == day && TradeSellCat(TradeData.Category(r)) && TradeKeep(5, r.ElementId) == null)
@@ -1268,8 +1495,8 @@ public sealed partial class GearAssistant
         }
         var needs = takeover ? TradeNeeds(cookReady) : new List<TradeNeed>();
         string favWhy = takeover ? "" : TradeFavCheck(original);
-        if (!takeover && favWhy != "") TradeSay("不买收藏：" + favWhy);
-        if (takeover && needs.Count == 0) TradeSay("今天没有要买的（没有赚钱料理缺素材，也没有今天能高价卖的食材）");
+        if (!takeover && favWhy != "") TradeIdleSay("不买收藏：" + favWhy);
+        if (takeover && needs.Count == 0) TradeIdleSay("今天没有要买的（没有赚钱料理缺素材，也没有今天能高价卖的食材）");
         bool work = takeover ? needs.Count > 0 : favWhy == "";
         if (!work && potionRow == null && pendingBackup == null) yield break;
         int anchor = TradeAnchorShop();
@@ -1293,7 +1520,7 @@ public sealed partial class GearAssistant
             TradeSay("采购单：不砍价净赚 " + plain.Score + (cut != null ? "，砍价（按 " + pct + "% 估）净赚 " + cut.Score : "") + " → " + (bargain ? "砍价" : "不砍价"));
             sheet = bargain ? cut : plain;
             work = sheet.Lots.Count > 0;
-            if (!work) TradeSay("今天各店的价格都不划算，不买");
+            if (!work) TradeIdleSay("要买的食材今天买满了，或各店的价格都不划算，不买");
         }
         if (!work && potionRow == null)
         {
@@ -1338,7 +1565,7 @@ public sealed partial class GearAssistant
                 }
                 var got = new TradeBox();
                 if (box.Why == "") yield return TradeRunStack(TradeBuyFavorites(expect, got), box);
-                if (got.Ok) { tradeTotals["bought"] = TradeTotal("bought") + got.Count; tradeTotals["spent"] = TradeTotal("spent") + got.Value; }
+                if (got.Ok) { tradeTotals["bought"] = TradeTotal("bought") + got.Count; tradeTotals["spent"] = TradeTotal("spent") + got.Value; TradeBook(tradeBookStep, TradeAct("buy", "收藏一键买")); }
                 else if (got.Why != "") TradeSay("没买：" + got.Why);
                 if (takeover)
                 {
@@ -1370,7 +1597,7 @@ public sealed partial class GearAssistant
                     yield return TradeShopTab(l.Offer.Shop);
                     var one = new TradeBox();
                     yield return TradeBuyOne(l.Offer.Shop, l.Offer.Row, l.Packs, (long)Math.Ceiling((double)l.PackPrice / l.Offer.Unit), one);
-                    if (one.Ok) { tradeTotals["bought"] = TradeTotal("bought") + 1; tradeTotals["spent"] = TradeTotal("spent") + one.Value; }
+                    if (one.Ok) { tradeTotals["bought"] = TradeTotal("bought") + 1; tradeTotals["spent"] = TradeTotal("spent") + one.Value; TradeBook(tradeBookStep, TradeAct("buy", l.Name, one.Count)); }
                     else TradeSay("没买 " + l.Name + "：" + one.Why);
                 }
         }
@@ -1386,7 +1613,7 @@ public sealed partial class GearAssistant
             var got = new TradeBox();
             long maxUnit = (long)Math.Ceiling(potionRow.PriceCount * (100 + potionRow.PremiumRate) / 100.0 / unit);
             yield return TradeBuyOne(potionRow.GroupId, potionRow, (int)Math.Min(99999, (potion + unit - 1) / unit), maxUnit, got);
-            if (got.Ok) { tradeTotals["potion"] = TradeTotal("potion") + got.Count; tradeTotals["spent"] = TradeTotal("spent") + got.Value; }
+            if (got.Ok) { tradeTotals["potion"] = TradeTotal("potion") + got.Count; tradeTotals["spent"] = TradeTotal("spent") + got.Value; TradeBook(tradeBookStep, TradeAct("buy", "天赋神药", got.Count)); }
             else TradeSay("天赋神药没买：" + got.Why);
         }
         yield return TradeCloseAll();
@@ -1558,7 +1785,7 @@ public sealed partial class GearAssistant
         var got = new TradeBox();
         long maxUnit = (long)Math.Ceiling(potionRow.PriceCount * (100 + potionRow.PremiumRate) / 100.0 / unit);
         yield return TradeBuyOne(potionRow.GroupId, potionRow, (int)Math.Min(99999, (lack + unit - 1) / unit), maxUnit, got);
-        if (got.Ok) { tradeTotals["potion"] = TradeTotal("potion") + got.Count; tradeTotals["spent"] = TradeTotal("spent") + got.Value; }
+        if (got.Ok) { tradeTotals["potion"] = TradeTotal("potion") + got.Count; tradeTotals["spent"] = TradeTotal("spent") + got.Value; TradeBook(tradeBookStep, TradeAct("buy", "天赋神药", got.Count)); }
         else throw new TradeFail(got.Why, 1);
     }
 
@@ -1623,19 +1850,44 @@ public sealed partial class GearAssistant
     sealed class TradeCookLine { public CookingTable Row; public int Count; public long Profit, Value; public string Name, Limit = ""; public Dictionary<int, long> FromBag = new Dictionary<int, long>(), FromBuy = new Dictionary<int, long>(), Caps = new Dictionary<int, long>(); }
     sealed class TradeMatBuy { public ProductTable Product; public long UnitMax; }
 
+    // 今天没有要做的料理：说出今天是谁的出售日、缺哪样素材
+    string TradeCookIdleWhy()
+    {
+        try
+        {
+            int day = tradeDay.Day;
+            var level = TradeCookLevel();
+            var parts = new List<string>();
+            var due = new HashSet<int>(TradeData.Rows<SellItemTable>("SellItemTable").Where(x => x.ElementType == 5 && x.PremiumPriceType == 1 && x.HighPremiumDay == day).Select(x => x.ElementId));
+            foreach (var row in TradeData.Rows<CookingTable>("CookingTable"))
+            {
+                if (row.TalentLevel > level || !due.Contains(row.ResultItemId) || TradeData.RecipeLearned(row.Id) == false) continue;
+                var lack = new List<string>();
+                for (int i = 0; i < row.MaterialItemId.Count; i++)
+                {
+                    int need = i < row.MaterialItemCount.Count ? row.MaterialItemCount[i] : 1;
+                    if (TradeBag(5, row.MaterialItemId[i]) < need) lack.Add(TradeItemName(5, row.MaterialItemId[i]));
+                }
+                parts.Add(TradeItemName(5, row.ResultItemId) + (lack.Count > 0 ? "缺" + string.Join("、", lack.ToArray()) : "的素材留给更赚的菜了"));
+            }
+            return parts.Count == 0 ? "今天没有会做的料理是出售日" : "今天出售日的" + string.Join("；", parts.ToArray());
+        }
+        catch { return "今天没有划算的料理（成品今天不是出售日，或素材不够）"; }
+    }
+
     IEnumerator TradeCookStep()
     {
         var lines = TradeCookPlan();
-        if (lines.Count == 0) { TradeSay("今天没有划算的料理（成品今天不是出售日，或买素材的钱比成品卖价还多）"); yield break; }
+        if (lines.Count == 0) { TradeIdleSay(TradeCookIdleWhy()); yield break; }
         // 先打开料理界面读游戏列出的配方（只列学会的，再看天赋等级够不够），做不了的不买素材（冷审第二轮）
         var open = new TradeBox();
         yield return TradeOpenCooking(open);
-        if (!open.Ok) { TradeSay("料理：" + open.Why); yield break; }
+        if (!open.Ok) { TradeIdleSay(open.Why); yield break; }
         var ready = TradeCookReady(CraftUi<CookingSelectUI>(false));
         var cannot = lines.Where(l => !ready.Contains(l.Row.Id)).Select(l => l.Name).ToList();
         if (cannot.Count > 0) TradeSay("没学会或天赋等级不够，不做：" + string.Join("、", cannot.ToArray()));
         lines = lines.Where(l => ready.Contains(l.Row.Id)).ToList();
-        if (lines.Count == 0) { yield return TradeCloseAll(); yield break; }
+        if (lines.Count == 0) { tradeStepNote = "今天能卖的料理都没学会或天赋等级不够"; yield return TradeCloseAll(); yield break; }
         TradeSay("今天要做：" + string.Join("、", lines.Select(l => l.Name + "×" + l.Count + "（每份约赚 " + l.Profit + "，卡在" + l.Limit + "）").ToArray()));
         if (TradeNum("cook.buy", 1) != 0) { yield return TradeCloseAll(); yield return TradeBuyMaterials(lines); }
         foreach (var line in lines)
@@ -1677,6 +1929,7 @@ public sealed partial class GearAssistant
                 if (box.Why != "") { if (box.Value >= 2) throw new TradeFail(box.Why, (int)box.Value); TradeSay(line.Name + " 跳过：" + box.Why); break; }
                 if (!got.Ok) { TradeSay(line.Name + "：" + got.Why); break; }
                 tradeTotals["cooked"] = TradeTotal("cooked") + got.Count;
+                TradeBook(tradeBookStep, TradeAct("cook", line.Name, got.Count));
                 left -= Math.Max(1, got.Count / Math.Max(1, line.Row.ResultItemCount));
                 left = Math.Min(left, TradeCookMax(line.Row));
             }
@@ -1685,7 +1938,7 @@ public sealed partial class GearAssistant
     }
 
     // 走得到的店：卡带能进、卡带设计缓存里有这家店的商人（不调游戏的查商人函数，也不永久记结果：卡带可能刚解锁、刚扫完）
-    static bool TradeShopReachable(ShopTable shop)
+    internal static bool TradeShopReachable(ShopTable shop)
     {
         try { return TradePackEnterable(shop.PackId) && PackCache.ShopNpc(shop.PackId, shop.Id) > 0; } catch { return false; }
     }
@@ -1802,7 +2055,7 @@ public sealed partial class GearAssistant
             if (times <= 0) continue;
             var got = new TradeBox();
             yield return TradeBuyOne(shop, m.Product, times, m.Cap > 0 ? m.Cap : m.UnitMax, got);
-            if (got.Ok) { tradeTotals["matBought"] = TradeTotal("matBought") + got.Count; tradeTotals["spent"] = TradeTotal("spent") + got.Value; }
+            if (got.Ok) { tradeTotals["matBought"] = TradeTotal("matBought") + got.Count; tradeTotals["spent"] = TradeTotal("spent") + got.Value; TradeBook(tradeBookStep, TradeAct("buy", TradeItemName(m.Product.ElementType, m.Product.ElementId), got.Count)); }
             else TradeSay(got.Why);
         }
     }
@@ -1845,9 +2098,9 @@ public sealed partial class GearAssistant
                 continue;
             }
             failed = 0;
-            if (got.Ok) { tradeTotals["absorb"] = TradeTotal("absorb") + got.Count; TradeSay(t.PackName + " · " + t.Name + " 吸收：" + got.Why); if (got.Value > 0) break; continue; }
+            if (got.Ok) { tradeTotals["absorb"] = TradeTotal("absorb") + got.Count; TradeSay(t.PackName + " · " + t.Name + " 吸收：" + got.Why); var act = TradeAct("map", t.Name); act["pack"] = t.PackName; act["absorb"] = got.Count; TradeBook("absorb", act); if (got.Value > 0) break; continue; }
             TradeSay(t.PackName + " · " + t.Name + "：" + got.Why);
-            if (got.Why.Contains("次数用完") || got.Why.Contains("天赋神药") || got.Why.Contains("没有吸收")) break;
+            if (got.Stop) { if (TradeTotal("absorb") == 0) tradeStepNote = got.Why; break; }
         }
     }
 
@@ -1873,6 +2126,7 @@ public sealed partial class GearAssistant
         int cap = (int)Math.Max(1, TradeNum("steal.max", 50));
         int done = 0, failed = 0;
         var mine = TradeStealMine(groups);
+        if (TradeStealLeft() == 0) { TradeIdleSay("能偷的都偷过了" + TradeStealNext(groups, packs, mine)); yield break; }
         foreach (int pack in packs)
         {
             Dictionary<int, List<int>> npcs;
@@ -1902,12 +2156,36 @@ public sealed partial class GearAssistant
                     yield return TradeCloseAll();
                     if (box.Why != "") { if (box.Value != 1) throw new TradeFail(box.Why, (int)box.Value); TradeSay(box.Why); if (++failed >= 5) throw new TradeFail("连续 5 个 NPC 都没偷成，偷窃停下", 1); break; }
                     failed = 0;
-                    if (got.Ok) { done++; tradeTotals["steal"] = TradeTotal("steal") + 1; tradeTotals["stealGold"] = TradeTotal("stealGold") + (long)got.Value; continue; }
-                    if (got.Why != "") { TradeSay(got.Why); if (got.Why.Contains("天赋神药")) yield break; }
+                    if (got.Ok) { done++; tradeTotals["steal"] = TradeTotal("steal") + 1; tradeTotals["stealGold"] = TradeTotal("stealGold") + (long)got.Value; var act = TradeAct("steal", TradeNpcName(npc, pack)); act["pack"] = TradePackName(pack); TradeBook("steal", act); continue; }
+                    if (got.Why != "") { TradeSay(got.Why); if (got.Stop) { if (done == 0) tradeStepNote = got.Why; yield break; } }
                     break;
                 }
             }
         }
+    }
+
+    // 最早什么时候又能偷（冷却到期的最早时刻，按服务器时间）；读不到就不写
+    string TradeStealNext(List<int> groups, List<int> packs, HashSet<int> mine)
+    {
+        try
+        {
+            var all = TradeStealPacks(groups);
+            long first = 0;
+            foreach (int pack in packs)
+            {
+                Dictionary<int, List<int>> npcs;
+                if (!all.TryGetValue(pack, out npcs)) continue;
+                foreach (var x in npcs)
+                    foreach (int g in x.Value.Where(mine.Contains))
+                    {
+                        long end = StealEnd(x.Key, g, ὮὪὯὧὬὠὠὣὠὧὠ.ὥὨὢὦὯὠὢὥὠὥὦ(x.Key, g));
+                        if (end > 0 && (first == 0 || end < first)) first = end;
+                    }
+            }
+            // 记的是 UTC 毫秒（TimerManager.UnixTimeStampToDateTime 加 9 小时才是服务器时间）；玩家看的是本机时间
+            return first == 0 ? "" : "，" + new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(first).ToLocalTime().ToString("MM-dd HH:mm") + " 起恢复";
+        }
+        catch { return ""; }
     }
 
     // 这一轮还能偷几次：所选卡带里本周还没偷过的 NPC 数（和偷窃那步同一套筛选）
@@ -2037,7 +2315,7 @@ public sealed partial class GearAssistant
         var outcome = new TradeOutcome();
         yield return TradeDriver(null, "一键日常", t, outcome);
         if (outcome.Level >= 2 || outcome.Level == 0 && outcome.Text != "") { t.State = "fail"; t.Result = tradeResult; yield break; }
-        if (TradeSummary() == "没有做任何事") { t.State = outcome.Text != "" ? "fail" : "none"; t.Result = tradeResult; yield break; }
+        if (TradeSummary() == TradeNothing) { t.State = outcome.Text != "" ? "fail" : "none"; t.Result = tradeResult + (outcome.Text == "" && tradeIdle.Count > 0 ? "（" + string.Join("；", tradeIdle.ToArray()) + "）" : ""); yield break; }
         t.State = "done";
         Got(t, tradeResult);
     }
@@ -2080,7 +2358,8 @@ public sealed partial class GearAssistant
         if (!TradeEnabled) return;
         Card(tradeRunning ? sFocus : sCard, "跑商", () =>
         {
-            Heading("跑商");
+            Heading("跑商（测试中）");
+            GUILayout.Label("跑商和跑图还在测试：第一次请在旁边看着跑完一轮，不对就点停止，再到终端「问题反馈」告诉作者。", Colored(CMuted, false));
             string block = tradeRunning ? "" : TradeBlock();
             GUI.enabled = tradeRunning || block == "";
             if (GUILayout.Button(tradeRunning ? (tradeStopAsked ? "正在停止…" : "停止跑商") : "开始跑商（按终端跑商页的设置）", tradeRunning ? GUI.skin.button : PrimaryButton())) ToggleTrade();
@@ -2097,7 +2376,7 @@ public sealed partial class GearAssistant
             if (tradeRunning) GUILayout.Label("正在：" + tradeStep, Colored(CGood, true));
             else if (tradeResult != "") GUILayout.Label("上一轮：" + tradeResult, Colored(tradeLevel >= 2 ? CBad : tradeLevel == 1 ? CWarn : CGood, false));
             foreach (var s in tradeSteps) GUILayout.Label("· " + s, Colored(CMuted, false));
-            GUILayout.Label("只调游戏界面自己的按钮：卖、买、砍价、料理、偷窃前都会核对；钻石和抽卡相关的不碰，弹出确认窗一律不按、停下。设置在终端跑商页改，日志写 trade.log。", Colored(CMuted, false));
+            GUILayout.Label("只调游戏界面自己的按钮：卖、买、砍价、料理、偷窃前都会核对；钻石和抽卡相关的不碰；路上弹出确认窗就按「取消」、跳过那一样接着跑，绝不替您付钱。设置在终端跑商页改，日志写 trade.log。", Colored(CMuted, false));
         });
         Card(sCard, "今天的出售", () =>
         {

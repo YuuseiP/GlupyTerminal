@@ -213,8 +213,12 @@
       </div>`;
     const foot = `<footer class="page-foot"><details><summary>数据来源与说明</summary><div class="foot-body"><div>SP / CD、梯度和投入建议来自 GameKee wiki；等级和潜能来自游戏快照${snapAt ? `（${esc(snapAt)}）` : ''}，在游戏里强化或点潜能后，切回终端会自动刷新（状态栏也能手动快照）。「现在 SP」在潜能减费节点点满时按 wiki 的「潜」列减掉。</div>
         ${App.outfitMatch?.extra?.length ? `<div>另有 ${App.outfitMatch.extra.length} 套已拥有的服装 wiki 表没收录（多为低星或新服装），这里不列。</div>` : ''}</div></details></footer>`;
+    // wiki 有这名角色、账号也有这套，但服装表里还没有：多半是刚出的新服装，明说，免得以为没读到（12-22 主人：怎么没有圣诞奇迹）
+    const known = new Set(all.map(e => e.item.role));
+    const fresh = (App.outfitMatch?.extra ?? []).filter(e => known.has(e.who) && (!q || `${e.who}${e.name}`.includes(q)));
+    const newNote = fresh.length ? `<div class="note">您有、但服装表里还没有的新服装：${fresh.map(e => `${esc(e.who)}「${esc(e.name)}」${lvText(e.level)}`).join('、')}。wiki 填好梯度和 SP / CD 后，攻略库同步时会自动补上（每 3 天查一次）。</div>` : '';
     return `${answer}
-      <div class="layout single"><div class="layout-main">
+      <div class="layout single"><div class="layout-main">${newNote}
       ${sec('服装练度', `${list.length} 套 · 强化节点每格是那一档的 SP / CD，绿字 = 减费档，蓝框 = 现在的等级`, '', `<div class="sec-body">${toolbar}</div>${levelsTable(list)}`, true)}
       </div></div>${foot}`;
   }

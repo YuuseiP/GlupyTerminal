@@ -16,12 +16,8 @@ using UnityEngine;
 public sealed partial class GearAssistant
 {
     // 跑商（含跑图）功能总开关：管 F10「跑商」页签、一键日常「跑商」项及全部跑商 / 跑图启动路径。
-    // 本机开发版开着继续调试；发布包由 tools/package-release.ps1 调 snapshot.ps1 -Release（/define:RELEASE）编译，关掉。
-#if RELEASE
-    internal const bool TradeEnabled = false;
-#else
+    // 0.3.0 起发布版也开放（主人 12-23 定），F10 和终端都标「测试中」；要再藏回去：这里和 ui/app.js 的 TRADE_ENABLED 一起改成 false。
     internal const bool TradeEnabled = true;
-#endif
     const int TabHome = 0, TabDaily = 1, TabGrow = 2, TabWear = 3, TabTeam = 4, TabBattle = 5, TabFish = 6, TabTrade = 7;
     static readonly string[] TabNames = BuildTabNames();
     static string[] BuildTabNames()
@@ -31,7 +27,7 @@ public sealed partial class GearAssistant
         return names.ToArray();
     }
     const int WindowId = 0x47524C46;
-    internal const string AssistantVersion = "0.1.37";   // 页脚、心跳、版本守卫弹窗都用这个（0.0.1 = 首个公开版，内部开发版号到 0.6.12 为止）
+    internal const string AssistantVersion = "0.1.38";   // 页脚、心跳、版本守卫弹窗都用这个（0.0.1 = 首个公开版，内部开发版号到 0.6.12 为止）
     const float TitleHeight = 38f, FooterHeight = 18f, MinWidth = 420f, MinHeight = 320f;
 
     int tab = TabHome;
@@ -734,7 +730,8 @@ public sealed partial class GearAssistant
     void DrawPaused()
     {
         Heading("助手已暂停", CWarn);
-        GUILayout.Label("游戏数据未载入（标题界面 / 断线中），助手已暂停，重新登录后自动恢复。", Colored(Color.white, false));
+        GUILayout.Label(NetLost() ? NetWhy() + "。自动流程都停下了：请按游戏里的「确认」重新登录；登录后不会自己接着跑，要做什么再点一次开始。"
+            : "游戏数据未载入（标题界面 / 断线中），助手已暂停；重新登录后可以接着用，停下的自动流程要再点一次开始。", Colored(Color.white, false));
         if (doomStatus != "") GUILayout.Label(doomStatus, Colored(CMuted, false));
         if (opsStatus != "") GUILayout.Label(opsStatus, Colored(CMuted, false));
     }

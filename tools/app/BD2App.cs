@@ -21,14 +21,14 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("格鲁菲终端")]
 [assembly: AssemblyProduct("格鲁菲终端")]
 [assembly: AssemblyCopyright("Copyright © 2026 YuuseiP")]
-[assembly: AssemblyVersion("0.2.2.0")]
-[assembly: AssemblyFileVersion("0.2.2.0")]
-[assembly: AssemblyInformationalVersion("0.2.2")]
+[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyFileVersion("0.3.0.0")]
+[assembly: AssemblyInformationalVersion("0.3.0")]
 
 public static class Program
 {
     // 0.0.1 = 首个公开版（内部开发版号到 0.6.2 为止，之后按公开版号继续）
-    public const string AppVersion = "0.2.2"; // 版本号只改这里（同时改上面的 AssemblyVersion）
+    public const string AppVersion = "0.3.0"; // 版本号只改这里（同时改上面的 AssemblyVersion）
     public static string Root, Runtime;
 
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
@@ -178,6 +178,9 @@ public sealed class AppForm : Form
         VisibleChanged += (s, e) => { server.WindowHidden = !Visible; };
         if (startHidden) { Opacity = 0; trayHintShown = true; }   // --tray：先透明显示一下（WebView2 要窗口句柄），Shown 里马上缩回托盘
         server.FocusGameRequested += () => { try { BeginInvoke((Action)FocusGame); } catch { } };
+        // 快照一更新就叫页面马上处理（重新分析、把分解清单同步给助手）。终端窗口最小化时页面的定时器会被降速，
+        // 12-22 因此晚了 3 分钟才同步，「每日分解」等满 90 秒没等到；脚本由这里直接执行，不受降速影响
+        server.SnapshotUpdated += () => { try { BeginInvoke((Action)NudgePage); } catch { } };
         // 一键日常结束 / 卡住 / 意外中断：托盘气泡（LocalServer.DailyBalloons）
         server.BalloonRequested += (title, body, warn) => { try { BeginInvoke((Action)(() => tray.ShowBalloonTip(8000, title, body, warn ? ToolTipIcon.Warning : ToolTipIcon.Info))); } catch { } };
         // 切到终端就请游戏里的采集器刷新快照（游戏不在前台时才采，卡的那一下落在看终端的时候；LocalServer.RequestRefresh）
@@ -219,6 +222,12 @@ public sealed class AppForm : Form
             tray.Visible = false;
             tray.Dispose();
         };
+    }
+
+    async void NudgePage()
+    {
+        try { if (view.CoreWebView2 != null) await view.CoreWebView2.ExecuteScriptAsync("window.BD2Nudge && window.BD2Nudge()"); }
+        catch { }   // 页面还没开好或正在重载：它自己的定时器稍后会处理
     }
 
     async void InitView()

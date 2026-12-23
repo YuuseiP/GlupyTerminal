@@ -162,6 +162,7 @@ public sealed partial class GearAssistant : MonoBehaviour
         InitMeltGuard(); // 游戏里手动分解时拦下受保护装备（GearMeltGuard.cs）
         InitVerify();    // 服务器回读的回应诊断（GearVerify.cs）
         InitDaily(folder); // 一键日常（DailyRunner.cs / DailyTasks.cs）
+        InitNetLost();     // 断线窗（NetLost.cs）
         InitTrade(folder); // 跑商（TradeRunner.cs / TradeGame.cs）
         try { InitSoulWager(folder); } catch (Exception error) { soulHook = "初始化失败：" + error.Message; log.LogWarning("魂之盘记录：" + error); } // 魂之盘只读记录（SoulWager.cs）
         try { InitSoulAuto(folder); } catch (Exception error) { soulAuto = null; log.LogWarning("魂之盘自动打：" + error); } // 默认关，F10「日常」页手动开（SoulAuto.cs）
@@ -344,20 +345,23 @@ public sealed partial class GearAssistant : MonoBehaviour
     void Update() { try { UpdateCore(); } catch (Exception error) { Guard("Update", error); } }
     void UpdateCore()
     {
-        bool ready = GameDataReady();
+        bool data = GameDataReady();
+        TickNetLost(data);
+        bool ready = data && !NetLost();   // 断线窗一开就当成断线：下面和各流程的「断线就停」当场生效，不等回到标题
         if (ready != gameReady)
         {
             gameReady = ready;
             log.LogInfo(ready ? "助手：游戏数据已载入，恢复工作" : "助手：游戏数据已卸载（断线 / 回到标题），暂停一切读取");
             if (!ready)
             {
-                TradeAbort("游戏断线或回到标题");
-                if (opsMode != 0) OpsFinish("游戏断线或回到标题，一键升级已停止；重新登录后看实际状态");
-                if (sendQueue != null) Finish("游戏断线或回到标题，穿戴已停止；重新登录后看实际状态");
-                if (doomQueue != null) DoomFinish("游戏断线或回到标题，末日之书穿戴已停止；重新登录后进一次末日之书界面看实际状态");
+                string why = NetWhy();
+                TradeAbort(why);
+                if (opsMode != 0) OpsFinish(why + "，一键升级已停止；重新登录后看实际状态");
+                if (sendQueue != null) Finish(why + "，穿戴已停止；重新登录后看实际状态");
+                if (doomQueue != null) DoomFinish(why + "，末日之书穿戴已停止；重新登录后进一次末日之书界面看实际状态");
                 // 正在回读或等着回读的：结果一律记成「未确认」
-                if (verifyKind == 1 || doomCheckPending) VerifyFailed(1, "游戏断线或回到标题");
-                if (verifyKind == 2 || equipCheckTeam >= 0 || opsCheckMode != 0) VerifyFailed(2, "游戏断线或回到标题");
+                if (verifyKind == 1 || doomCheckPending) VerifyFailed(1, why);
+                if (verifyKind == 2 || equipCheckTeam >= 0 || opsCheckMode != 0) VerifyFailed(2, why);
                 verifyKind = 0;
                 doomCheckPending = false;
                 equipCheckTeam = -1;
@@ -506,6 +510,9 @@ public sealed partial class GearAssistant : MonoBehaviour
             beat["verify"] = verifyKind == 1 ? "回读末日之书中" : verifyKind == 2 ? "回读装备中" : VerifyBusy() ? "等待回读" : "";
             beat["soulWager"] = SoulBeat();
             beat["soulAuto"] = SoulAutoBeat();
+#if !RELEASE
+            if (FishingAssistant.Current != null) beat["demoFish"] = new JObject { { "running", FishingAssistant.Current.DemoRunning }, { "status", FishingAssistant.Current.DemoText } };
+#endif
             beat["tasksDone"] = taskRows.Count(row => row.Done);
             beat["tasksTotal"] = taskRows.Count;
             beat["verdictAt"] = verdictEquip > 0 ? verdictAt.ToUniversalTime().ToString("o") : null;

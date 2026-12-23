@@ -490,10 +490,10 @@ public sealed partial class GearAssistant
         var specs = new KeyValuePair<ὬὢὩὮὠὫὨὨὦὦὥ, string>[]
         {
             new KeyValuePair<ὬὢὩὮὠὫὨὨὦὦὥ, string>(ὬὢὩὮὠὫὨὨὦὦὥ.FreePVPTicket, "镜中之战免费票"),
-            new KeyValuePair<ὬὢὩὮὠὫὨὨὦὦὥ, string>(ὬὢὩὮὠὫὨὨὦὦὥ.ColosseumTicketFree, "黄金竞技场免费票"),
             new KeyValuePair<ὬὢὩὮὠὫὨὨὦὦὥ, string>(ὬὢὩὮὠὫὨὨὦὦὥ.FreeHuntingAP, "米饭"),
             new KeyValuePair<ὬὢὩὮὠὫὨὨὦὦὥ, string>(ὬὢὩὮὠὫὨὨὦὦὥ.FreeTorchLightAP, "火把"),
-            new KeyValuePair<ὬὢὩὮὠὫὨὨὦὦὥ, string>(ὬὢὩὮὠὫὨὨὦὦὥ.FreeEventAP, "活动 AP")
+            new KeyValuePair<ὬὢὩὮὠὫὨὨὦὦὥ, string>(ὬὢὩὮὠὫὨὨὦὦὥ.FreeEventAP, "活动 AP"),
+            new KeyValuePair<ὬὢὩὮὠὫὨὨὦὦὥ, string>(ὬὢὩὮὠὫὨὨὦὦὥ.ColosseumTicketFree, "黄金竞技场免费票")
         };
 
         foreach (var spec in specs)

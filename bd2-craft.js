@@ -203,7 +203,7 @@
     for (const m of missing) {
       const options = (byReward.get(m.refId) ?? []).sort((a, b) => b.reward.prob - a.reward.prob || cover(b.recipe) - cover(a.recipe) || a.recipe.sortOrder - b.recipe.sortOrder);
       const pick = options[0];
-      const entry = { refId: m.refId, name: m.name || `#${m.refId}`, grade: m.grade, quality: m.quality, slot: m.slot, exclusive: m.exclusive, sources: (m.sources ?? []).map(s => s.title || s.desc).filter(Boolean) };
+      const entry = { bookId: m.Id, refId: m.refId, name: m.name || `#${m.refId}`, grade: m.grade, quality: m.quality, slot: m.slot, exclusive: m.exclusive, sources: (m.sources ?? []).map(s => s.title || s.desc).filter(Boolean) };
       if (pick) {
         if (!groups.has(pick.recipe.id)) groups.set(pick.recipe.id, { recipe: pick.recipe, items: [], unknownItems: [] });
         groups.get(pick.recipe.id).items.push({ ...entry, prob: pick.reward.prob });
@@ -288,7 +288,54 @@
     return result;
   }
 
-  const api = { plan, expectedDraws, quantileDraws, recipesOf, compareMaterials, baseName, BASIS, SLOT, QUALITY, GRADE };
+  // ---------- 补装备图鉴（珍藏集 → 补装备图鉴，issue #6） ----------
+  // 只算图鉴缺口（不管末日空格），从低品阶、便宜的配方排起；插件集齐就停，所以这里的次数是上限（按 basis 取，默认九成把握，最多 200）。
+  // 库存按这个顺序依次扣，后面的配方看到的是前面做完剩下的。opts：grades 做哪些品阶、off 不做的配方编号、basis 上限口径
+  const CODEX_CAP = 200;
+  function codex(snapshot, opts = {}) {
+    const basis = BASIS[opts.basis] ? opts.basis : 'p90';
+    const grades = new Set(opts.grades ?? [1, 2, 3, 4]), off = new Set(opts.off ?? []);
+    const base = plan(snapshot, null, { basis });
+    const talent = snapshot?.crafting?.talent ?? null;   // 助手 0.1.38 起；没有时等级和天赋神药都不知道
+    const have = inventory(snapshot), left = new Map();
+    const stock = c => { const k = keyOf(c); if (!left.has(k)) left.set(k, have(c)); return left.get(k); };
+    const rows = base.rows.filter(r => r.items.length && Number.isFinite(r.collect) && r.recipe.costs.length)
+      .sort((a, b) => a.grade - b.grade || a.recipe.talentLevel - b.recipe.talentLevel || a.recipe.sortOrder - b.recipe.sortOrder)
+      .map(r => {
+        const want = Math.min(CODEX_CAP, Math.max(1, r.collect));
+        const locked = !!talent && r.recipe.talentLevel > (talent.level ?? 0);
+        const on = !locked && grades.has(r.grade) && !off.has(r.recipe.id);
+        const can = Math.min(...r.recipe.costs.map(c => Math.floor(stock(c) / c.Count)));
+        const lack = r.recipe.costs.filter(c => stock(c) < c.Count).map(c => ({ name: c.name, short: c.Count - stock(c) }));
+        if (on) for (const c of r.recipe.costs) left.set(keyOf(c), stock(c) - c.Count * Math.min(want, can));
+        return { ...r, want, capped: r.collect > CODEX_CAP, locked, on, can, lack, potion: talent?.catalyst?.[r.recipe.talentLevel - 1] ?? 0 };
+      });
+    const pick = rows.filter(r => r.on);
+    const need = new Map();
+    for (const r of pick) for (const c of r.recipe.costs) {
+      const k = keyOf(c);
+      if (!need.has(k)) need.set(k, { Type: c.Type, Id: c.Id, name: c.name, need: 0, collect: 0, doom: 0 });
+      need.get(k).need += c.Count * r.want;
+    }
+    const sum = (list, f) => list.reduce((s, r) => s + f(r), 0);
+    const cap = snapshot?.resources?.capacity?.EquipSlot;
+    return {
+      available: base.available, full: base.full, reason: base.reason, generator: base.generator, basis, basisName: BASIS[basis], talent, rows, uncraftable: base.uncraftable, unknown: base.unknown,
+      materials: compareMaterials(snapshot, need), hasAlchemy: base.hasAlchemy,
+      totals: {
+        items: sum(rows, r => r.items.length), recipes: pick.length, pickItems: sum(pick, r => r.items.length), want: sum(pick, r => r.want), mean: sum(pick, r => Math.min(r.want, r.meanExact)),
+        potion: sum(pick, r => r.want * r.potion), potionHave: snapshot?.resources?.balances?.['天赋神药'] ?? null, blocked: pick.filter(r => r.can < 1).length,
+        slots: Number.isFinite(cap) ? Math.max(0, cap - (snapshot.gear ?? []).length) : null,
+      },
+    };
+  }
+  // 给 F10 助手的计划（craft-plan.json）：targets = 图鉴行号 + 出率，助手每批做完按图鉴字典核对，集齐就停
+  function codexPlan(result, createdAt) {
+    return { kind: 'craft-codex', createdAt, basis: result.basis, items: result.rows.filter(r => r.on).map(r => ({
+      recipeId: r.recipe.id, name: r.name, grade: r.grade, slot: r.slot, crafts: r.want, targets: r.items.map(i => ({ book: i.bookId, prob: i.prob, name: i.name })) })) };
+  }
+
+  const api = { plan, codex, codexPlan, CODEX_CAP, expectedDraws, quantileDraws, recipesOf, compareMaterials, baseName, BASIS, SLOT, QUALITY, GRADE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BD2Craft = api;
 })(globalThis);

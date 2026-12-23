@@ -7,7 +7,7 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
   const STORE_KEY = 'bd2-v5';          // 设置：同步到 captures/app-state.json
   const TRACK_KEY = 'v5-track';        // 游戏内变化记录：只存本机（不带 bd2 前缀，旧页面不会上传）
-  const TRADE_ENABLED = true;          // 跑商（含跑图）开关：源码里开着（本机调试用）；tools/package-release.ps1 打发布包时把这一行改成 false，发布版不显示侧栏入口、#trade 路由与日常页跑商项
+  const TRADE_ENABLED = true;          // 跑商（含跑图）开关：0.3.0 起发布版也开着，页头标「测试中」；要藏起来就改成 false（侧栏入口、#trade 路由和日常里的跑商项一起消失），插件 AssistantUI.cs TradeEnabled 同步改
 
   // ---------- 通用格式 ----------
   const fmt = (value, digits = 2) => Number.isFinite(value) ? String(+value.toFixed(digits)) : '—';
@@ -703,7 +703,16 @@
   function renderLog() {
     $('#log').innerHTML = events.length ? events.slice().reverse().map(e => `<div class="row ${/^⚠/.test(e.text) ? 'warn' : ''}"><time>${esc(e.t)}</time><span>${esc(e.text)}</span></div>`).join('') : '<div class="row muted">暂无事件</div>';
   }
-  async function poll() {
+  // 同一时间只跑一次；跑到一半又被叫（定时器、终端的快照通知），跑完再补一次
+  let polling = null, pollAgain = false;
+  function poll() {
+    if (polling) { pollAgain = true; return polling; }
+    polling = pollOnce().finally(() => { polling = null; if (pollAgain) { pollAgain = false; poll(); } });
+    return polling;
+  }
+  // 终端收到新快照时直接调用（tools/app/BD2App.cs NudgePage）：窗口最小化时上面的 3 秒定时器会被降速
+  globalThis.BD2Nudge = () => { poll(); };
+  async function pollOnce() {
     let s = null;
     try { s = await fetch(`/api/app-status?after=${seq}`).then(r => r.json()); } catch { }
     if (s) {

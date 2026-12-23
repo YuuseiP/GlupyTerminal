@@ -6,3 +6,9 @@
 :is(#view-collection, #view-home) details.cgroup .rows { margin-left: 18px; }
 :is(#view-collection, #view-home) details.cgroup .rows > li:first-child { border-top: 0; }
 :is(#view-collection, #view-home) .sec .sec-body > .progress { margin-bottom: 4px; }
+#view-collection .col-scroll { overflow-x: auto; }
+#view-collection .col-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+#view-collection .col-seg .btn[aria-pressed=true] { background: var(--panel-3); border-color: var(--text); }
+#view-collection .col-off td:not(:first-child) { opacity: .5; }
+#view-collection .col-n { white-space: nowrap; font-family: var(--num); }
+#view-collection .col-n small { color: var(--faint); }

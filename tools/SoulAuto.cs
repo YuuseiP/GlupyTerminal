@@ -140,9 +140,10 @@ public sealed partial class GearAssistant
 
     // 现在不能开始的原因；空 = 可以
     // 界面和心跳显示用：半秒查一次，不每帧查界面和数据表；真正开始时用下面现查的
+    // 画界面时只在排版那一遍换：排版和绘制之间换了，多出或少了一行会报「Getting control …」（12-23 实机）
     string SoulAutoBlockSeen()
     {
-        if (Time.realtimeSinceStartup >= nextSoulBlock)
+        if (Time.realtimeSinceStartup >= nextSoulBlock && (Event.current == null || Event.current.type == EventType.Layout))
         {
             nextSoulBlock = Time.realtimeSinceStartup + 0.5f;
             soulBlockSeen = SoulAutoBlock();
@@ -300,7 +301,7 @@ public sealed partial class GearAssistant
             if (packs.ὣὨὦὠὪὪὧὣὯὮὥ != null && packs.IsHiddenPack()) return "在活动的特殊地图里，先回到普通地图";
             var play = ὥὠὧὣὧὬὮὢὨὢὭ.ὦὣὮὡὪὪὫὨὯὩὫ;
             if (play != null && (play.ὯὠὫὪὩὯὥὧὩὤὤ || play.ὣὠὡὫὤὤὥὧὥὤὦ)) return "正在放剧情";
-            if (Open<MessagePopupUI>() != null) return "游戏里有提示窗，先看一眼关掉";
+            if (ConfirmPopup() != null) return "游戏里有提示窗，先看一眼关掉";
             var top = ὫὨὨὣὠὥὢὠὪὮὣ.ὢὢὡὪὯὨὢὦὭὫὯ;
             if (top == null) return "游戏界面还没准备好";
             if (!(top is GameFieldDefaultUI || top is MenuUI || top is DailySettlementUI)) return "游戏里开着别的界面（" + top.GetType().Name + "），先关掉，回到能走动的地图或主菜单";
@@ -328,9 +329,10 @@ public sealed partial class GearAssistant
 
         public override string Trouble()
         {
-            if (!self.gameReady) return "断线或回到标题画面了，停手";
+            if (!self.gameReady) return NetWhy() + "，停手";
             if (soulRejected != "") return "服务器拒绝了请求（" + soulRejected + "），停手，不重发";
-            return Open<MessagePopupUI>() != null ? "游戏弹出了提示窗，停手：请看一眼写了什么" : "";
+            var popup = ConfirmPopup();   // 按类型找（DailyCraft.cs）；12-22 前按类名找，从没找到过
+            return popup != null ? "游戏弹出了提示窗（" + TradePopupText(popup) + "），停手：请看一眼写了什么" : "";
         }
 
         public override int Replies(string kind) { int n; soulReplies.TryGetValue(kind, out n); return n; }

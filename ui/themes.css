@@ -111,7 +111,6 @@ html[data-theme^="endfield"] .tabs a.on { background: var(--accent); color: var(
 html[data-theme^="endfield"] #nav a.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 html[data-theme^="endfield"] #nav a.on::before { content: none; }
 html[data-theme^="endfield"] #nav a.on svg { stroke: var(--accent-ink); }
-html[data-theme^="endfield"] #nav .brand .logo { background: var(--accent); box-shadow: none; border-radius: 3px; }
 html[data-theme^="endfield"] .hero-main { border-color: var(--line-strong); }
 html[data-theme^="endfield"] .hero-main::after { border-color: rgba(254, 236, 0, .18); box-shadow: none; }
 html[data-theme^="endfield"] #drawer .dh { background: none; }

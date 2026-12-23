@@ -35,6 +35,7 @@ static class TradeData
         if (!GameReady()) return;
         if (PackCache.Dir == null) PackCache.Dir = Path.Combine(folder, "pack-cache");
         if (seedFile == null) seedFile = Path.Combine(folder, "shop-seed.json");
+        if (boughtFile == null) boughtFile = Path.Combine(folder, "shop-bought.json");
         try
         {
             string key = Key(items);
@@ -119,7 +120,70 @@ static class TradeData
             var favorites = ὠὭὪὣὠὣὭὭὭὨὭ.ὯὯὮὭὪὠὩὠὪὣὨ();
             if (favorites != null) foreach (var pair in favorites) hash = hash * 31 + pair.Key * 17 + (pair.Value == null ? 0 : pair.Value.Count);
         }
-        return ShopSeed() + "|" + ServerNow().ToString("yyyy-MM-dd") + "|" + hash + "|" + TradeTalent.Signature() + "|" + PackCache.Changes;
+        return ShopSeed() + "|" + ServerNow().ToString("yyyy-MM-dd") + "|" + hash + "|" + TradeTalent.Signature() + "|" + PackCache.Changes + "|" + BoughtSign();
+    }
+
+    // 各店今天已买几个：游戏里要先收到过商店信息才有（重开游戏后没开商店前是空的），所以读到过的按服务器日期记进 shop-bought.json，没读到时用记的
+    static int[] boughtShops = new int[0];
+    static JObject boughtLog;
+    static string boughtFile;
+
+    static string BoughtSign()
+    {
+        int cached = 0; long sum = 0;
+        foreach (int shop in boughtShops)
+        {
+            try
+            {
+                var info = ὠὭὪὣὠὣὭὭὭὨὭ.ὤὮὡὠὣὪὫὡὪὪὦ(shop);
+                if (info == null) continue;
+                cached++;
+                foreach (var p in info.ProductInfo) if (p != null) sum += p.BuyCount * (long)(p.Id % 97 + 1);
+            }
+            catch { }
+        }
+        return cached + ":" + sum;
+    }
+
+    // 换了账号（角色编号对不上）或换了天就作废
+    static JObject BoughtToday()
+    {
+        string account = "", day = ServerNow().ToString("yyyy-MM-dd");
+        try { var chars = ὪὮὣὫὮὮὣὩὥὯὠ.ὣὥὫὤὦὡὨὢὮὩὧ; if (chars != null && chars.Count > 0) account = chars.Min(c => c.InvenIndex).ToString(); } catch { }
+        if (boughtLog == null)
+            try { if (boughtFile != null && File.Exists(boughtFile)) boughtLog = JObject.Parse(File.ReadAllText(boughtFile)); } catch { }
+        if (boughtLog == null || (string)boughtLog["account"] != account || (string)boughtLog["day"] != day || !(boughtLog["shops"] is JObject))
+            boughtLog = new JObject { { "account", account }, { "day", day }, { "shops", new JObject() } };
+        return (JObject)boughtLog["shops"];
+    }
+
+    // -1 = 今天还没读到过这家店
+    static int Bought(JObject log, HashSet<int> cachedShops, int shop, int product)
+    {
+        ProductDBInfo db = null;
+        try { db = ὠὭὪὣὠὣὭὭὭὨὭ.ὫὯὬὥὢὣὡὮὮὭὩ(shop, product); } catch { }
+        if (db != null) return db.BuyCount;
+        if (cachedShops.Contains(shop)) return 0;   // 店的信息在、没有这件的记录 = 今天没买过
+        var saved = log[shop.ToString()] as JObject;
+        if (saved == null) return -1;
+        var n = saved[product.ToString()];
+        return n == null ? 0 : (int)n;
+    }
+
+    static void BoughtSave(JObject log, HashSet<int> cachedShops)
+    {
+        if (boughtFile == null || cachedShops.Count == 0) return;
+        try
+        {
+            foreach (int shop in cachedShops)
+            {
+                var row = new JObject();
+                foreach (var p in ὠὭὪὣὠὣὭὭὭὨὭ.ὤὮὡὠὣὪὫὡὪὪὦ(shop).ProductInfo) if (p != null && p.BuyCount > 0) row[p.Id.ToString()] = p.BuyCount;
+                log[shop.ToString()] = row;
+            }
+            Publish(boughtFile, boughtLog.ToString(Formatting.None));
+        }
+        catch { }
     }
 
     // 整张表的全部行（SQLite「Select * From 表」，ὪὯὥὤὭὧὭὢὦὭὥ.cs:1390）。
@@ -368,6 +432,9 @@ static class TradeData
         try { shops = Table<ShopTable>("ShopTable", row => row.Id); }
         catch (Exception error) { errors.Add("商店表读取失败：" + error.Message); }
         var listed = PriceListShops(shops, errors);
+        boughtShops = shops.Keys.ToArray();
+        var cachedShops = new HashSet<int>();
+        foreach (int id in boughtShops) try { if (ὠὭὪὣὠὣὭὭὭὨὭ.ὤὮὡὠὣὪὫὡὪὪὦ(id) != null) cachedShops.Add(id); } catch { }
         var shopOut = shops.Values.OrderBy(shop => shop.Id).Select(shop => {
             ShopDBInfo cache = null;
             try { cache = ὠὭὪὣὠὣὭὭὭὨὭ.ὤὮὡὠὣὪὫὡὪὪὦ(shop.Id); } catch { }
@@ -375,7 +442,7 @@ static class TradeData
             packNames.TryGetValue(shop.PackId, out pack);
             return (object)new { id = shop.Id, packId = shop.PackId, pack = pack ?? "", npc = Text(shop.NpcLocalTextId), map = Text(shop.MapNameTextId), shopType = shop.ShopType,
                 resetTerm = shop.ResetTermType, resetCount = shop.ResetCount, startDay = shop.StartDay, priceList = listed.Contains(shop.Id),
-                priceType = shop.PriceType.ToArray(), priceId = shop.PriceId.ToArray(), cached = cache != null, remainSec = cache == null ? -1 : cache.ShopRemainTime };
+                priceType = shop.PriceType.ToArray(), priceId = shop.PriceId.ToArray(), cached = cache != null, reach = GearAssistant.TradeShopReachable(shop), remainSec = cache == null ? -1 : cache.ShopRemainTime };
         }).ToArray();
         var rateShops = listed.Where(shops.ContainsKey).OrderBy(id => id).ToArray();
 
@@ -408,25 +475,29 @@ static class TradeData
         try
         {
             var favorites = ὠὭὪὣὠὣὭὭὭὨὭ.ὯὯὮὭὪὠὩὠὪὣὨ() ?? new Dictionary<int, HashSet<int>>();
+            var boughtLogDay = BoughtToday();
             foreach (var row in Products().Values.Where(r => shops.ContainsKey(r.GroupId)).OrderBy(r => r.GroupId).ThenBy(r => r.Id))
             {
-                ProductDBInfo db = null;
-                try { db = ὠὭὪὣὠὣὭὭὭὨὭ.ὫὯὬὥὢὣὡὮὮὭὩ(row.GroupId, row.Id); } catch { }
                 HashSet<int> fav;
                 int rate = seed != 0 ? Roll(1, row.GroupId, row.ElementType, row.ElementId, seed, row.DiscountRate, row.PremiumRate) : 0;
                 productOut.Add(new { id = row.Id, shop = row.GroupId, type = row.ElementType, itemId = row.ElementId, unit = row.ElementCount, name = Name(row.ElementType, row.ElementId),
-                    priceType = row.PriceType, priceId = row.PriceId, price = row.PriceCount, buyMax = row.BuyMaxCount, bought = db == null ? -1 : db.BuyCount,
+                    priceType = row.PriceType, priceId = row.PriceId, price = row.PriceCount, buyMax = row.BuyMaxCount, bought = Bought(boughtLogDay, cachedShops, row.GroupId, row.Id),
                     noBargain = row.NoBargain, premium = row.PremiumRate, discount = row.DiscountRate, reputation = row.ReputationType,
                     favorite = favorites.TryGetValue(row.GroupId, out fav) && fav != null && fav.Contains(row.Id),
                     rate, todayPrice = rate > 0 ? (int)((float)(row.PriceCount * rate) / 100f) : 0, owned = ownedOf(row.ElementType, row.ElementId) });
             }
         }
         catch (Exception error) { errors.Add("商品表读取失败：" + error.Message); }
+        try { BoughtSave(BoughtToday(), cachedShops); } catch { }
 
         // 料理配方：材料按食物（5）查，查不到再按材料（8）
+        // 食谱页签用：学没学会、游戏「获取途径」弹窗的文字、餐厅客人招待几次送哪张
         var recipeOut = new List<object>();
         try
         {
+            var acquires = new Dictionary<int, ItemAcquireTable>();
+            try { acquires = Table<ItemAcquireTable>("ItemAcquireTable", r => r.Id); } catch (Exception error) { errors.Add("获取途径表读取失败：" + error.Message); }
+            var meets = RecipeMeets(errors);
             foreach (var row in Table<CookingTable>("CookingTable", r => r.Id).Values.OrderBy(r => r.Id))
             {
                 var mats = new List<object>();
@@ -439,7 +510,10 @@ static class TradeData
                     int type = !String.IsNullOrEmpty(name5) || have5 > 0 ? 5 : 8;
                     mats.Add(new { type, id, count = i < row.MaterialItemCount.Count ? row.MaterialItemCount[i] : 0, name = type == 5 && !String.IsNullOrEmpty(name5) ? name5 : Name(type, id), owned = type == 5 ? have5 : have8 });
                 }
-                recipeOut.Add(new { id = row.Id, name = Text(row.RecipeNameTextId), resultId = row.ResultItemId, resultCount = row.ResultItemCount, result = Name(5, row.ResultItemId),
+                object meet;
+                meets.TryGetValue(row.Id, out meet);
+                var sources = row.ItemAcquireId.Where(acquires.ContainsKey).Distinct().Select(id => new { title = AccountSnapshot.AcquireLabel(acquires[id].AcquireTitleTextId), desc = AccountSnapshot.AcquireLabel(acquires[id].AcquireDescTextId) }).ToArray();
+                recipeOut.Add(new { learned = RecipeLearned(row.Id), sources, meet, id = row.Id, name = Text(row.RecipeNameTextId), resultId = row.ResultItemId, resultCount = row.ResultItemCount, result = Name(5, row.ResultItemId),
                     resultOwned = ownedOf(5, row.ResultItemId), grade = row.Grade, talentLevel = row.TalentLevel, packId = row.PackId, materials = mats });
             }
         }
@@ -527,6 +601,42 @@ static class TradeData
             packs = packs.Values.ToArray(), shops = shopOut, sell = sellOut, products = productOut, recipes = recipeOut, mapRewards = mapOut, absorbRewards = absorbOut, packDbs, stealNpcs = stealOut, favorites = favoriteOut,
             errors
         };
+    }
+
+    // 学会了没有（料理界面只列学会的，CookingSelectUI.SetRecipeList 用的同一份名单）；名单登录时拉，还没到（空的）返回 null = 不知道
+    internal static bool? RecipeLearned(int recipeId)
+    {
+        try
+        {
+            var list = ὮὤὥὭὫὮὨὢὥὨὡ.ὤὤὫὧὪὭὢὧὧὡὠ;
+            return list == null || list.Count == 0 ? (bool?)null : list.Contains(recipeId);
+        }
+        catch { return null; }
+    }
+
+    // 格鲁菲餐厅的客人手册：招待同一位客人满几次送食谱（CafeteriaCustomerNoteLoopScrollItem 同一套）。have = 已招待几次，手册还没拉到时是 -1
+    static Dictionary<int, object> RecipeMeets(List<string> errors)
+    {
+        var result = new Dictionary<int, object>();
+        try
+        {
+            int need = ὭὢὣὮὣὬὠὧὠὠὮ.ὯὢὯὩὪὭὬὣὧὥὡ.CafeteriaNoteConditionValue;
+            bool loaded = ὧὪὩὢὯὧὯὢὣὨὥ.ὥὣὫὡὬὬὫὡὤὩὢ != null;
+            var costumes = Table<CostumeTable>("CostumeTable", r => r.Id);
+            foreach (var row in Rows<CafeteriaCostumeTable>("CafeteriaCostumeTable"))
+            {
+                if (row.RewardType != 7 || result.ContainsKey(row.RewardId)) continue;   // 7 = 食谱
+                CostumeTable costume;
+                costumes.TryGetValue(row.CostumeId, out costume);
+                int have = 0;
+                bool full, got = false;
+                if (loaded) ὧὪὩὢὯὧὯὢὣὨὥ.ὣὨὦὪὣὡὫὩὪὫὩ(row.CostumeId, out have, out full, out got);
+                result[row.RewardId] = new { costumeId = row.CostumeId, who = costume == null ? "" : ὠὤὫὠὪὢὭὢὯὫὬ.ὥὨὨὠὢὯὬὧὡὮὩ(costume.UseUniqueCharId) == null ? "" : Text(ὠὤὫὠὪὢὭὢὯὫὬ.ὥὨὨὠὢὯὬὧὡὮὩ(costume.UseUniqueCharId).CharNameTextId),
+                    costume = costume == null ? "" : Text(costume.CostumeNameTextId), have = loaded ? have : -1, need, got };
+            }
+        }
+        catch (Exception error) { errors.Add("餐厅客人表读取失败：" + error.Message); }
+        return result;
     }
 
     // 拿游戏自己的倍率函数抽查前 20 行，确认我们复刻的公式和游戏算的一样（种子变了才查一次）

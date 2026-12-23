@@ -35,7 +35,7 @@ public sealed partial class GearAssistant
     // 默认顺序（12-09 用户定，= 作者当天 daily-plan.json 的 order；隐藏的「自动打补打」接在「活动收尾」后面，和它在旧默认顺序里的位置一致）。
     // 下面 list.Add 的先后只是按功能分段写，建完清单后按这张表重排；表里没有的项（以后新加的）排在它在 list.Add 里前一项的后面
     static readonly string[] DailyDefaultOrder = {
-        "colosseumauto", "pvpauto", "customer", "followers", "guild", "statue", "cafe", "trap", "life", "freegacha",
+        "pvpauto", "colosseumauto", "customer", "followers", "guild", "statue", "cafe", "trap", "life", "freegacha",
         "counsel", "supporter", "huntdispatch", "level", "myroom", "story", "dailyrefine", "dailymelt", "craftweekly", "hunt", "roguesweep",
         "eventsweep", "eventmission", "mission", "achieve", "pass", "mail", "eventwrap", "battlewrap", "trade", "todayquest", "eventspend", "remain" };
 
@@ -111,7 +111,7 @@ public sealed partial class GearAssistant
         // ---- 最后：列出今天还没做的 ----
         // 今日任务：游戏没有今日任务的快速通关（IsQuickPlay 是主线 / 支线剧情的），只读状态（tools/DailyEventPlay.cs）
         // 跑商（助手 0.1.21，tools/TradeRunner.cs）：按终端跑商页的设置跑一轮，排在领奖、邮件后面（任务 / 邮件发来的食材也一起算）
-        var trade = NewTask("trade", "跑商", "跑商", "按终端跑商页的设置跑一轮：砍价 + 买东西（助手按利润挑货、接管收藏一次买完，天赋神药不够先买）→ 吸收（终端挑的卡带）→ 料理（成品今天是出售日、卖价高于买素材的钱，缺素材先买）→ 出售（今天是出售日的，扣保留量）→ 偷窃（本周没偷过的 NPC）→ 循环砍价。只调游戏界面自己的按钮；钻石和抽卡相关的不碰，天赋神药 / 金币可设保留下限（默认不限）；做完回到开始时的卡带。默认关，实机验证过再打开", DailyTrade);
+        var trade = NewTask("trade", "跑商", "跑商（测试中）", "按终端跑商页的设置跑一轮：砍价 + 买东西（助手按利润挑货、接管收藏一次买完，天赋神药不够先买）→ 吸收（终端挑的卡带）→ 料理（成品今天是出售日、卖价高于买素材的钱，缺素材先买）→ 出售（今天是出售日的，扣保留量）→ 偷窃（本周没偷过的 NPC）→ 循环砍价。只调游戏界面自己的按钮；钻石和抽卡相关的不碰，天赋神药 / 金币可设保留下限（默认不限）；做完回奇幻广场。默认关，实机验证过再打开", DailyTrade);
         trade.Hidden = !TradeEnabled; trade.Spends = true; list.Add(trade);
         list.Add(NewTask("todayquest", GRemain, "今日任务（只看状态）", "游戏没有今日任务的快速通关，只能在任务板接了去做：这里只查还能接几个、进行中几个（与打开任务板时发的查询相同），不改任何进度", DailyTodayQuest));
         list.Add(NewTask("remain", GRemain, "今天还剩", "最后再查一遍：每日结算里还剩的行、游戏「内容捷径」页里今天还能打的玩法、没完成的每日 / 每周任务、剩下的免费票和行动力；只列出来，不自动打", DailyRemain));
@@ -442,6 +442,11 @@ public sealed partial class GearAssistant
         return "派遣中 " + working.Count + " 队，下一队 " + at.ToString(at.Date == DateTime.Today ? "HH:mm" : "MM-dd HH:mm") + " 到";
     }
 
+    static bool DispatchOnField(int id)
+    {
+        try { return GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ.FindFieldDispatchObject(id) != null; } catch { return false; }
+    }
+
     static string FollowersOnField(List<int> ready)
     {
         var field = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ;
@@ -501,8 +506,17 @@ public sealed partial class GearAssistant
             yield break;
         }
 
+        // ⓪ 有到时间的派遣、场上却没有对应的随从：游戏点随从时只收场上看得到的那几队，可接着的自动再派会把没收的也一起派，
+        //    服务器拒绝并弹「已完成派遣。, error:104308」（12-19、12-22 实机；游戏 ὡὩὥὠὦὠὧὮὡὨὣ.cs 点随从函数 + 自动再派）。先直接收队，再点随从领另外两样
+        int hidden = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ == null ? 0 : ready.Count(id => !DispatchOnField(id));
+        if (hidden > 0)
+            yield return DailySendAll(t, "场上少 " + hidden + " 队的随从，先直接收天赋派遣 " + ready.Count + " 队", () => ὡὩὥὠὦὠὧὮὡὨὣ.ὡὠὤὭὧὧὧὤὡὯὤ(ready));
+
         // ① 与玩家点随从完全相同（要在大厅 / 野外，场上有随从）
-        if (GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ != null)
+        if (GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ != null && hidden > 0 && ReadyDispatchIds().Count > 0)
+            DailyLog(t.Name + "：派遣没收成，这次不点随从（会弹报错窗），改为逐个领取");
+        else if (GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ != null && hidden > 0 && !castle && !doom) { }   // 只有派遣可领，上面已经收了
+        else if (GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ != null)
         {
             yield return DailySendAll(t, "点随从一次领齐", () => ὡὩὥὠὦὠὧὮὡὨὣ.ὯὢὬὣὢὭὯὨὤὣὣ(null));
             if (ὪὮὣὫὮὮὣὩὥὯὠ.ὠὥὠὫὯὥὬὥὩὣὪ)

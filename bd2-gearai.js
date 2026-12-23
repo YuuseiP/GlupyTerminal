@@ -4,7 +4,7 @@
 // 规则出处（captures/guides/digest/H1-装备与养成.md、H3 §3.2）：
 //   洗词条只洗传说装备与专武，顺序 毒蛇(饰品) > 手部 > 武器 > 防具；精炼 18 分及格（不作门槛）；
 //   末日之书：所有角色（含未上场）都按装备评分计支援 bonus（每套支援服装计一次，评分 = 游戏战力里的装备分，见 doomPoint），末日穿戴独立于外面；
-//   分解档位：缺金币 / 缺金币且缺天赋神药 / 米饭买满 三档；3、4 星角色 UR 专武留一件，5 星角色 UR 专武每种第二主词条留一件。
+//   分解档位：金币充足 / 缺金币 / 缺金币且缺天赋神药 三档（两条线在设置页自己定；米饭不参与，主人 12-22）；3、4 星角色 UR 专武留一件，5 星角色 UR 专武每种第二主词条留一件。
 (function (root) {
   'use strict';
   const isNode = typeof module !== 'undefined' && module.exports;
@@ -35,9 +35,8 @@
     doomCritBuff: 25,        // 末日估算伤害时假定的暴击率 buff（海伦娜 50% 在末日减半）
     doomSpare: 15,           // 末日之书垫位：没穿上的 SR 以上通用装备每部位最多留几件（按装备分取高的），新角色来了直接穿；只留不投入
     refineCap: 18,           // 一键精炼最多精到几分（用户定：18 = B/B/S）；毕业面板要求更低按面板，0 = 完全跟毕业面板
-    goldLow: 50e6,           // 金币低于此值视为「缺金币」
-    talentLow: 500e3,        // 天赋神药低于此值视为「缺天赋神药」
-    riceFull: 20000,         // 米饭（免费 + 额外）高于此值视为「米饭买满」
+    goldLow: 50e6,           // 金币低于此值视为「缺金币」（wiki 只说「缺」，没给数；这里是估的，设置页可改）
+    talentLow: 500e3,        // 天赋神药低于此值视为「缺天赋神药」（同上）
     washBudgetShare: .6,     // 洗词条最多计划花掉现有精炼水晶的比例
     minSamples: 2,           // 攻略样本少于此数时退回角色 / 定位默认词条
   };
@@ -207,21 +206,20 @@
 
   function resourceTier(snapshot, settings) {
     const b = snapshot.resources?.balances ?? {};
-    const gold = b['金币'] ?? 0, talent = b['天赋药'] ?? 0, rice = (b['免费米饭'] ?? 0) + (b['额外米饭'] ?? 0);
+    const gold = b['金币'] ?? 0, talent = b['天赋神药'] ?? b['天赋药'] ?? 0;
     const lowGold = gold < settings.goldLow, lowTalent = talent < settings.talentLow;
     let tier, why;
     if (lowGold && lowTalent) { tier = 'poor'; why = '缺金币且缺天赋神药'; }
     else if (lowGold) { tier = 'gold'; why = '缺金币、不缺天赋神药'; }
-    else if (rice >= settings.riceFull) { tier = 'rice'; why = '金币充足、米饭买满'; }
-    else { tier = 'gold'; why = '默认按缺金币档（最省金币）'; }
-    return { tier, why, gold, talent, rice };
+    else { tier = 'rich'; why = '金币充足'; }
+    return { tier, why, gold, talent, goldLow: settings.goldLow, talentLow: settings.talentLow };
   }
 
-  // 分解前强化到的目标等级（〔634481〕〔631756〕分解档位）
+  // 分解前强化到的目标等级（〔634481〕〔631756〕分解档位；金币充足 = wiki「米饭买满」那一行）
   function dismantleLevel(item, tier) {
     const excl = isExclusive(item);
     const g = item.Grade;
-    if (tier === 'rice') {
+    if (tier === 'rich') {
       if (excl) return g === 2 ? 6 : g === 3 ? 4 : 7;
       return g === 3 ? 8 : 7;
     }

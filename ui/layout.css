@@ -8,7 +8,6 @@ body { background: var(--page-bg); }
 /* ========== 外壳：左侧导航 ========== */
 #nav { padding: 0 10px 12px; gap: 1px; }
 #nav .brand { margin-bottom: 4px; }
-#nav .brand .logo { box-shadow: none; }
 #nav .group { padding: 14px 10px 4px; letter-spacing: .5px; font-size: 12px; }
 #nav a { padding: 0 10px; height: 34px; border-radius: var(--radius-sm); gap: 10px; font-size: 13.5px; }
 #nav a svg { width: 17px; height: 17px; }
@@ -253,7 +252,6 @@ table.t .btn:disabled { color: var(--faint); opacity: .6; }
 .help:hover { opacity: 1; color: var(--text); }
 
 /* 导航：当前项只用底色一种标记；徽章是中性数字，出错才标红 */
-#nav .brand .logo { background: var(--accent); box-shadow: none; }
 #nav .group { color: var(--faint); letter-spacing: .5px; font-size: 12px; padding: 16px 10px 6px; }
 #nav a { color: var(--muted); }
 #nav a.on { background: var(--panel-2); color: var(--text); font-weight: 600; }
@@ -359,6 +357,7 @@ input[type=checkbox]:not(.sw):not(.switch > input):disabled { opacity: .45; curs
 /* 答案行只放数字（主人 12-19）：数字靠左排开，原因 / 下一步收成数字下的小字 */
 .answer.figs-only, .answer:not(:has(> .answer-text)) { justify-content: flex-start; align-items: flex-start; gap: 48px; }
 .answer.figs-only .fig, .answer:not(:has(> .answer-text)) .fig { align-items: flex-start; justify-content: flex-start; }
+.answer.figs-only .fig:has(> .fig-note) { flex: 0 1 auto; }   /* 说明长了自己换行，不把右边的数字挤出去 */
 .fig .fig-note { display: block; max-width: 360px; margin-top: 2px; font-size: 12.5px; color: var(--muted); line-height: 1.45; white-space: normal; }
 .fig b.fig-text { font: 600 20px var(--font); }
 
@@ -374,3 +373,24 @@ table.timeline tr.on td { background: var(--sel-bg, var(--panel-3)); }
 .lvgrid > div.pot.cur:not(.lh) { background: var(--sel-bg, var(--panel-3)); }
 table.t.lvtable tr.tiersec th { color: var(--text); background: var(--panel-2); border-top: 1px solid var(--line-strong); }
 .th-card.on { background: transparent; border-color: var(--muted); box-shadow: inset 0 0 0 1px var(--muted); }
+
+/* 跑商 · 今天收益 */
+.inc-bars { list-style: none; margin: 0; padding: 0; }
+.inc-bars > li { display: grid; grid-template-columns: 64px minmax(60px, 1fr) 96px 110px; align-items: center; gap: 14px; padding: 10px var(--pad); border-top: 1px solid var(--line); }
+.inc-bar { height: 14px; background: var(--panel-3); border-radius: 2px; overflow: hidden; }
+.inc-bar > i { display: block; height: 100%; min-width: 2px; background: var(--accent); }
+.inc-bars > li.out .inc-bar > i { background: var(--faint); }
+.inc-bars .inc-count { color: var(--muted); font-size: 13px; }
+.inc-bars b.num { text-align: right; font-size: 15px; font-weight: 600; }
+.inc-bars > li.out b.num { color: var(--muted); }
+.inc-bars > li.sum .inc-name { font-weight: 600; }
+.inc-bars > li.sum b.num { font-size: 18px; }
+table.t tr.grp td { color: var(--muted); font-size: 12.5px; background: var(--panel-3); }
+.inc-line { list-style: none; margin: 0; padding: 0; }
+.inc-line > li { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 9px 0; border-top: 1px solid var(--line); }
+.inc-line time { color: var(--faint); font: 12px var(--num); font-variant-numeric: tabular-nums; }
+.inc-line b { font-weight: 600; font-size: 13.5px; }
+.inc-line small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.45; margin-top: 1px; }
+.inc-line .num { font-size: 13px; color: var(--good); }
+.inc-line .num.out { color: var(--muted); }
+@media (max-width: 760px) { .inc-bars > li { grid-template-columns: 56px minmax(40px, 1fr) 100px; } .inc-bars .inc-count { display: none; } }

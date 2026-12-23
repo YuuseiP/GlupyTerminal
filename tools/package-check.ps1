@@ -28,7 +28,7 @@ foreach ($f in $files) {
     foreach ($p in $paths) { if ($text.IndexOf($p, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $problems.Add("写着这台电脑的路径：$rel"); break } }
     if (($rel -like 'tools\soul\*' -or $rel -like 'runtime\soul\*') -and $obf.IsMatch($text)) { $problems.Add("决策程序里有游戏混淆名：$rel") }
 }
-foreach ($need in '格鲁菲终端.exe', 'plugin\AccountSnapshot.dll', 'ui\index.html', 'runtime\node\node.exe', 'runtime\bepinex\BepInEx_x64_5.4.22.0.zip',
+foreach ($need in '格鲁菲终端.exe', 'plugin\AccountSnapshot.dll', 'ui\index.html', 'ui\logo.png', 'runtime\node\node.exe', 'runtime\bepinex\BepInEx_x64_5.4.22.0.zip',
     'runtime\soul\soul-decide.exe', 'runtime\soul\policy.txt', 'runtime\soul\policy-info.json', 'runtime\soul\LICENSE.dotnet.txt', 'runtime\soul\THIRD-PARTY-NOTICES.dotnet.txt') {
     if (-not (Test-Path -LiteralPath (Join-Path $full $need))) { $problems.Add("缺 $need") }
 }

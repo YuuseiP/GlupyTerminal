@@ -64,8 +64,8 @@ static class TradeTalent
 
     internal static string LevelName(int level)
     {
-        try { string t = AccountSnapshot.Label(26900 + level); if (!String.IsNullOrEmpty(t)) return t; } catch { }
-        switch (level) { case 1: return "Novice"; case 2: return "Expert"; case 3: return "Master"; case 4: return "Maestro"; case 5: return "God"; }
+        // 前四级同游戏里的「初级 / 进阶 / 高手 / 达人天赋技能书」，第五级按 wiki 攻略叫「传说」（同 bd2-trade.js TALENT_LEVEL）
+        switch (level) { case 1: return "初级"; case 2: return "进阶"; case 3: return "高手"; case 4: return "达人"; case 5: return "传说"; }
         return "Lv" + level;
     }
 

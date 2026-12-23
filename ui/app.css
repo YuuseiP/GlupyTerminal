@@ -78,11 +78,8 @@ code { font-family: var(--mono); font-size: 12px; background: var(--sunken); bor
   background: var(--nav-bg); border-right: 1px solid var(--line);
 }
 #nav .brand { display: flex; align-items: center; gap: 11px; height: var(--top-h); padding: 0 6px; margin-bottom: 10px; border-bottom: 1px solid var(--line); flex: none; }
-#nav .brand .logo {
-  width: 32px; height: 32px; border-radius: 9px; flex: none; display: grid; place-items: center;
-  background: linear-gradient(145deg, var(--accent-2), var(--accent-deep)); box-shadow: 0 0 0 1px rgba(255, 255, 255, .12) inset, 0 4px 14px rgba(226, 166, 90, .3);
-}
-#nav .brand .logo svg { width: 20px; height: 20px; stroke: var(--accent-ink); fill: none; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+/* 图标和程序图标是同一张：ui/logo.png 由 tools/app/app.ico 导出，自带圆角 */
+#nav .brand .logo { width: 32px; height: 32px; flex: none; display: block; }
 #nav .brand b { display: block; font-size: 15px; letter-spacing: 1px; line-height: 1.2; }
 #nav .brand small { display: block; font-size: 11px; color: var(--faint); letter-spacing: .3px; line-height: 1.3; }
 #nav .group { font-size: 11px; letter-spacing: 1.5px; color: var(--faint); padding: 12px 10px 4px; }

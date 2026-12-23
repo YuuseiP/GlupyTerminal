@@ -11,11 +11,11 @@
   const T = globalThis.BD2Trade;
   let data = null, readAt = 0, loading = false, error = '', sample = false;
   let tab = 'run';
-  let status = null, statusKey = '', pending = '', sheet = null;
+  let status = null, statusKey = '', pending = '', sheet = null, book = null;
   const curHash = () => globalThis.location?.hash ?? '';
 
   const cfg = () => {
-    const c = (App.store.trade ??= { sellCats: {}, keep: {}, contractRecruits: 0 });
+    const c = (App.store.trade ??= { sellCats: {}, keep: {} });
     // 0.1.25 以前存的 cook.max = 10 是当时的默认值（那时没有 cook.reserve）：迁移成「不限」，下次保存写回 trade-plan.json
     if (c.cook && c.cook.max === 10 && c.cook.reserve === undefined) { delete c.cook.max; c.cook.reserve = 1; }
     return c;
@@ -49,13 +49,19 @@
         sheetChanged = JSON.stringify(next) !== JSON.stringify(sheet);
         sheet = next;
       } catch { /* 没有采购单就算了 */ }
+      try {
+        const q = await fetch('/captures/account/trade-income.json?at=' + Date.now(), { cache: 'no-store' });
+        const next = q.ok ? await q.json() : null;
+        sheetChanged = JSON.stringify(next) !== JSON.stringify(book) || sheetChanged;
+        book = next;
+      } catch { /* 还没记过进账 */ }
       return changed || sheetChanged;
     } catch { return false; }
   }
   // 自动刷新（App.watch，宿主 /api/files 每 3 秒查修改时间）：助手重写 trade-data.json（进商店拿到种子、背包变、卡带扫完一张）
-  // 或 trade-status.json / trade-buy-sheet.json（跑商 / 跑图进度、采购单）几秒内重读，并不打断地重画（保留子页、日历选中日、展开状态、滚动、输入）
+  // 或 trade-status.json / trade-buy-sheet.json / trade-income.json（跑商 / 跑图进度、采购单、进账）几秒内重读，并不打断地重画（保留子页、日历选中日、展开状态、滚动、输入）
   let freshAt = 0;
-  App.watch(['trade-data.json', 'trade-status.json', 'trade-buy-sheet.json'], async changed => {
+  App.watch(['trade-data.json', 'trade-status.json', 'trade-buy-sheet.json', 'trade-income.json'], async changed => {
     if (sample) return;
     let redraw = false;
     if (changed.includes('trade-data.json')) { const before = data?.at; await load(true); redraw = data?.at !== before; }
@@ -94,12 +100,18 @@
     readAt = Date.now();
   }
 
-  const TABS = [['run', '自动跑商'], ['today', '今天卖什么'], ['calendar', '出售日历'], ['recipes', '料理利润'], ['maps', '各图材料'], ['mapRun', '跑图'], ['settings', '出售设置']];
+  const TABS = [['run', '自动跑商'], ['income', '今天收益'], ['today', '今天卖什么'], ['calendar', '出售日历'], ['recipes', '料理利润'], ['book', '食谱'], ['maps', '各图材料'], ['mapRun', '跑图'], ['settings', '出售设置']];
   const tabName = () => TABS.find(([k]) => k === tab)?.[1] ?? '';
   const SOURCE_NOTE = '数据由游戏内助手（0.1.20 起）直接读游戏的出售表、商品表、料理表和地图奖励表，写在 <code>captures/account/trade-data.json</code>；<b>要开着游戏、登录后才刷新</b>（背包或收藏变了约 5 秒内重写）。日期按游戏服务器时钟。';
   const pluginOn = () => App.status?.plugin?.state === 'on';
   // 现在不能开始的原因（按钮置灰、悬停显示）；'' = 能开始
   const startBlock = () => (!pluginOn() ? '游戏内助手没在运行' : status && status.canRead === false ? '游戏还没登录，或正在加载：进到能走动的地图再开始' : '');
+  // 「已通知助手…」这行提示最多留 15 秒，到时间自己消失（原来只清了变量没重画，会一直挂着）
+  let pendingTimer = 0;
+  function clearPending() {
+    clearTimeout(pendingTimer);
+    if (pending) pendingTimer = setTimeout(() => { pending = ''; if (App.view === 'trade') App.softRender('trade'); }, 15000);
+  }
   const openSteps = new Set();   // 展开的步骤 / 折叠块（只在本页内存里，不写进计划、不发请求）
 
   // 页头（所有子页相同）：标题 + 一句话；右：重新读取（次）、开始跑商 / 停止（主，最右）
@@ -107,20 +119,23 @@
     const running = !!status?.running;
     const main = !withRun ? '' : running ? '<button class="btn primary" data-act="trade-stop">停止跑商</button>'
       : `<button class="btn primary" data-act="trade-start" ${startBlock() ? `disabled title="${esc(startBlock())}"` : ''}>开始跑商</button>`;
-    return `<div class="ph"><div class="ph-titles"><h1>跑商</h1><p class="ph-sub">${sub}</p></div>
+    return `<div class="ph"><div class="ph-titles"><h1>跑商 <span class="tag warn" title="跑商和跑图还在测试：第一次请在旁边看着跑完一轮，不对就点停止，再到「问题反馈」告诉作者">测试中</span></h1><p class="ph-sub">${sub}</p></div>
       <div class="ph-actions"><button class="btn" data-act="trade-reload">重新读取</button>${main}</div></div>`;
   }
   const subTabs = () => `<nav class="subtabs">${TABS.map(([k, n]) => `<a role="tab" tabindex="0" class="${tab === k ? 'on' : ''}" data-act="trade-tab" data-v="${k}">${n}</a>`).join('')}</nav>`;
 
-  // 关键数字：今天预计进账、金币、天赋神药；正在跑时加当前步骤
+  // 关键数字：今天已进账、今天还能卖多少、金币、天赋神药；正在跑时加当前步骤
   function answerBar(d) {
     const t = T.today(d, cfg());
     const running = !!status?.running;
     const gold = status?.gold ?? d.gold, crystal = status?.crystal ?? d.crystal;
     // 只放关键数字（主人 12-19：不用一句话复述数字）；数字以外的信息（去哪几家店 / 为什么没得卖）收成数字下的小字
     const note = t.shops.length ? `去 ${t.shops.length} 家店：${esc(t.shops.map(g => g.name).join('、'))}` : '今天没有出售日的物品，或扣完保留量不剩';
+    const inc = T.incomeToday(book);
+    const incNote = inc.parts.length || inc.spent > 0 ? [...inc.parts.map(p => `${esc(p.name)} ${fmt(p.gold)}`), inc.spent > 0 ? `另花掉 ${fmt(inc.spent)}` : ''].filter(Boolean).join(' · ') : '今天还没跑过';
     return `<div class="answer figs-only">
-      <div class="fig"><span>今天预计进账</span><b>${fmt(t.income)}<small>金币</small></b><small class="fig-note">${note}</small></div>
+      <div class="fig"><span>今天已进账</span><b>${fmt(inc.total)}<small>金币</small></b><small class="fig-note" title="跑商、跑图时金币的实际变化；拿到的素材和料理没卖掉前不算">${incNote}</small></div>
+      <div class="fig"><span>今天还能卖</span><b>${fmt(t.income)}<small>金币</small></b><small class="fig-note">${note}</small></div>
       <div class="fig"><span>金币</span><b>${fmt(gold)}</b></div>
       <div class="fig"><span>天赋神药</span><b>${fmt(crystal)}</b></div>
       ${running ? `<div class="fig good"><span>当前步骤</span><b class="fig-step">${esc(status.step || '…')}</b></div>` : ''}</div>
@@ -155,7 +170,7 @@
       ${packScanLine(data.packDbs)}
       ${Object.keys(d.tableDupes ?? {}).length ? `<div>游戏表里有重复的键（同键只按第一行算，要全部行的地方已按整表读）：${esc(Object.entries(d.tableDupes).map(([k, v]) => `${k} ${v} 行`).join('；'))}</div>` : ''}
       <div>${SOURCE_NOTE}</div>
-      <div>F10 助手「跑商」页同样能开始 / 停止；一键日常里也有「跑商」一项（默认关）。只调游戏界面自己的按钮，弹出确认窗一律不按、停下。</div>
+      <div>F10 助手「跑商」页同样能开始 / 停止；一键日常里也有「跑商」一项（默认关）。只调游戏界面自己的按钮；路上弹出确认窗就按「取消」、跳过那一样接着跑，绝不替你付钱。</div>
       ${extra}</div></details></footer>`;
   }
 
@@ -171,10 +186,65 @@
   const wrapTable = (title, hintText, inner, tools = '') => `<section class="sec"><div class="sec-head"><h2>${title}</h2>${hintText ? hint(hintText) : ''}${tools ? `<span class="sec-tools">${tools}</span>` : ''}</div><div class="sec-body flush">${inner}</div></section>`;
 
   function keepInput(it) {
-    if (it.category === 'contract') return `<small class="muted">按 5 星数</small>`;
     const k = T.key(it.type, it.itemId);
     const v = cfg().keep[k];
     return `<input class="w7" type="number" min="0" step="1" data-trade-keep="${esc(k)}" value="${v == null ? '' : esc(v)}" placeholder="${it.category === 'slime' ? '不卖' : '0'}" title="卖完至少留这么多">`;
+  }
+
+  // ---------- 今天收益 ----------
+  // 账本 trade-income.json 的动作汇总（T.incomeReport）：左边 钱从哪来 / 卖了什么 / 跑了哪些图 / 素材 / 偷了谁 / 其他，右边时间线
+  const hm = t => new Date(t).toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' });
+  const lootText = (list, most = 3) => list.length ? `<span title="${esc(list.map(g => `${g.name} ×${fmt(g.n)}`).join('、'))}">${list.slice(0, most).map(g => `${esc(g.name)} ×${fmt(g.n)}`).join('、')}${list.length > most ? ` 等 ${list.length} 种` : ''}</span>` : '';
+  const LINE_NAMES = { map: g => (g.n ? `跑图 ${g.n} 张` : '跑图路上'), steal: g => `偷窃 ${g.n} 次`, sell: () => '卖出', cook: () => '做料理', buy: () => '买东西', up: g => `天赋升星 ${g.n} 次`, bargain: g => `砍价 ${g.n} 次，成 ${g.ok} 次` };
+  function incomePage(d) {
+    const r = T.incomeReport(book, d);
+    if (!r.acts.length && !r.total && !r.spent) return `<div class="layout single"><div class="layout-main"><section class="sec"><div class="empty"><b>今天还没跑过。</b>跑商、跑图每做完一步就记到这里：卖了什么、跑了哪些图、各进账多少。${tabBtn('run', '去自动跑商')}</div></section></div></div>`;
+    const top = Math.max(1, r.spent, ...r.sources.map(s => s.gold));
+    const bar = (name, count, gold, cls = '') => `<li class="${cls}"><span class="inc-name">${name}</span><span class="inc-bar"><i style="width:${(gold * 100 / top).toFixed(1)}%"></i></span><span class="inc-count">${count}</span><b class="num">${cls === 'out' ? '−' : ''}${fmt(gold)}</b></li>`;
+    const from = `<section class="sec"><div class="sec-head"><h2>钱从哪来</h2>${hint('金币，按实际到手算')}</div><ul class="inc-bars">
+      ${r.sources.map(s => bar(esc(s.name), esc(s.count), s.gold)).join('')}${r.spent > 0 ? bar('花掉', '买东西、升星', r.spent, 'out') : ''}
+      <li class="sum"><span class="inc-name">净赚</span><span></span><span></span><b class="num">${fmt(r.net)}</b></li></ul></section>`;
+
+    const soldRows = (list, name, none) => {
+      const sum = list.reduce((s, x) => s + x.gold, 0);
+      return `<tr class="grp"><td colspan="4">${name}</td><td class="num">${fmt(sum)}</td></tr>${list.length
+        ? list.map(x => `<tr><td>${esc(x.name)}</td><td class="num">${fmt(x.n)}</td><td class="num">${x.rate ? x.rate + '%' : '—'}</td><td class="num">${x.n > 0 ? fmt(x.gold / x.n) : '—'}</td><td class="num"><b>${fmt(x.gold)}</b></td></tr>`).join('')
+        : `<tr class="faint"><td colspan="5">${none}</td></tr>`}`;
+    };
+    const sold = wrapTable('卖了什么', '', `<table class="t"><thead><tr><th>物品</th><th class="num">数量</th><th class="num">倍率</th><th class="num">单价</th><th class="num">进账</th></tr></thead><tbody>
+      ${soldRows(r.sold.filter(x => x.dish), '料理', '今天没卖料理')}${soldRows(r.sold.filter(x => !x.dish), '素材', cfg().sellRaw ? '今天没卖素材' : '没卖：「允许出售多余原材料」关着，素材留着做菜')}</tbody></table>`);
+
+    const did = m => [m.absorb ? '吸收' : '', m.summon ? '召集' : '', m.overwhelm ? '压制' : '', m.picked ? `捡 ${m.picked} 个` : ''].filter(Boolean).join(' · ');
+    const noLog = '<span class="faint">没记</span>';
+    const maps = !r.maps.length && !r.mapLoose ? '' : wrapTable(`跑了哪些图 · ${r.maps.length} 张`, r.lootValue > 0 ? '素材按出售日价估，不算进账' : '', `<table class="t"><thead><tr><th>地图</th><th>做了什么</th><th>拿到的素材</th><th class="num">素材约值</th><th class="num">金币</th></tr></thead><tbody>
+      ${r.maps.map(m => `<tr><td>${esc(m.name)} <small class="muted">${esc(m.pack)}</small></td><td>${did(m)}</td><td>${lootText(m.loot) || (m.log ? noLog : '—')}</td><td class="num">${m.value > 0 ? fmt(m.value) : '—'}</td><td class="num">${m.gold > 0 ? `<b>${fmt(m.gold)}</b>` : m.log ? noLog : '—'}</td></tr>`).join('')}
+      ${r.mapLoose > 0 ? `<tr class="grp"><td colspan="4">没逐张记的合计</td><td class="num">${fmt(r.mapLoose)}</td></tr>` : ''}</tbody></table>`);
+
+    const loot = !r.loot.length ? '' : wrapTable(`拿到的素材 · 约值 ${fmt(r.lootValue)}`, '按出售日价估；做成料理再卖通常更多', `<table class="t"><thead><tr><th>素材</th><th class="num">数量</th><th class="num">约值金币</th></tr></thead><tbody>
+      ${r.loot.map(g => `<tr><td>${esc(g.name)}</td><td class="num">${fmt(g.n)}</td><td class="num">${fmt(g.value)}</td></tr>`).join('')}</tbody></table>`);
+
+    const stolen = !r.stolen.length ? '' : wrapTable(`偷了谁 · ${r.stolen.length} 人`, '', `<table class="t"><thead><tr><th>NPC</th><th class="num">次数</th><th>拿到的素材</th><th class="num">金币</th></tr></thead><tbody>
+      ${r.stolen.map(s => `<tr><td>${esc(s.name)}${s.pack ? ` <small class="muted">${esc(s.pack)}</small>` : ''}</td><td class="num">${s.n}</td><td>${lootText(s.loot) || (s.log ? noLog : '—')}</td><td class="num">${s.gold > 0 ? `<b>${fmt(s.gold)}</b>` : s.log ? noLog : '—'}</td></tr>`).join('')}
+      ${r.stealLoose > 0 ? `<tr class="grp"><td colspan="3">没逐次记的合计</td><td class="num">${fmt(r.stealLoose)}</td></tr>` : ''}</tbody></table>`);
+
+    const potion = n => (n > 0 ? `天赋神药 ${fmt(n)}` : '—');
+    const others = [
+      ...r.cooked.map(c => ['做料理', `${esc(c.name)} ×${fmt(c.n)}`, potion(c.potion)]),
+      ...r.bought.map(b => ['买东西', b.what.map(x => `${esc(x.name)}${x.n ? ` ×${fmt(x.n)}` : ''}`).join('、'), `金币 ${fmt(b.cost)}`]),
+      ...r.ups.map(u => ['天赋升星', `${esc(u.name)} ${esc(u.from)} → ${esc(u.to)}`, `金币 ${fmt(u.cost)}`]),
+      ...(r.cuts.n ? [['砍价', `${r.cuts.n} 次，成 ${r.cuts.ok} 次`, potion(r.cuts.potion)]] : []),
+    ];
+    const other = !others.length ? '' : wrapTable('做菜、买东西、升星', r.potion > 0 ? `今天共花天赋神药 ${fmt(r.potion)}` : '', `<table class="t"><thead><tr><th>动作</th><th>内容</th><th class="num">花费</th></tr></thead><tbody>${others.map(([a, b, c]) => `<tr><td>${a}</td><td>${b}</td><td class="num">${c}</td></tr>`).join('')}</tbody></table>`);
+
+    const line = [...r.line].reverse().map(g => {
+      const money = g.gold - g.cost;
+      const span = hm(g.from) === hm(g.to) ? hm(g.from) : `${hm(g.from)}–${hm(g.to)}`;
+      const sub = g.k === 'bargain' ? '' : g.names.slice(0, 4).map(esc).join('、') + (g.names.length > 4 ? ` 等 ${g.names.length} 个` : '');
+      return `<li><time>${span}</time><div><b>${(LINE_NAMES[g.k] ?? (() => '其他'))(g)}</b>${sub ? `<small title="${esc(g.names.join('、'))}">${sub}</small>` : ''}</div><span class="num${money < 0 ? ' out' : ''}">${money ? `${money > 0 ? '+' : '−'}${fmt(Math.abs(money))}` : ''}</span></li>`;
+    }).join('');
+    const side = `<section class="sec"><div class="sec-head"><h2>今天的动作</h2>${hint('新的在上')}</div><ol class="inc-line">${line || '<li><div>还没有动作</div></li>'}</ol>
+      ${r.fromLog ? '<div class="note">标「没记」的是旧插件跑的：从日志补的，只有每一轮的金币合计，没有素材。</div>' : ''}</section>`;
+    return `<div class="layout"><div class="layout-main">${from}${sold}${maps}${loot}${stolen}${other}</div><div class="layout-side">${side}</div></div>`;
   }
 
   // ---------- 今天卖什么 ----------
@@ -286,7 +356,7 @@
     if (!st) body = '<div class="empty"><b>还没有跑商状态。</b>要用游戏内助手 0.1.21 及以上，进游戏后约 5 秒写出 <code>trade-status.json</code>。</div>';
     else {
       const stepsDone = (st.steps ?? []).map(x => `<li>${esc(x)}</li>`).join('');
-      const lines = (st.lines ?? []).slice(-14).map(x => `<div>${esc(x)}</div>`).join('');
+      const lines = (st.lines ?? []).slice(-14).map(x => `<div>${esc(T.zhLevel(x))}</div>`).join('');
       body = `<div class="sec-body"><div class="res-line">${running ? `<span class="tag info">正在跑</span> ${esc(st.step)}` : st.result ? `<span class="tag ${lvl}">上一轮</span> ${esc(st.result)}` : '<span class="tag">空闲</span>'}</div>
         <div class="res-meta">助手 ${esc(st.version ?? '?')} · 状态 ${when(st.at)}${st.source ? ` · 上次由 ${esc(st.source)} 开始` : ''}</div>
         ${stepsDone ? `<ul class="res-steps">${stepsDone}</ul>` : ''}
@@ -349,9 +419,11 @@
   }
   function buySheetFull(d) {
     const i = buySheetInfo(d, cfg());
+    const blind = i.real ? 0 : new Set(i.lots.filter(l => l.unknown).map(l => l.shop)).size;
     const rows = i.lots.map(l => `<tr><td>${esc(l.name)}</td><td>${esc(i.real ? (l.pack || `商店 ${l.shop}`) : l.shopName)}</td><td class="num">${fmt(l.units)}</td><td class="num">${(+l.each).toFixed(1)}</td><td class="num">${fmt(l.cost)}</td><td>${l.whole ? '收藏一键买' : '单件买'}</td><td><small class="muted">${esc(l.why)}</small></td></tr>`).join('');
     return `<section class="sec"><details class="sec-fold" data-fold="sheet" ${openSteps.has('sheet') ? 'open' : ''}><summary>${i.title} · 共 ${fmt(i.cost)} 金币，预计净赚 ${fmt(i.score)}</summary>
       ${i.lots.length ? `<table class="t"><thead><tr><th>买什么</th><th>在哪家</th><th class="num">数量</th><th class="num">单价</th><th class="num">花费</th><th>怎么买</th><th>为什么选这家</th></tr></thead><tbody>${rows}</tbody></table>` : '<div class="empty"><b>今天没有要买的。</b>没有赚钱料理缺素材，也没有今天能高价卖、又比买价高的食材。</div>'}
+      ${blind ? `<div class="note">有 ${blind} 家店还没读到今天已经买了几个（重开游戏后开一次商店就有），这里按没买过算，实际能买的可能更少。</div>` : ''}
       <div class="note">${i.note}</div></details></section>`;
   }
 
@@ -433,7 +505,6 @@
     return `<div class="layout single"><div class="layout-main"><div class="fgroup"><header><h3>出售范围</h3><small>自动跑商出售时照这份设置（改了立刻写给助手）</small></header>
       ${frow(lab('允许出售多余原材料', '默认只卖做好的料理成品'), `<input type="checkbox" class="sw" data-trade-raw ${c.sellRaw ? 'checked' : ''}>`, '默认关：只卖做好的料理成品，料理素材、吸收 / 买来的材料都留在背包里；打开才按下面的分类、做满料理后卖剩余。F10 跑商页同一个开关，两边同步。')}
       ${frow(lab('出售哪些分类', c.sellRaw ? '' : '原材料开关关着，只有「料理」生效'), cats, '', c.sellRaw ? '' : 'off')}
-      ${frow(lab('招募契约书留够', '多出来的才卖'), `<input class="w5" type="number" min="0" step="1" data-trade-recruits value="${esc(c.contractRecruits ?? 0)}"> <span class="unit">个 5 星</span>`, '三档，10 本低档 = 1 本高一档，1 本最高档 = 1 个 5 星；凑不够就一本都不卖')}
       ${frow(lab('史莱姆、其他物品保留量', '在「今天卖什么」表里填'), tabBtn('today', '去今天卖什么'), '史莱姆按数量留：没填保留量的史莱姆不卖。其他物品的保留量同样在表里填，默认 0。')}</div></div></div>`;
   }
 
@@ -489,14 +560,46 @@
   function recipesPage(d) {
     const list = T.recipes(d).filter(r => r.sell);
     const rest = (d.recipes ?? []).length - list.length;
+    const state = recipeBookOf(d).state;
     const table = `<table class="t"><thead><tr><th>料理</th><th>出售日</th><th class="num">卖得</th><th class="num">材料花费</th><th class="num">利润</th><th class="num">现在能做</th><th>材料</th></tr></thead><tbody>
-      ${list.map(r => `<tr><td><b>${esc(r.name || r.result)}</b>${r.resultCount > 1 ? ` ×${r.resultCount}` : ''}<br><small class="muted">天赋 ${r.talentLevel} 级</small></td>
+      ${list.map(r => `<tr><td><b>${esc(r.name || r.result)}</b>${r.resultCount > 1 ? ` ×${r.resultCount}` : ''}${state.get(r.id) === 'lack' ? ' <span class="tag warn">没食谱</span>' : ''}<br><small class="muted">天赋 ${T.TALENT_LEVEL[r.talentLevel] ?? `${r.talentLevel} 级`}</small></td>
         <td>${r.sellDay ? `${r.sellDay} 号` : '—'}<br><small class="muted">${esc(r.sellShop)}</small></td>
         <td class="num">${fmt(r.income)}</td><td class="num">${fmt(r.cost)}</td><td class="num"><b>${fmt(r.profit)}</b></td><td class="num">${fmt(r.makeable)}</td>
         <td><small>${r.mats.map(m => `${esc(m.name)}×${m.count}<span class="faint">（有 ${fmt(m.owned)}${m.buy ? `，买 ${fmt(m.buy.unitCost)}` : '，采集'}）</span>`).join('、')}</small></td></tr>`).join('')}</tbody></table>
       ${rest > 0 ? `<div class="note">另有 ${rest} 道料理不在出售表里（不能卖），没列。</div>` : ''}`;
     return `<div class="layout"><div class="layout-main">${wrapTable('料理利润', '成品按出售日价；材料能买的按最低基础价（不含砍价和声望折扣），买不到的标「采集」', table)}${buySheetFull(d)}</div>
       <div class="layout-side">${buySheetSide(d)}</div></div>`;
+  }
+
+  // ---------- 食谱：已有 / 缺少 ----------
+  const recipeBookOf = d => T.recipeBook(d, globalThis.BD2Recipes, App.snapshot?.collection);
+  const WAY = {
+    search: r => `调查物：${r.where ? esc(r.where) : '<span class="faint">wiki 没写在哪张图</span>'}${r.note ? `<small class="muted">（${esc(r.note)}）</small>` : ''}`,
+    story: () => '主线任务奖励',
+    talent: r => `料理天赋升到${esc(r.where || T.TALENT_LEVEL[r.talentLevel])}`,
+    start: () => '建号就有',
+    meet: r => `招待「${esc(r.where)}」满 ${r.need || 10} 次${r.have >= 0 && r.state !== 'have' ? `，已 ${r.have} 次` : ''}`,
+  };
+  function bookPage(d) {
+    const b = recipeBookOf(d);
+    const way = r => WAY[r.way]?.(r) ?? (r.src.length ? esc(r.src.join('；')) : '<span class="faint">wiki 还没写</span>');
+    const link = r => r.cid ? `<a href="https://www.gamekee.com/zsca2/${r.cid}.html" target="_blank" rel="noopener">${esc(r.result || r.name)}</a>` : esc(r.result || r.name);
+    const rows = groups => groups.map(g => `<tr class="grp"><td colspan="5"><b>${esc(g.name)}</b>${g.tag ? ` ${esc(g.tag)}` : ''} · ${g.items.length} 张</td></tr>${g.items.map(r => `<tr><td>${link(r)}</td><td>${way(r)}</td>
+      <td${r.short > 0 ? ' class="faint"' : ''}>${T.TALENT_LEVEL[r.talentLevel] ?? r.talentLevel}</td><td>${r.sell?.listed && r.sellDay ? `${r.sellDay} 号` : '—'}</td><td class="num">${r.sell?.listed ? fmt(r.income) : '—'}</td></tr>`).join('')}`).join('');
+    const table = groups => `<table class="t"><thead><tr><th>食谱</th><th>获得方式</th><th>要的料理天赋</th><th>出售日</th><th class="num">每份卖</th></tr></thead><tbody>${rows(groups)}</tbody></table>`;
+    if (!b.source) return `<div class="layout single"><div class="layout-main"><section class="sec"><div class="empty"><b>还不知道您学会了哪些。</b>进游戏出一次账号快照后再看；下面先列全部食谱。</div></section>${wrapTable(`全部食谱`, '', table(b.unknown))}</div></div>`;
+    const main = [
+      b.nLack ? wrapTable(`缺少的食谱 · ${b.nLack} 张`, '按卡带分组，卖得贵的在前', table(b.lack)) : '<section class="sec"><div class="empty"><b>能拿到的食谱都有了。</b></div></section>',
+      wrapTable(`已有的食谱 · ${b.nHave} 张`, '', table(b.have)),
+      b.nNone ? `<section class="sec"><div class="sec-head"><h2>没查到怎么拿的 · ${b.nNone} 张</h2></div><div class="note">游戏数据里有这些食谱，但珍藏集图鉴不收、成品不能卖，wiki 也没写怎么拿：${b.none.map(r => esc(r.result || r.name)).join('、')}。</div></section>` : '',
+    ].join('');
+    const total = b.nHave + b.nLack;
+    const side = `<section class="sec"><div class="sec-head"><h2>收集进度</h2>${hint(`${b.nHave} / ${total}`)}</div>
+      <div class="sec-body"><div class="progress accent"><i style="width:${(b.nHave * 100 / Math.max(1, total)).toFixed(1)}%"></i></div></div>
+      <dl class="kv">${b.progress.map(p => `<dt>${esc(p.name)}</dt><dd>${p.have} / ${p.total}${p.have < p.total ? `<small>缺 ${p.total - p.have}</small>` : ''}</dd>`).join('')}</dl></section>
+      <section class="sec"><div class="note">「调查物」要在那张图里先用搜索技能，再点「调查」。${b.level ? `您的料理天赋是「${b.levelName}」，更高级的菜学会了也要先升天赋才能做。` : ''}</div>
+      <div class="note">获得方式来自 GameKee wiki（${esc(globalThis.BD2Recipes?.fetchedAt ?? '没有数据')}），点菜名看原文；${b.source === 'plugin' ? '有没有按游戏里学会的名单' : '有没有按账号快照的珍藏集图鉴'}。</div></section>`;
+    return `<div class="layout"><div class="layout-main">${main}</div><div class="layout-side">${side}</div></div>`;
   }
 
   function mapsPage(d) {
@@ -525,7 +628,7 @@
         el.innerHTML = bare('还没有数据', `<div class="empty"><b>${why}</b></div>`);
         return;
       }
-      const body = tab === 'calendar' ? calendarPage(data) : tab === 'recipes' ? recipesPage(data) : tab === 'maps' ? mapsPage(data) : tab === 'settings' ? settingsPage() : tab === 'mapRun' ? mapRunPage() : tab === 'run' ? runPage(data) : todayPage(data);
+      const body = tab === 'calendar' ? calendarPage(data) : tab === 'recipes' ? recipesPage(data) : tab === 'book' ? bookPage(data) : tab === 'maps' ? mapsPage(data) : tab === 'settings' ? settingsPage() : tab === 'mapRun' ? mapRunPage() : tab === 'income' ? incomePage(data) : tab === 'run' ? runPage(data) : todayPage(data);
       el.innerHTML = pageHead(subLine(data)) + subTabs() + answerBar(data) + body + pageFoot(data, tab === 'mapRun' ? mapFootExtra() : '');
     },
     async action(name, act) {
@@ -540,20 +643,21 @@
       if (name === 'trade-cal-day') { calDay = +act.dataset.v || 0; App.dirty.add('trade'); App.keepScroll = true; App.render(); }
       if (name === 'trade-start' || name === 'trade-start-map') {
         if (startBlock()) { App.toast(startBlock()); return; }
+        if (await App.staleBlock(name === 'trade-start-map' ? '开始跑图' : '开始跑商')) return;
         act.disabled = true;
         await savePlan();
         pending = name === 'trade-start-map' ? '已通知助手开始跑图，几秒内会在游戏里动起来…' : '已通知助手开始，几秒内会在游戏里动起来…';
         if (!await post('/api/trade-run', { kind: 'trade-run', action: 'start', nonce: nonce(), at: new Date().toISOString(), ...(name === 'trade-start-map' ? { only: ['map'] } : {}) })) pending = '';
-        setTimeout(() => { pending = ''; }, 15000);
+        clearPending();
         App.dirty.add('trade'); App.keepScroll = true; App.render();
       }
       if (name === 'trade-stop') {
-        pending = '已通知助手停止：做完当前这一下就停，然后关界面、回开始的卡带';
+        pending = '已通知助手停止：做完当前这一下就停，然后关界面、回奇幻广场';
         await post('/api/trade-run', { kind: 'trade-run', action: 'stop', nonce: nonce(), at: new Date().toISOString() });
-        setTimeout(() => { pending = ''; }, 15000);
+        clearPending();
         App.dirty.add('trade'); App.keepScroll = true; App.render();
       }
-      if (name === 'trade-reload') { await load(true); App.dirty.add('trade'); App.keepScroll = true; App.render(); App.toast(data ? '已重新读取跑商数据' : '还没有跑商数据'); }
+      if (name === 'trade-reload') { await load(true); await loadStatus(); App.dirty.add('trade'); App.keepScroll = true; App.render(); App.toast(data ? '已重新读取跑商数据' : '还没有跑商数据'); }
     },
   });
 
@@ -574,7 +678,6 @@
       if (v === '') delete c.keep[t.dataset.tradeKeep]; else c.keep[t.dataset.tradeKeep] = Math.max(0, Math.floor(+v || 0));
     } else if (t.dataset.tradeCat != null) c.sellCats[t.dataset.tradeCat] = t.checked;
     else if (t.dataset.tradeRaw != null) { c.sellRaw = t.checked ? 1 : 0; c.sellRawAt = new Date().toISOString(); App.dirty.add('trade'); }
-    else if (t.dataset.tradeRecruits != null) c.contractRecruits = Math.max(0, Math.floor(+t.value || 0));
     else if (t.dataset.tp != null) {
       setPath(c, t.dataset.tp, t.type === 'checkbox' ? (['buy.discount', 'buy.takeover', 'buy.potion', 'cook.buy', 'cook.reserve', 'map.talents', 'map.collect', 'map.walk', 'map.way', 'map.speed', 'map.hide', 'map.spread', 'talentUp'].includes(t.dataset.tp) ? (t.checked ? 1 : 0) : t.checked) : Math.max(0, Math.floor(+t.value || 0)));
       if (t.dataset.tp === 'map.on') c.mapAt = new Date().toISOString();   // F10 同一个开关，按修改时间两边同步

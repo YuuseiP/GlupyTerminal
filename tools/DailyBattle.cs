@@ -337,7 +337,7 @@ public sealed partial class GearAssistant
             if (job.Shown.State == "bg") job.Shown.Live = job.Work.Live;
             yield return top.Current;
             // 后台战斗不管「正在战斗」（PVP 界面也会触发）和别的一键操作，只在游戏数据没了（断线 / 回标题）时停下不盯
-            if (!gameReady) { lost = "游戏数据没载入（断线或在标题画面）"; break; }
+            if (!gameReady) { lost = NetLost() ? NetWhy() : "游戏数据没载入（断线或在标题画面）"; break; }
         }
         BgJobFinish(job, lost);
     }

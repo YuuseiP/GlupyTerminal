@@ -10,9 +10,8 @@
     ['doomSpare', '末日垫位件数', '末日之书里没穿上的 SR 以上通用装备，每部位按装备分留这么多件给以后的新角色（只留不投入，超出的才分解）', 1],
     ['refineCap', '精炼目标上限', '一键精炼最多精到几分（18 = B/B/S）；毕业面板要求更高也只精到这里，要求更低按面板；填 0 完全跟毕业面板', 1],
     ['washBudgetShare', '洗词条水晶上限', '本期最多计划花掉现有精炼水晶的比例（0–1）', .05],
-    ['goldLow', '「缺金币」线', '金币低于这个数，分解按省金币的档位', 1e6],
-    ['talentLow', '「缺天赋神药」线', '天赋神药低于这个数，且缺金币时按最省的档位', 1e4],
-    ['riceFull', '「米饭买满」线', '免费 + 额外米饭高于这个数，分解前多强化几级换返还', 100],
+    ['goldLow', '「缺金币」线', '决定分解前先强化到几级：金币不低于这个数就多强化几级换返还，低于它按省金币的档位。wiki 没写多少算缺，默认 5,000 万是估的', 1e6],
+    ['talentLow', '「缺天赋神药」线', '金币已经低于上面那条线时才看：天赋神药也低于这个数，按两样都缺的档位。默认 50 万也是估的', 1e4],
     ['minSamples', '攻略样本下限', '同款装备在攻略里少于这么多件时，改用同角色 / 定位默认词条', 1],
   ];
 
@@ -155,7 +154,7 @@
         <section class="fgroup" id="launch"></section>
         <section class="fgroup" id="update"></section>
         <section class="fgroup">
-          ${fhead('装备分析参数', '资源档位的三条线是经验值，攻略没有给出具体数字')}
+          ${fhead('装备分析参数', '资源档位的两条线是经验值，攻略没有给出具体数字')}
           ${FIELDS.map(([key, label, help, step]) => frow(`<label for="f-${key}">${label}</label>`, `默认 ${AI.DEFAULTS[key]}`, `<input id="f-${key}" class="w6" type="number" step="${step}" min="0" value="${s[key]}" data-key="${key}">`, help)).join('')}
         </section>
         <section class="fgroup" id="art"></section>

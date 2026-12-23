@@ -34,6 +34,7 @@ Game assemblies referenced at build time (`Assembly-CSharp.dll`, Unity assemblie
 |---|---|---|
 | `data/part1.js`、`data/part2.js`、`data/part3.js`（服装梯度、抽取标签、投入建议、SP / CD 等） | [GameKee BD2 wiki](https://www.gamekee.com/zsca2/)（`bd2roles/data.json`、`evaluation/*/eq.json`） | 整理自社区 wiki，版权归 GameKee 及各词条作者 / compiled from the community wiki; rights belong to GameKee and the entry authors |
 | `data/panels.js`（毕业 / 顶配面板） | GameKee BD2 wiki「面板模拟器 / 毕业面板」，由 `tools/panel-crawl.mjs` 生成 | 同上 / same as above |
+| `data/recipes.js`（食谱获取方式） | GameKee BD2 wiki「角色/物品图鉴 / 食谱」，由 `tools/recipe-crawl.mjs` 生成 | 同上 / same as above |
 | `bd2-wikicalc.js` | GameKee「面板模拟器 / 副词条配比器」的计算规则 | 本项目按该页面的计算规则独立实现的计算逻辑，不含该站点的数据 / an independent implementation of the calculation rules used by that page; contains no data from the site |
 
 终端运行时还会从下列站点读取公开内容，缓存在本机的 `captures/` 和 `assets/gear/` 里，这些缓存**不在本仓库中**：
@@ -50,8 +51,8 @@ If you own any of the content above and object to how it is used here, please op
 BD2 / Brown Dust 2、游戏内的角色名、服装名、道具名、图片与文本归 NEOWIZ、GAMFS N 及其他相关权利人所有。本项目是非官方的玩家作品，与上述公司没有关联，也未获其认可或授权。
 BD2 / Brown Dust 2 and all in-game names, images and text are the property of NEOWIZ, GAMFS N and other respective rights holders. This is an unofficial fan-made project, not affiliated with, endorsed or authorized by them.
 
-程序图标（`tools/app/app.ico`，也编译进 `格鲁菲终端.exe`）使用的插画是本项目的原创作品，版权归作者所有，不在 MIT 许可范围内；除用于识别本项目外，未经许可不得另作他用。
-The illustration used as the program icon (`tools/app/app.ico`, also embedded in `格鲁菲终端.exe`) is original artwork made for this project. Its copyright belongs to its author and it is not covered by the MIT License; it may not be used for anything other than identifying this project without permission.
+程序图标（`tools/app/app.ico` 和由它导出的 `ui/logo.png`，也编译进 `格鲁菲终端.exe`）使用的插画是本项目的原创作品，版权归作者所有，不在 MIT 许可范围内；除用于识别本项目外，未经许可不得另作他用。
+The illustration used as the program icon (`tools/app/app.ico` and `ui/logo.png` exported from it, also embedded in `格鲁菲终端.exe`) is original artwork made for this project. Its copyright belongs to its author and it is not covered by the MIT License; it may not be used for anything other than identifying this project without permission.
 
 界面中的「终末地」两套主题只借鉴了《明日方舟：终末地》的界面配色与形状风格，由本项目自行用 CSS 实现，不包含该游戏的任何素材；“Arknights: Endfield” 归 Hypergryph / GRYPHLINE 所有。
 The two "Endfield" UI themes only borrow the color and shape style of Arknights: Endfield's interface and are implemented in this project's own CSS, without any assets from that game. Arknights: Endfield belongs to Hypergryph / GRYPHLINE.

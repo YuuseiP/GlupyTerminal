@@ -46,7 +46,12 @@ public sealed partial class GearAssistant
     const string ToastName = "ὡὫὡὦὠὭὢὡὫὠὨ", ErrorPopupName = "ὭὭὧὬὩὠὧὯὯὣὮ", MessagePopupName = "ὥὢὠὠὨὨὡὭὪὧὧ";
 
     // ---------- D6 按锻造清单制作 ----------
-    sealed class CraftItem { public int RecipeId; public string Name = ""; public int Want, Made; }
+    // Targets 不为空 = 补图鉴（craft-plan.json mode = codex）：集齐这几件就停，Want 是上限（免得运气差把材料做光）
+    sealed class CraftTarget { public int Book; public double Prob; public string Name = ""; }
+    sealed class CraftItem { public int RecipeId; public string Name = "", Note = ""; public int Want, Made; public List<CraftTarget> Targets; }
+    string craftPlanMode = "";
+    bool CraftCodex { get { return craftPlanMode == "codex"; } }
+    bool craftConfirm;   // F10「开始制作」的二次确认
     string craftPlanPath, craftStatusPath, craftLogPath;
     string craftPlanCreatedAt = "", craftPlanError = "";
     DateTime craftPlanWrite = DateTime.MinValue;
@@ -187,6 +192,21 @@ public sealed partial class GearAssistant
         return !activeOnly || ui.ὬὪὭὠὫὡὩὭὨὤὢ ? ui : null;
     }
 
+    // 开着的确认窗 / 提示窗。游戏把 MessagePopupUI 用 "DefaultPopupUI"、"OutMessagePopupUI" 这些名字登记（ὫὨὨὣὠὥὢὠὪὮὣ.cs:3336 起），
+    // CraftUi<MessagePopupUI> 按类名找，永远找不到（12-22 查出，之前跑商、制作、魂之盘的「有确认窗就停」都没生效过），所以按类型找，取最后打开的。
+    // 服务器错误窗（"ErrorMessagePopupUI"）不算
+    static MessagePopupUI ConfirmPopup()
+    {
+        MessagePopupUI found = null;
+        try
+        {
+            foreach (var ui in ὫὨὨὣὠὥὢὠὪὮὣ.ὪὢὧὤὬὢὢὡὢὬὠ<MessagePopupUI>())
+                if (ui.ὬὪὭὠὫὡὩὭὨὤὢ && ui.ὩὮὥὣὫὤὩὩὬὩὥ != "ErrorMessagePopupUI") found = ui as MessagePopupUI;
+        }
+        catch { }
+        return found;
+    }
+
     static bool CraftBatchBusy()
     {
         try { var state = ὮὤὥὭὫὮὨὢὥὨὡ.ὥὩὫὦὪὨὫὥὢὩὧ; return state != null && state.ὣὨὣὯὫὬὫὢὭὮὭ; } catch { return false; }
@@ -217,8 +237,7 @@ public sealed partial class GearAssistant
             if (field == null || field.ὭὩὩὯὠὪὯὢὯὬὬ == null) return "不在大厅 / 野外地图上（制作界面要用地图上的主角）";
         }
         catch { return "不在大厅 / 野外地图上"; }
-        var popup = CraftUi<MessagePopupUI>(true);
-        if (popup != null) return "游戏里有提示窗，先看一眼关掉";
+        if (ConfirmPopup() != null) return "游戏里有提示窗，先看一眼关掉";
         return "";
     }
 
@@ -338,6 +357,64 @@ public sealed partial class GearAssistant
         if (max == int.MaxValue) max = 0;
         lack = string.Join("、", short_.ToArray());
         return max;
+    }
+
+    // 做一次这个配方花多少天赋神药：按配方要的等级查（EquipmentMakingUI.cs:1337），不是角色现在的等级
+    static int CraftCatalyst(TalentSkillTable skill, EquipmentMakingTable recipe)
+    {
+        try { var row = skill == null ? null : ὭὦὯὡὫὭὩὨὡὧὨ.ὥὣὧὫὬὣὠὡὥὫὪ(skill.GroupId, recipe.TalentLevel); return row == null ? 0 : Math.Max(0, row.CatalystValue); } catch { return 0; }
+    }
+
+    static string CraftCharName(int id)
+    {
+        try { var table = ὠὤὫὠὪὢὭὢὯὫὬ.ὦὬὣὢὤὥὯὣὬὦὪ(id); return table == null ? "" : ὢὦὢὥὣὭὤὩὯὬὨ.ὤὢὮὨὠὧὦὣὡὠὬ(table.CharNameTextId) ?? ""; } catch { return ""; }
+    }
+
+    // 快照的 crafting.talent：锻造天赋等级、每级配方一次花多少天赋神药、每次最多几件
+    internal static object CraftTalentInfo()
+    {
+        TalentSkillTable skill;
+        var who = CraftChar(out skill);
+        if (who == null || skill == null) return new { level = 0, name = "", catalyst = new int[0], batch = 0 };
+        var cost = new List<int>();
+        for (int level = 1; level <= 5; level++)
+        {
+            int value = 0;
+            try { var row = ὭὦὯὡὫὭὩὨὡὧὨ.ὥὣὧὫὬὣὠὡὥὫὪ(skill.GroupId, level); if (row != null) value = row.CatalystValue; } catch { }
+            cost.Add(value);
+        }
+        return new { level = who.TalentLevel, name = CraftCharName(who.Id), catalyst = cost.ToArray(), batch = CraftBatchLimit(skill) };
+    }
+
+    // ---------- 补图鉴：制作回应一到，游戏就把新装备登记进图鉴字典（ὬὪὤὧὪὩὣὪὨὬὮ.cs:2937 AddEquipment），所以每批做完直接查它 ----------
+    static HashSet<int> craftBook = new HashSet<int>();
+    static float craftBookAt = -100f;
+
+    static HashSet<int> CraftBook(bool fresh)
+    {
+        float now = Time.realtimeSinceStartup;
+        if (!fresh && now - craftBookAt < 1f) return craftBook;
+        craftBookAt = now;
+        try { HashSet<int> set; craftBook = AccountSnapshot.CollectionOwned().TryGetValue("Equipment", out set) ? set : new HashSet<int>(); }
+        catch { craftBook = new HashSet<int>(); }
+        return craftBook;
+    }
+
+    // 这个配方还缺哪几件；图鉴记录没读到时当作都缺（开始前会先拦下）
+    static List<CraftTarget> CraftMissing(CraftItem item, bool fresh)
+    {
+        if (item.Targets == null) return new List<CraftTarget>();
+        var book = CraftBook(fresh);
+        return item.Targets.Where(t => !book.Contains(t.Book)).ToList();
+    }
+
+    static bool CraftDone(CraftItem item) { return item.Made >= item.Want || (item.Targets != null && CraftMissing(item, false).Count == 0); }
+
+    // 一批做几件：出率高的一件一件做，出率低的一批多做几件（最多 5），少做白费的
+    static int CraftCodexStep(List<CraftTarget> missing)
+    {
+        double any = Math.Min(1, missing.Sum(t => t.Prob));
+        return any <= 0 ? 1 : Math.Max(1, Math.Min(5, (int)Math.Floor(0.25 / any)));
     }
 
     static int CraftFreeSlots()
@@ -683,7 +760,7 @@ public sealed partial class GearAssistant
         bool timeout = false, popup = false;
         while (CraftBatchBusy())
         {
-            if (CraftErrorPopupSeen() || craftPaidPopup || CraftUi<MessagePopupUI>(true) != null) { popup = true; break; }
+            if (CraftErrorPopupSeen() || craftPaidPopup || ConfirmPopup() != null) { popup = true; break; }
             if (Time.realtimeSinceStartup - start > 40f) { timeout = true; break; }
             yield return null;
         }
@@ -1009,18 +1086,21 @@ public sealed partial class GearAssistant
         {
             if (!File.Exists(craftPlanPath))
             {
-                if (craftItems.Count > 0 || craftPlanCreatedAt != "") { craftItems = new List<CraftItem>(); craftPlanCreatedAt = ""; }
+                if (craftItems.Count > 0 || craftPlanCreatedAt != "") { craftItems = new List<CraftItem>(); craftPlanCreatedAt = ""; craftPlanMode = ""; }
                 craftPlanError = "";
                 return;
             }
             var stamp = File.GetLastWriteTimeUtc(craftPlanPath);
             if (!force && stamp == craftPlanWrite) return;
             var data = CraftParse(File.ReadAllText(craftPlanPath));   // 读失败（终端正写到一半等）不记时间戳，下次接着读
-            if ((string)data["kind"] != "craft-plan") { craftPlanError = "craft-plan.json 格式不对"; return; }
+            // craft-plan = 按清单做满次数；craft-codex = 补图鉴（集齐就停）。补图鉴用另一个 kind：0.1.37 以前的助手不认，不会把上限当成要做的次数一直做
+            string kind = (string)data["kind"] ?? "";
+            if (kind != "craft-plan" && kind != "craft-codex") { craftPlanError = "craft-plan.json 格式不对"; return; }
             string created = (string)data["createdAt"] ?? "";
             var old = craftItems.ToDictionary(i => i.RecipeId, i => i.Made);
             bool same = created != "" && created == craftPlanCreatedAt;
             bool saved = created != "" && created == craftSavedPlan;
+            string mode = kind == "craft-codex" ? "codex" : "";
             var list = new List<CraftItem>();
             var items = data["items"] as JArray;
             if (items != null)
@@ -1035,10 +1115,17 @@ public sealed partial class GearAssistant
                     int made = 0;
                     if (same && old.ContainsKey(id)) made = old[id];
                     else if (saved && craftSavedMade.ContainsKey(id)) made = craftSavedMade[id];
-                    list.Add(new CraftItem { RecipeId = id, Name = (string)item["name"] ?? ("配方 " + id), Want = want, Made = made });
+                    var add = new CraftItem { RecipeId = id, Name = (string)item["name"] ?? ("配方 " + id), Want = want, Made = made };
+                    var targets = item["targets"] as JArray;
+                    if (mode == "codex" && targets != null)
+                        add.Targets = targets.OfType<JObject>().Select(t => new CraftTarget { Book = (int?)t["book"] ?? 0, Prob = (double?)t["prob"] ?? 0, Name = (string)t["name"] ?? "" }).Where(t => t.Book > 0).ToList();
+                    if (mode == "codex" && (add.Targets == null || add.Targets.Count == 0)) continue;   // 补图鉴没写缺哪几件：不做，免得一直做到上限
+                    list.Add(add);
                 }
             if (!same && craftPlanCreatedAt != "") CraftLog("终端同步了新的锻造清单（" + list.Count + " 个配方），已做数从 0 算");
             craftItems = list;
+            craftPlanMode = mode;
+            if (!same) craftConfirm = false;
             craftPlanCreatedAt = created;
             craftPlanError = "";
             craftPlanWrite = stamp;   // 解析成功后才记
@@ -1057,7 +1144,13 @@ public sealed partial class GearAssistant
             bool planLoaded = craftPlanCreatedAt != "";
             var items = new JArray();
             if (planLoaded)
-                foreach (var item in craftItems) items.Add(J("recipeId", item.RecipeId, "name", item.Name, "want", item.Want, "made", item.Made));
+                foreach (var item in craftItems)
+                {
+                    var row = J("recipeId", item.RecipeId, "name", item.Name, "want", item.Want, "made", item.Made);
+                    if (item.Targets != null) { row["targets"] = item.Targets.Count; row["left"] = new JArray(CraftMissing(item, false).Select(t => t.Name).ToArray()); }
+                    if (item.Note != "") row["note"] = item.Note;
+                    items.Add(row);
+                }
             else
                 items = (JArray)craftSavedItems.DeepClone();
             string plan = planLoaded ? craftPlanCreatedAt : craftSavedPlan;
@@ -1067,7 +1160,7 @@ public sealed partial class GearAssistant
                 if (!CraftWeekKeyOld(pair.Key)) weekly[pair.Key] = J("start", pair.Value.Start, "did", pair.Value.Did);
             // 待核对时状态 message 也带上（终端只显示 message）
             string message = craftPending != "" && !craftRunning ? "待核对：" + craftPending + (craftMessage == "" ? "" : "｜" + craftMessage) : craftMessage;
-            var data = J("kind", "craft-status", "at", DateTime.UtcNow.ToString("o"), "planCreatedAt", plan == "" ? null : plan,
+            var data = J("kind", "craft-status", "at", DateTime.UtcNow.ToString("o"), "planCreatedAt", plan == "" ? null : plan, "mode", craftPlanMode,
                 "running", craftRunning, "message", message, "level", craftPending != "" ? Math.Max(craftLevel, 1) : craftLevel, "block", craftRunning ? "" : CraftStartBlock(),
                 "pending", craftPending == "" ? null : craftPending, "weekly", weekly, "inflight", craftInflight,
                 "assistant", AssistantVersion, "items", items, "log", new JArray(craftRecent.ToArray()));
@@ -1128,7 +1221,8 @@ public sealed partial class GearAssistant
         if (craftHook != "") return craftHook;
         if (craftPending != "") return "上次制作待核对：在游戏里看一眼背包 / 制作界面，确认后点「已核对，继续」";
         if (craftItems.Count == 0) return craftPlanError != "" ? craftPlanError : "还没有锻造清单";
-        if (craftItems.All(i => i.Made >= i.Want)) return "锻造清单做完了";
+        if (CraftCodex && CraftBook(false).Count == 0) return "还没读到珍藏集记录：进主界面等一分钟";
+        if (craftItems.All(CraftDone)) return CraftCodex ? "清单里缺的都集齐了，或做到上限了" : "锻造清单做完了";
         string block = CraftOtherBlock();
         if (block != "") return block;
         block = CraftFieldBlock();
@@ -1155,7 +1249,9 @@ public sealed partial class GearAssistant
         craftMessage = "进行中…";
         craftLevel = 0;
         nextCraftStatus = 0f;
-        CraftLog("开始按锻造清单制作：" + craftItems.Count(i => i.Made < i.Want) + " 个配方还没做完（计划同步于 " + CraftWhen(craftPlanCreatedAt) + "）");
+        craftConfirm = false;
+        foreach (var i in craftItems) i.Note = "";
+        CraftLog((CraftCodex ? "开始补装备图鉴：" : "开始按锻造清单制作：") + craftItems.Count(i => !CraftDone(i)) + " 个配方还没做完（计划同步于 " + CraftWhen(craftPlanCreatedAt) + "）");
         StartCoroutine(CraftRun(CraftPlanDriver()));
     }
 
@@ -1207,6 +1303,14 @@ public sealed partial class GearAssistant
             var nested = top.Current as IEnumerator;
             if (nested != null) { stack.Push(nested); continue; }
             yield return top.Current;
+            if (!gameReady)
+            {
+                // 断线（NetLost.cs）：当场停，不关界面；做到一半的那一批转成「待核对」
+                craftWatch = false;
+                CraftInflightToPending();
+                CraftEnd("停下：" + NetWhy() + (craftPending == "" ? "" : "；做到一半的那一批要核对"), 2);
+                yield break;
+            }
         }
         if (craftRunning) CraftEnd("已结束", 0);
     }
@@ -1229,20 +1333,28 @@ public sealed partial class GearAssistant
         var ctx = new CraftCtx { Char = who };
         int limit = CraftBatchLimit(skill);
         string stop = "";
-        int level = 0, total = 0;
+        bool codex = CraftCodex;
+        int level = 0, total = 0, found = 0, skipped = 0;
         yield return CraftOpenSelect(ctx);
         if (ctx.Fail != "") { yield return CraftCloseAll(ctx); CraftEnd("没开始：" + ctx.Fail, 2); yield break; }
         if (ctx.Char != null && who != null && ctx.Char.InvenIndex != who.InvenIndex) CraftLog("游戏选的锻造角色和助手算的不同，按游戏的（天赋 " + ctx.Char.TalentLevel + " 级）");
         who = ctx.Char ?? who;
         foreach (var item in craftItems.ToList())
         {
-            if (item.Made >= item.Want) continue;
+            if (CraftDone(item)) continue;
             var recipe = CraftRecipe(item.RecipeId);
-            if (recipe == null) { stop = "停在 " + item.Name + "：游戏里找不到配方 " + item.RecipeId; level = 2; break; }
-            string name = item.Name != "" ? item.Name : CraftName(recipe);
-            if (CraftPaid(recipe)) { stop = "停在 " + name + "：这个配方要钻石 / 付费货币，不做"; level = 2; break; }
-            if (who != null && who.TalentLevel < recipe.TalentLevel) { stop = "停在 " + name + "：锻造天赋等级不够（要 " + recipe.TalentLevel + " 级，现在 " + who.TalentLevel + " 级）"; level = 1; break; }
-            while (item.Made < item.Want)
+            string name = item.Name != "" || recipe == null ? item.Name : CraftName(recipe);
+            string bad = recipe == null ? "游戏里找不到配方 " + item.RecipeId : CraftPaid(recipe) ? "这个配方要钻石 / 付费货币，不做" : "";
+            int badLevel = 2;
+            if (bad == "" && who != null && who.TalentLevel < recipe.TalentLevel) { bad = "锻造天赋等级不够（要" + TradeTalent.LevelName(recipe.TalentLevel) + "，现在" + TradeTalent.LevelName(who.TalentLevel) + "）"; badLevel = 1; }
+            if (bad != "")
+            {
+                // 补图鉴：这个配方做不了就跳过做下一个；按清单制作：照旧停下
+                if (codex) { CraftSkip(item, name, bad); skipped++; continue; }
+                stop = "停在 " + name + "：" + bad; level = badLevel; break;
+            }
+            int catalyst = CraftCatalyst(skill, recipe);
+            while (!CraftDone(item))
             {
                 if (craftStopAsked) { stop = "已停止（玩家点了停止）"; level = 0; break; }
                 string block = CraftOtherBlock();
@@ -1250,11 +1362,22 @@ public sealed partial class GearAssistant
                 if (block != "") { stop = "停在 " + name + "：" + block; level = 1; break; }
                 string lack;
                 int byMaterial = CraftByMaterials(recipe, 1, out lack);
-                if (byMaterial < 1) { stop = "停在 " + name + "：缺 " + lack; level = 1; break; }
+                if (byMaterial < 1)
+                {
+                    if (codex) { CraftSkip(item, name, "缺 " + lack); skipped++; break; }
+                    stop = "停在 " + name + "：缺 " + lack; level = 1; break;
+                }
+                long potion = TradeCrystal();
+                if (catalyst > 0 && potion >= 0 && potion < catalyst) { stop = "停在 " + name + "：天赋神药不够（每件要 " + catalyst + "，现在 " + potion + "）"; level = 1; break; }
                 int free = CraftFreeSlots();
                 if (free < 1) { stop = "停在 " + name + "：背包装备格满了"; level = 1; break; }
                 int count = Math.Min(Math.Min(item.Want - item.Made, limit), Math.Min(byMaterial, free));
-                craftMessage = "正在做 " + name + "（" + item.Made + " / " + item.Want + "，这次 " + count + " 件）";
+                if (catalyst > 0 && potion >= 0) count = (int)Math.Min(count, potion / catalyst);
+                var missing = codex ? CraftMissing(item, true) : null;
+                // 图鉴读不出来（空的）就没法知道集没集齐，不接着做：每个账号都收录过装备，不会真的是 0 件
+                if (codex && CraftBook(false).Count == 0) { stop = "停在 " + name + "：读不到装备图鉴，没法判断集齐没有"; level = 2; break; }
+                if (codex) count = Math.Min(count, CraftCodexStep(missing));
+                craftMessage = "正在做 " + name + "（" + (codex ? "已做 " + item.Made + "，最多 " + item.Want + "，还缺 " + CraftNames(missing) : item.Made + " / " + item.Want) + "，这次 " + count + " 件）";
                 yield return CraftOpenRecipe(ctx, recipe);
                 if (ctx.Fail != "") { stop = "停在 " + name + "：" + ctx.Fail; level = 2; break; }
                 var res = new CraftResult();
@@ -1263,15 +1386,39 @@ public sealed partial class GearAssistant
                 yield return CraftOnce(ctx, recipe, count, res);
                 ctx.OnMade = null;
                 total += res.Made;
+                if (codex)
+                {
+                    var got = missing.Except(CraftMissing(item, true)).ToList();
+                    found += got.Count;
+                    if (got.Count > 0) CraftLog("图鉴新收录：" + CraftNames(got));
+                }
                 if (!res.Ok) { stop = "停在 " + name + "：" + res.Why + (res.Pending ? "（已标「待核对」）" : ""); level = res.Pending ? 2 : ctx.Level; ctx.Level = 2; break; }
             }
             if (stop != "") break;
-            CraftLog(name + " 做完了：" + item.Made + " / " + item.Want);
+            if (item.Note != "") continue;   // 跳过的上面已经记了原因
+            if (codex)
+            {
+                var left = CraftMissing(item, true);
+                item.Note = left.Count == 0 ? "集齐了，做了 " + item.Made + " 件" : "做到上限 " + item.Want + " 件，还缺 " + CraftNames(left);
+                CraftLog(name + "：" + item.Note);
+            }
+            else CraftLog(name + " 做完了：" + item.Made + " / " + item.Want);
         }
         yield return CraftCloseAll(ctx);
+        if (total > 0) AccountSnapshot.RefreshAsked = true;   // 让采集器重新出一份快照，终端的珍藏集进度和库存跟着更新
         string closeNote = ctx.CloseNote == "" ? "" : "；" + ctx.CloseNote;
-        if (stop == "") CraftEnd("锻造清单做完了" + (total > 0 ? "（这次做了 " + total + " 件）" : "") + closeNote, 0);
-        else CraftEnd(stop + (total > 0 ? "（这次做了 " + total + " 件）" : "") + closeNote, level);
+        string sum = total > 0 ? "（这次做了 " + total + " 件" + (codex ? "，新收录 " + found + " 件" : "") + "）" : "";
+        if (stop != "") CraftEnd(stop + sum + closeNote, level);
+        else if (codex) CraftEnd((skipped > 0 ? "能做的都做了，" + skipped + " 个配方跳过（原因见下面每一行）" : "图鉴清单做完了") + sum + closeNote, skipped > 0 ? 1 : 0);
+        else CraftEnd("锻造清单做完了" + sum + closeNote, 0);
+    }
+
+    static string CraftNames(List<CraftTarget> list) { return string.Join("、", list.Select(t => t.Name).ToArray()); }
+
+    void CraftSkip(CraftItem item, string name, string why)
+    {
+        item.Note = "跳过：" + why;
+        CraftLog(name + " 跳过：" + why);
     }
 
     // ================= F10「养成」页卡片 =================
@@ -1284,8 +1431,9 @@ public sealed partial class GearAssistant
 
     void DrawCraftPlan()
     {
-        Heading("按锻造清单制作");
-        GUILayout.Label("按终端「末日之书 → 锻造清单」同步来的计划，调游戏制作界面自己的「制作」按钮逐个做，只花材料和游戏制作本来要的天赋神药（免费资源），不花钻石 / 付费货币，材料不够就停。要在大厅 / 野外地图上开始。", Colored(Color.white, false));
+        Heading(CraftCodex ? "补装备图鉴" : "按锻造清单制作");
+        if (CraftCodex) GUILayout.Label("按终端「珍藏集 → 补装备图鉴」同步来的计划，从便宜的开始一件件做，缺的几种都收录了就停、换下一个；材料不够的跳过。只花材料和天赋神药，不花钻石，不会自动分解。要在大厅 / 野外地图上开始。", Colored(Color.white, false));
+        else GUILayout.Label("按终端「末日之书 → 锻造清单」同步来的计划，调游戏制作界面自己的「制作」按钮逐个做，只花材料和游戏制作本来要的天赋神药（免费资源），不花钻石 / 付费货币，材料不够就停。要在大厅 / 野外地图上开始。", Colored(Color.white, false));
         if (craftPending != "")
         {
             // 待核对：做没做成说不准，玩家看过游戏后手动清掉
@@ -1298,17 +1446,24 @@ public sealed partial class GearAssistant
         if (craftPlanError != "") GUILayout.Label(craftPlanError, Colored(CWarn, false));
         if (craftItems.Count == 0)
         {
-            if (craftPlanError == "") GUILayout.Label("还没有锻造清单：在格鲁菲终端「末日之书 → 锻造清单」点「同步给 F10 助手」。", Colored(CMuted, false));
+            if (craftPlanError == "") GUILayout.Label("还没有锻造清单：在格鲁菲终端「末日之书 → 锻造清单」或「珍藏集 → 补装备图鉴」点「同步给 F10 助手」。", Colored(CMuted, false));
             return;
         }
         int want = craftItems.Sum(i => i.Want), made = craftItems.Sum(i => Math.Min(i.Made, i.Want));
-        GUILayout.Label("计划同步于 " + CraftWhen(craftPlanCreatedAt) + "：" + craftItems.Count + " 个配方，已做 " + made + " / " + want + " 次", Colored(CMuted, false));
+        int rest = craftItems.Where(i => !CraftDone(i)).Sum(i => i.Want - i.Made);
+        GUILayout.Label("计划同步于 " + CraftWhen(craftPlanCreatedAt) + "：" + craftItems.Count + " 个配方，已做 " + made + (CraftCodex ? " 件，最多做 " + want + " 件；集齐就停" : " / " + want + " 次"), Colored(CMuted, false));
         if (Time.realtimeSinceStartup >= nextCraftBlock) { nextCraftBlock = Time.realtimeSinceStartup + 1f; try { craftBlockCache = craftRunning ? "" : CraftStartBlock(); } catch (Exception error) { craftBlockCache = error.Message; } }
         GUILayout.BeginHorizontal();
         if (!craftRunning)
         {
             GUI.enabled = craftBlockCache == "";
-            if (GUILayout.Button("开始制作", PrimaryButton())) CraftPlanStart();
+            if (!craftConfirm) { if (GUILayout.Button("开始制作", PrimaryButton())) craftConfirm = true; }
+            else
+            {
+                if (GUILayout.Button("确认：" + (CraftCodex ? "最多" : "") + "做 " + rest + " 件，材料用掉退不回来", PrimaryButton())) CraftPlanStart();
+                GUI.enabled = true;
+                if (GUILayout.Button("取消", GUILayout.ExpandWidth(false))) craftConfirm = false;
+            }
         }
         else
         {
@@ -1320,7 +1475,11 @@ public sealed partial class GearAssistant
         if (!craftRunning && craftBlockCache != "") GUILayout.Label("现在不能开始：" + craftBlockCache, Colored(CWarn, false));
         if (craftMessage != "") GUILayout.Label(craftMessage, Colored(craftRunning ? CGood : craftLevel >= 2 ? CBad : craftLevel == 1 ? CWarn : Color.white, true));
         foreach (var item in craftItems)
-            GUILayout.Label((item.Made >= item.Want ? "✔ " : "· ") + item.Name + "　" + item.Made + " / " + item.Want, Colored(item.Made >= item.Want ? CGood : Color.white, false));
+        {
+            bool done = CraftDone(item);
+            string state = item.Targets == null ? item.Made + " / " + item.Want : "已做 " + item.Made + "，最多 " + item.Want + (done ? "" : "，还缺 " + CraftNames(CraftMissing(item, false)));
+            GUILayout.Label((done ? "✔ " : "· ") + item.Name + "　" + state + (item.Note == "" ? "" : "　" + item.Note), Colored(done ? CGood : item.Note != "" ? CWarn : Color.white, false));
+        }
         foreach (var line in craftRecent.Skip(Math.Max(0, craftRecent.Count - 5))) GUILayout.Label(line, Colored(CMuted, false));
     }
 }

@@ -1,6 +1,6 @@
 // 打开规划器时的攻略库同步（v5 第 2 批）：exe 启动时隐藏运行，设置 / 选轴页「立即同步」也调它。
 // 顺序：guide-crawl --quick（按 new_update_list 增量，差太多自动全量）→ 有变化才跑 gear-prefs → 总是重建选轴数据 guide-axes
-//      → 毕业面板 data/panels.js 超过 3 天才重抓 panel-crawl。
+//      → 毕业面板 data/panels.js 超过 3 天才重抓 panel-crawl；服装表 data/part*.js 同样超过 3 天才更新 outfit-crawl（新服装靠它进来）。
 // 进度写 captures/guides/sync-status.json：{ state: running|done|error, startedAt, finishedAt, step, stepAt, plan, changed, steps, error, exitCode, output, log }
 //   失败的步骤 steps[] 带 exitCode 和 output（子脚本合并输出的末尾 40 行）；整个同步失败时顶层 exitCode / output 取那一步的，页面弹窗显示，log 是完整日志
 //   直连 GameKee 不通、改走了终端中转的域名记在 relay: { 域名: 原因 }（tools/gk-fetch.mjs），并传给后面的步骤
@@ -31,14 +31,14 @@ fs.writeFileSync(LOCK, String(process.pid));
 // 每步预计耗时：上次同一步的实际耗时，没有就用经验值
 const lastMs = {};
 try { for (const s of JSON.parse(fs.readFileSync(STATUS, 'utf8')).steps ?? []) if (s.ok && s.ms > 0) lastMs[s.label] = s.ms; } catch { }
-const GUESS = { 增量同步攻略库: 1500, 全量扫描攻略库: 60000, 统计攻略作者配装: 3000, 生成选轴数据: 1500, 重抓毕业面板: 30000 };
+const GUESS = { 增量同步攻略库: 1500, 全量扫描攻略库: 60000, 统计攻略作者配装: 3000, 生成选轴数据: 1500, 重抓毕业面板: 30000, 更新服装表: 10000 };
 const planned = label => ({ label, ms: lastMs[label] ?? GUESS[label] ?? 3000 });
 
 const status = { state: 'running', startedAt: new Date().toISOString(), finishedAt: null, step: '', stepAt: null, plan: [], changed: [], steps: [], relay: {}, error: null, exitCode: null, output: null, log: LOG };
 const save = () => { try { fs.writeFileSync(STATUS, JSON.stringify(status, null, 1)); } catch { } };
 const CRAWL = FULL ? '全量扫描攻略库' : '增量同步攻略库';
 const needPrefs = () => !fs.existsSync(path.join(ROOT, 'captures', 'guides', 'gear-prefs.js'));
-status.plan = [CRAWL, ...(needPrefs() ? ['统计攻略作者配装'] : []), '生成选轴数据', ...(panelsAge() > PANEL_DAYS ? ['重抓毕业面板'] : [])].map(planned);
+status.plan = [CRAWL, ...(needPrefs() ? ['统计攻略作者配装'] : []), '生成选轴数据', ...(panelsAge() > PANEL_DAYS ? ['重抓毕业面板'] : []), ...(outfitsAge() > PANEL_DAYS ? ['更新服装表'] : [])].map(planned);
 save();
 
 function run(label, script, args = []) {
@@ -82,6 +82,13 @@ function panelsAge() {
   } catch { return Infinity; }
 }
 
+function outfitsAge() {
+  try {
+    const m = fs.readFileSync(path.join(ROOT, 'data', 'part1.js'), 'utf8').slice(0, 400).match(/抓取于\s*(\d{4}-\d{2}-\d{2})/);
+    return m ? (Date.now() - Date.parse(m[1])) / 86400000 : Infinity;
+  } catch { return Infinity; }
+}
+
 try {
   const crawl = await run(CRAWL, 'guide-crawl.mjs', FULL ? [] : ['--quick']);
   if (crawl.code !== 0) throw new Error(status.steps.at(-1).tail);
@@ -93,6 +100,7 @@ try {
   const axes = await run('生成选轴数据', 'guide-axes.mjs');
   if (axes.code !== 0) throw new Error(`选轴数据生成失败：${status.steps.at(-1).tail}`);
   if (panelsAge() > PANEL_DAYS) await run('重抓毕业面板', 'panel-crawl.mjs');
+  if (outfitsAge() > PANEL_DAYS) await run('更新服装表', 'outfit-crawl.mjs');
   status.state = 'done';
 } catch (error) {
   status.state = 'error';

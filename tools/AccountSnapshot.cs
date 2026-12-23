@@ -283,7 +283,10 @@ public sealed class AccountSnapshot : BaseUnityPlugin
             "local.browndust.gearassist.battle",
             "local.browndust.gearops",
             "local.browndust.daily",
-            "local.browndust.fishing"
+            "local.browndust.fishing",
+            "local.browndust.craft",
+            "local.browndust.soulwager",
+            "local.browndust.netproxy"
         };
         for (int i = 0; i < harmonyIds.Length; i++)
         {
@@ -729,6 +732,16 @@ public sealed class AccountSnapshot : BaseUnityPlugin
         catch { return ""; }
     }
 
+    // 获取途径的文字：和游戏「获取途径」弹窗（SourcePopupLoopScrollItem）一样查界面文字表。
+    // 以前查的是名字表，编号撞上别的名字，餐厅送的食谱显示成「亲卫队队长」（12-22）
+    internal static string AcquireLabel(int id)
+    {
+        if (id <= 0) return "";
+        string text = "";
+        try { text = ὢὦὢὥὣὭὤὩὯὬὨ.ὤὢὮὨὠὧὦὣὡὠὬ(id); } catch { }
+        return String.IsNullOrWhiteSpace(text) ? SafeLabel(id) : text;
+    }
+
     static Dictionary<int, T> TableById<T>(object manager, MethodInfo getter, string name, Func<T, int> key)
     {
         var result = new Dictionary<int, T>();
@@ -739,7 +752,7 @@ public sealed class AccountSnapshot : BaseUnityPlugin
         return result;
     }
 
-    static Dictionary<string, HashSet<int>> CollectionOwned()
+    internal static Dictionary<string, HashSet<int>> CollectionOwned()
     {
         var outer = (System.Collections.IDictionary)Client.GetType(BookType, true).GetField(BookOwned, Static).GetValue(null);
         var owned = new Dictionary<string, HashSet<int>>();
@@ -791,7 +804,7 @@ public sealed class AccountSnapshot : BaseUnityPlugin
         Func<IEnumerable<int>, object[]> sources = ids => ids == null ? new object[0] : ids.Where(id => id > 0).Distinct().Select(id => {
             ItemAcquireTable row;
             acquire.TryGetValue(id, out row);
-            return (object)new { id, title = row == null ? "" : SafeLabel(row.AcquireTitleTextId), desc = row == null ? "" : SafeLabel(row.AcquireDescTextId) };
+            return (object)new { id, title = row == null ? "" : AcquireLabel(row.AcquireTitleTextId), desc = row == null ? "" : AcquireLabel(row.AcquireDescTextId) };
         }).ToArray();
 
         var categories = new List<object>();
@@ -963,7 +976,11 @@ public sealed class AccountSnapshot : BaseUnityPlugin
         }
         catch (Exception error) { errors.Add("炼金表读取失败：" + error.GetBaseException().Message); }
 
-        return new { recipes, alchemy, errors };
+        object talent = null;   // 锻造天赋：做得了哪些配方、每次花多少天赋神药（助手 0.1.38 起）
+        try { talent = GearAssistant.CraftTalentInfo(); }
+        catch (Exception error) { errors.Add("锻造天赋读取失败：" + error.GetBaseException().Message); }
+
+        return new { recipes, alchemy, talent, errors };
     }
 
     static object CraftingSafe()

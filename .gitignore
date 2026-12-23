@@ -74,6 +74,7 @@ desktop.ini
 # 例外：随仓库提供的可再分发文件（许可见同目录文本 / THIRD_PARTY_NOTICES.md）
 !/ui/fonts/*.woff2
 !/tools/app/runtime/*.dll
+!/ui/logo.png
 
 # agent-docs：给 agent 读的文档不进主仓库（版本在 .agentdocs.git）
 /AGENTS.md

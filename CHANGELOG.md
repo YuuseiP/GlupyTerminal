@@ -1,5 +1,22 @@
 # 更新记录 / Changelog
 
+## 0.3.0 · 2026-12-23
+
+跑商和跑图开放测试；游戏断线时所有自动流程当场停下，把窗口留给你按；珍藏集新增「补装备图鉴」（#6）。Trade and map runs open for testing; every automated routine stops at once when the game disconnects and leaves the window to you; new "fill gear collection" page (#6).
+
+**组件版本 / Components**：终端 `格鲁菲终端.exe` 0.3.0 · 游戏内助手插件 `AccountSnapshot.dll` 0.1.38（关掉游戏后终端会自动换上 / the terminal installs it once the game is closed）· 魂之盘决策程序、BepInEx 与 0.2.2 相同 / Soul Wager decision program and BepInEx unchanged from 0.2.2 · 适配的游戏客户端与 0.2.2 相同（2.41.13）/ same supported game client as 0.2.2 (2.41.13)。0.0.5 及以上会自动更新 / 0.0.5 and newer update themselves.
+
+- 新功能（测试中）：跑商。终端「跑商」页有出售日历、今天卖什么、料理利润、食谱、今天收益；自动跑商能砍价买素材、吸收、料理、出售、偷窃。默认只开「出售」（只卖做好的料理）和「天赋熟练度满了自动升级」（花金币和天赋技能书），其余要自己打开；招募契约书永远不卖，不碰钻石和抽卡。New (in testing): trade runs. The 跑商 page shows the sell-day calendar, what to sell today, dish profits, recipes and today's income; automated runs can haggle and buy ingredients, absorb, cook, sell and steal. Only selling cooked dishes and upgrading talents with full proficiency (costs gold and talent books) are on by default. Recruitment contracts are never sold; diamonds and pulls are never touched.
+- 新功能（测试中）：跑图。按本周没拿的宝箱和料理素材挑图，自己走过去开宝箱、捡采集点和场景物品、激活传送点，每天跑几张按你有的角色和剩余次数算。默认关。New (in testing): map runs. Picks maps by the chests and ingredients left this week, walks there, opens chests, gathers and activates waypoints; the number of maps per day follows your characters and remaining uses. Off by default.
+- 改进：游戏断线、弹出「重新开始游戏」这类窗口时，一键日常、后台战斗、魂之盘、制作、升级、穿戴、钓鱼、跑商跑图全部当场停下，不替你按窗口、不重新登录、不自己接着跑。以前有的流程会干等到超时。Improved: when the game disconnects, all automated routines stop at once; the assistant does not press the window, log in again or resume by itself. Some routines used to wait until they timed out.
+- 新功能：珍藏集 →「补装备图鉴」（#6）。列出图鉴里还缺、又能锻造的装备，算好材料和天赋神药，同步给 F10 助手做，集齐就停。New: Collection → 补装备图鉴 (#6) lists missing gear that can be crafted with the materials needed, and syncs it to the F10 assistant, which stops once collected.
+- 改进：按清单制作前要在 F10 里再确认一次；一键日常途中弹出的「获得奖励」窗口亮 2 秒后自动关掉；黄金竞技场关着时排到日常清单最下面。Improved: crafting from a list asks for confirmation in F10; reward windows during the daily routine close after 2 seconds; the Golden Colosseum item sinks to the bottom of the daily list while it is off.
+- 改进：终端窗口最小化时，也能及时把分解清单同步给游戏里的「每日分解」。分解前强化到几级只看金币和天赋神药两条线，不再看米饭；两条线能在设置页改。Improved: the dismantle list reaches the in-game daily dismantle in time even while the terminal is minimized. The pre-dismantle upgrade level now depends only on gold and talent potions (both limits are in Settings), no longer on rice.
+- 修复：场上看不到随从时领派遣会弹「已完成派遣。, error:104308」；魂之盘和制作认不出游戏的提示窗；F10 日常页偶尔出现一行红色报错；部分获取途径显示成不相干的名字。Fixed: "已完成派遣。, error:104308" when followers were not on the field; Soul Wager and crafting did not notice the game's message windows; an occasional red error line on the F10 daily tab; some acquisition sources showed unrelated names.
+- 改进：终端左上角的图标换成和程序图标同一张。Improved: the logo at the top left of the terminal now matches the program icon.
+- 数据：服装表按 gamekee wiki 更新到 2026-12-22，加入三套圣诞服装，以后每 3 天自动更新；毕业面板同日更新。Data: costume table updated from the gamekee wiki (2026-12-22) with the three Christmas costumes and now refreshed every 3 days; graduation panels updated the same day.
+- 已知情况：跑商、跑图、断线停下（日常、钓鱼、跑图）已在游戏里试过，但只在作者自己的账号上。补装备图鉴、随从派遣的修复、其余流程的断线停下还没在游戏里确认。Good to know: trade runs, map runs and stopping on disconnect (dailies, fishing, map runs) were verified in game, but only on the author's own account. Filling the gear collection, the follower dispatch fix and stopping on disconnect in the other routines are not yet confirmed in game.
+
 ## 0.2.2 · 2026-12-21
 
 修复镜中之战用 F10 按攻略摆阵后点「保存」会断线（#8）。Fixed the disconnect when saving a Mirror War formation arranged by F10 (#8).

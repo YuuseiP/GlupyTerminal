@@ -34,6 +34,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
 
     public event Action ShowRequested;
     public event Action FocusGameRequested;
+    public event Action SnapshotUpdated;   // 账号快照更新了、新状态也已经备好：BD2App 立刻通知页面（窗口最小化时页面自己的定时器会被降到一分钟一次甚至更慢）
     public event Action<string, string, bool> BalloonRequested;   // 标题、正文、是否警告（托盘气泡，BD2App 订阅）
 
     static Action<string> writeLog;   // 写文件重试到底还失败时记日志（终端 terminal.log）
@@ -379,7 +380,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
         try { data = Json.Deserialize<Dictionary<string, object>>(request.Text); }
         catch { SendJson(stream, 400, Obj("ok", false, "error", "JSON 无效")); return; }
         object kind, items;
-        if (data == null || !data.TryGetValue("kind", out kind) || (kind as string) != "craft-plan" || !data.TryGetValue("items", out items) || !(items is object[] || items is System.Collections.ArrayList))
+        if (data == null || !data.TryGetValue("kind", out kind) || ((kind as string) != "craft-plan" && (kind as string) != "craft-codex") || !data.TryGetValue("items", out items) || !(items is object[] || items is System.Collections.ArrayList))
         {
             SendJson(stream, 400, Obj("ok", false, "error", "格式不符")); return;
         }
@@ -398,7 +399,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
         }
         Directory.CreateDirectory(account);
         lock (fileLock) WriteAtomic(Path.Combine(account, "craft-plan.json"), request.Text);
-        Post("锻造清单：已同步给 F10 助手（" + count + " 个配方，合计 " + total + " 次）");
+        Post((kind as string) == "craft-codex" ? "补装备图鉴：已同步给 F10 助手（" + count + " 个配方，最多 " + total + " 次）" : "锻造清单：已同步给 F10 助手（" + count + " 个配方，合计 " + total + " 次）");
         SendJson(stream, 200, Obj("ok", true));
     }
 
@@ -1461,6 +1462,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             foreach (var message in TakeEvents()) Log(message);
             if (DateTime.Now - artCheckAt >= TimeSpan.FromMinutes(30)) { bool first = artCheckAt == DateTime.MinValue; artCheckAt = DateTime.Now; CheckArtVersion(first ? "启动后检查" : "定时检查"); }
             var status = new Dictionary<string, object>();
+            bool snapshotNew = false;
 
             Process game = null;
             try { game = Process.GetProcessesByName("BrownDust II").FirstOrDefault(); } catch { }
@@ -1489,7 +1491,7 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             if (File.Exists(stamp))
             {
                 var time = File.GetLastWriteTime(stamp);
-                if (lastSnapshot != DateTime.MinValue && time != lastSnapshot) Log("账号快照已更新");
+                if (lastSnapshot != DateTime.MinValue && time != lastSnapshot) { snapshotNew = true; Log("账号快照已更新"); }
                 lastSnapshot = time;
                 status["snapshot"] = Obj("at", Iso(time), "stale", game != null && (DateTime.Now - time).TotalMinutes >= 5);
             }
@@ -1582,8 +1584,52 @@ public sealed partial class LocalServer   // 问题反馈（/api/feedback、终�
             }
             else status["guideSync"] = syncRunning ? Obj("state", "running") : null;
             lock (statusLock) lastStatus = status;
+            var updated = SnapshotUpdated;
+            if (snapshotNew && updated != null) updated();
+            if (snapshotNew) { opsFrom = DateTime.Now; opsDue = opsFrom.AddSeconds(12); }
+            GearOpsFallback();
         }
         catch (Exception error) { Log("⚠ 状态检查出错：" + error.Message); }
+    }
+
+    // 新快照来了 12 秒，页面还没重新同步强化 / 精炼 / 分解清单（窗口最小化、锁屏时页面会变慢甚至停住）：后台用 node 算同一份再同步。
+    // 游戏里的「每日分解」最多等 90 秒。没同步过清单（文件不在）的不管；页面之后醒来会照常再同步一次，内容一样
+    DateTime opsFrom = DateTime.MinValue, opsDue = DateTime.MinValue;
+    Process opsProcess;
+
+    void GearOpsFallback()
+    {
+        if (opsDue == DateTime.MinValue || DateTime.Now < opsDue) return;
+        opsDue = DateTime.MinValue;
+        try
+        {
+            string file = Path.Combine(account, "gear-ops.json"), script = Path.Combine(Root, "tools", "gear-ops-sync.mjs"), node = NodeExe();
+            if (!File.Exists(file) || File.GetLastWriteTime(file) >= opsFrom.AddSeconds(-3) || !File.Exists(script) || node == "") return;
+            if (opsProcess != null && !opsProcess.HasExited) { opsDue = DateTime.Now.AddSeconds(4); return; }
+            var info = NodeStartInfo(node, "\"" + script + "\"");
+            info.WorkingDirectory = Root;
+            var process = new Process { StartInfo = info, EnableRaisingEvents = true };
+            var output = new StringBuilder();
+            process.OutputDataReceived += (sender, e) => { if (e.Data != null) lock (output) output.AppendLine(e.Data); };
+            process.ErrorDataReceived += (sender, e) => { if (e.Data != null) lock (output) output.AppendLine(e.Data); };
+            process.Exited += (sender, e) =>
+            {
+                try
+                {
+                    process.WaitForExit();
+                    string text; lock (output) text = output.ToString().Trim();
+                    int code = process.ExitCode;
+                    SaveScriptLog("gear-ops-sync.log", "后台同步强化 / 精炼 / 分解清单结束，退出码 " + code, text);
+                    Log((code == 0 ? "窗口 12 秒没同步清单（最小化或锁屏），改由后台：" : "⚠ 后台同步强化 / 精炼 / 分解清单出错（退出码 " + code + "）：") + ScriptLastLine(text, code) + (code == 0 ? "" : "。完整输出见 " + ScriptLogPath("gear-ops-sync.log")));
+                }
+                catch { }
+            };
+            process.Start();
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            opsProcess = process;
+        }
+        catch (Exception error) { Log("⚠ 后台同步强化 / 精炼 / 分解清单没能启动：" + error.Message); }
     }
 
     Dictionary<string, object> AppStatus(string afterText)

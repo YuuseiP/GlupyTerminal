@@ -52,6 +52,15 @@ const BD = globalThis.BD ?? [];
   badRows.length ? fail(`字段数不对：${sample(badRows)}`) : ok('每行 17 个字段');
   badNums.length ? warn(`SP / CD 不是 6～7 段数字：${sample(badNums)}`) : ok('SP / CD 都是完整数字序列');
   dup.length ? fail(`服装键重复：${sample(dup)}`) : ok('服装键（content_id-序号）唯一');
+  // 服装表更新脚本（tools/outfit-crawl.mjs）：栏目名写着别的场景的梯度不能进「末日」；投入建议变成看不出等级的话要留原句；wiki 没给评价不清空旧的
+  const Crawl = await import('./outfit-crawl.mjs');
+  const old = ['甲', '水', '魔', '输出', '乙', 'T1', 'T1', 'T1', 'T1', '', '必抽', '免费+5', '丙', '4/3/3/3/3/3/3', '7/7/7/7/7/7/7', 1, 1];
+  const entry = { level: 'T0', gjlLabel: '推图/塔', gjlValue: 'T1', fylLabel: 'BOSS', fylValue: '1', mflLabel: '黄金竞技场', mflValue: 'T0', pvpValue: '' };
+  const cells = Crawl.tiers(entry), skin = { name: '乙', name_code: '1-1', qdms: '丙', skills: { strengthen: [5, 4, 4].map(sp => ({ sp: String(sp), cd: '7' })) } };
+  const next = Crawl.merge(old, Crawl.rowOf({ name: '甲', attr: '水', damage: '魔法', position: '输出', content_id: 1 }, skin, { ...entry, must_take: '建议抽', must_take_value: '可爱捏' }));
+  const blank = Crawl.merge(old, Crawl.rowOf({ name: '甲', attr: '水', damage: '魔法', position: '输出', content_id: 1 }, skin, undefined));
+  const crawlBad = [[cells.join(), 'T1,T1,,T0', '梯度归列'], [next.slice(5, 12).join(), 'T0,T1,T1,,T0,建议抽,免费+5', '并进旧行'], [next[13], old[13], '档数不全的 SP'], [blank.join(), old.join(), 'wiki 没给评价']].filter(([a, b]) => a !== b);
+  crawlBad.length ? fail(`服装表更新规则不对：${crawlBad.map(([a, b, what]) => `${what} ${a} ≠ ${b}`).join('；')}`) : ok('服装表更新：梯度按栏目名归列、看不出等级的投入建议留原句、wiki 没给的不清空');
   const panels = guard('data/panels.js', () => require(path.join(ROOT, 'data', 'panels.js')));
   if (panels) {
     const age = (Date.now() - Date.parse(panels.fetchedAt)) / 864e5;
@@ -517,6 +526,18 @@ if (snap) {
     lost.length ? warn(`已同步的末日之书计划有 ${lost.length} 件装备已不存在（重新点「一键穿戴」会重算）：${sample(lost)}`) : ok(`已同步的末日之书计划（${doomFile.createdAt}）装备都还在`);
   }
 
+  // 页面停住时由后台补算清单（tools/gear-ops-sync.mjs）：同一份快照和设置要算出和页面一样的清单
+  if (fs.existsSync(path.join(ROOT, 'captures', 'app-state.json'))) {
+    const run = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'gear-ops-sync.mjs'), '--dry'], { encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 26 });
+    let mine = null; try { mine = JSON.parse(run.stdout); } catch { }
+    let now = null; try { now = JSON.parse(fs.readFileSync(path.join(ACC, 'gear-ops.json'), 'utf8')); } catch { }
+    const same = k => JSON.stringify(mine[k]) === JSON.stringify(now[k]);
+    if (run.status !== 0) fail(`后台补算清单出错：${(run.stderr || run.stdout).trim().split('\n')[0]}`);
+    else if (!mine) info(`后台补算清单：${run.stdout.trim()}`);
+    else if (!now || now.snapshot !== snap.capturedAt) ok('后台补算清单能跑通（页面还没按这份快照同步，没法比对）');
+    else { const diff = ['useful', 'dismantle', 'protect', 'hold'].filter(k => !same(k)); diff.length ? warn(`后台补算的清单和页面同步的不一样：${diff.join('、')}（改过算法、页面还没刷新时会这样）`) : ok('后台补算的清单和页面同步的逐项一样'); }
+  }
+
   // 一键升级 / 精炼 / 分解（bd2-gearops.js）：有用的不进分解；游戏锁 / 本地锁 / 穿戴中的不进分解；等级目标在 0～满级
   const Ops = require(path.join(ROOT, 'bd2-gearops.js'));
   const lockMap = locks.locks ?? locks;
@@ -906,7 +927,8 @@ guard('魂之盘自动打', () => {
   if ([...game.matchAll(/\.EnterPack\(/g)].length !== 1 || [...core.matchAll(/game\.Travel\(\)/g)].length !== 1 || !/TravelBlock\(\);\s*if \(why != ""\) throw[\s\S]{0,200}game\.Travel\(\)/.test(core)) problems.push('去魂之盘之前没有先做安全检查，或者不止一处会切地图');
   // 服装破度（强化上限）每次问决策都现读，读不到就整个不带，让决策程序退回 own.txt
   if (!/if \(own != null\) question\["own"\] = own;/.test(core) || !game.includes('JObject CostumeLevels(')) problems.push('问决策时没带上服装破度');
-  for (const name of ['GameFieldDefaultUI', 'MessagePopupUI', 'IsHiddenPack', 'BlockBattle']) if (!game.slice(game.indexOf('string TravelBlock()'), game.indexOf('void Travel()')).includes(name)) problems.push(`安全检查里没有 ${name}`);
+  if (!/var popup = ConfirmPopup\(\);[^\n]*\n\s*return popup != null \? /.test(game)) problems.push('打的过程中弹提示窗时没有停手');
+  for (const name of ['GameFieldDefaultUI', 'ConfirmPopup', 'IsHiddenPack', 'BlockBattle']) if (!game.slice(game.indexOf('string TravelBlock()'), game.indexOf('void Travel()')).includes(name)) problems.push(`安全检查里没有 ${name}`);
   // 页面用到的状态字段，插件都要写
   const beat = core.slice(core.indexOf('public JObject Beat()')), used = ['running', 'stopping', 'choice', 'status', 'step', 'level', 'limit', 'done', 'startedAt', 'endedAt', 'play', 'win', 'runs', 'total', 'season', 'session', 'goal', 'group', 'goalText', 'choices', 'redo', 'goals'];
   const lost = used.filter(k => !beat.includes(`"${k}"`));
@@ -1284,7 +1306,29 @@ guard('锻造清单', () => {
   const old = CR.plan({ generator: '1.3.3', resources: { stacks: [], balances: {} }, catalog: [{ Id: 4103, Grade: 4, QualityType: 3, SlotType: 1, name: '传说Y', recipeId: 2, craftOdds: { prob: .05 }, costs: [leather(321, 7, '顶级皮革')] }],
     collection: fixture.collection }, { perSlot: [] }, {});
   if (old.full || old.rows[0]?.mean !== 20 || old.rows[0]?.unknownItems.length !== 1 || old.unknown.length !== 1) problems.push('旧快照回退不对（应只算传说 20 次，顶级 Y 挂配方待采集，X 列入待采集）');
-  problems.length ? fail(`bd2-craft.js：${sample(problems)}`) : ok('集卡期望 / 分位数、配方选择、末日补位、材料与多层炼金、旧快照回退都正确');
+  // 补装备图鉴：便宜的先做、按上限封顶、材料按顺序扣、天赋等级不够的锁住；计划带上图鉴行号，插件据此集齐就停
+  const book = structuredClone(fixture);
+  book.collection.categories[0].missing.forEach((m, i) => { m.Id = 700 + i; });
+  book.crafting.talent = { level: 4, name: '测试', catalyst: [3, 5, 10, 18, 28], batch: 10 };
+  const cx = CR.codex(book, {});
+  const [cX, cY] = cx.rows;
+  if (cx.rows.map(r => r.name).join() !== 'X,Y') problems.push(`补图鉴应先做便宜的 X 再做 Y：${cx.rows.map(r => r.name)}`);
+  if (cX?.want !== 7 || cX?.can !== 5 || cX?.potion !== 10) problems.push(`X 九成把握应 7 次、库存够 5 次、每次 10 个天赋神药：${cX?.want} / ${cX?.can} / ${cX?.potion}`);
+  if (cY?.can !== 0 || cY?.lack[0]?.short !== 2 || cx.totals.blocked !== 1) problems.push(`Y 差 2 张顶级皮革做不了：${JSON.stringify(cY?.lack)}`);
+  if (cx.totals.potion !== 7 * 10 + cY.want * 18) problems.push(`天赋神药合计不对：${cx.totals.potion}`);
+  if (CR.codex(book, { grades: [4] }).rows.filter(r => r.on).map(r => r.name).join() !== 'Y' || CR.codex(book, { off: [2] }).rows.find(r => r.name === 'Y').on) problems.push('补图鉴的品阶 / 勾选没生效');
+  book.crafting.talent.level = 3;
+  const low = CR.codex(book, {});
+  if (!low.rows.find(r => r.name === 'Y').locked || low.totals.recipes !== 1) problems.push('锻造天赋不够的配方没锁住');
+  const cp = CR.codexPlan(cx, 'T');
+  if (cp.kind !== 'craft-codex' || cp.items.length !== 2 || cp.items[1].targets.map(x => x.book).sort().join() !== '700,701') problems.push(`补图鉴计划不对：${JSON.stringify(cp).slice(0, 200)}`);
+  const rare = CR.codex({ ...book, crafting: { ...book.crafting, recipes: book.crafting.recipes.map(r => ({ ...r, rewards: r.rewards.map(w => ({ ...w, prob: w.prob / 50 })) })) } }, {});
+  if (rare.rows.some(r => r.want > CR.CODEX_CAP) || !rare.rows.some(r => r.capped)) problems.push('补图鉴没按上限封顶');
+  // 旧助手不认 craft-codex（不会把上限当要做的次数）；本地服务和新助手都认
+  const craftCs = fs.readFileSync(path.join(ROOT, 'tools', 'DailyCraft.cs'), 'utf8'), serverCs = fs.readFileSync(path.join(ROOT, 'tools', 'app', 'LocalServer.cs'), 'utf8');
+  if (!craftCs.includes('CraftBook(false).Count == 0')) problems.push('读不到装备图鉴时没停下（会一直做到上限）');
+  if (!craftCs.includes('"craft-codex"') || !serverCs.includes('"craft-codex"')) problems.push('插件或本地服务不认 craft-codex');
+  problems.length ? fail(`bd2-craft.js：${sample(problems)}`) : ok('集卡期望 / 分位数、配方选择、末日补位、材料与多层炼金、旧快照回退、补装备图鉴都正确');
 
   if (!snap?.collection?.loaded) return info('当前快照没有珍藏集数据，跳过真实数据核对');
   const AI = require(path.join(ROOT, 'bd2-gearai.js'));
@@ -1400,12 +1444,15 @@ guard('页面自动刷新', () => {
   const tv = fs.readFileSync(path.join(ROOT, 'ui', 'view-trade.js'), 'utf8');
   if (!/case "\/api\/files": FileRevisions\(stream\)/.test(server) || !/LastWriteTimeUtc/.test(server)) problems.push('宿主没有 /api/files（文件修改时间）');
   if (!/reqUrl\.pathname === '\/api\/files'/.test(dev)) problems.push('开发服务器没有 /api/files，预览里不会自动刷新');
+  // 快照里的资源名改过（天赋药 → 天赋神药）：页面和计算读资源时要用新名字，旧名字只能当后备
+  const oldKey = ['bd2-gearai.js', 'bd2-craft.js', ...fs.readdirSync(path.join(ROOT, 'ui')).filter(n => n.endsWith('.js')).map(n => `ui/${n}`)].filter(n => /\['天赋药'\]/.test(fs.readFileSync(path.join(ROOT, n), 'utf8').replace(/\['天赋神药'\] \?\? b\['天赋药'\]/g, '')));
+  if (oldKey.length) problems.push(`还在按旧名字「天赋药」读资源：${oldKey.join('、')}`);
   // 12-19 主人：「官方名称天赋神药」——插件里给人看的文案不再出现「天赋药」「结晶」
   const oldName = fs.readdirSync(path.join(ROOT, 'tools')).filter(n => n.endsWith('.cs')).filter(n => /天赋药|结晶/.test(fs.readFileSync(path.join(ROOT, 'tools', n), 'utf8')));
   if (oldName.length) problems.push(`插件里还有旧叫法「天赋药 / 结晶」：${oldName.join('、')}`);
   if (!/App\.watch = \(names, fn\)/.test(app) || !/setInterval\(pollFiles, 3000\)/.test(app)) problems.push('页面没有文件订阅或没定时查');
   if (!/App\.softRender = view/.test(app) || !/d\.open = folds\.get\(k\)/.test(app) || !/softPending\.add\(view\)/.test(app)) problems.push('自动重画会打断（展开状态 / 输入中）');
-  if (!/App\.watch\(\['trade-data\.json', 'trade-status\.json', 'trade-buy-sheet\.json'\]/.test(tv)) problems.push('跑商页没订阅 trade-data / trade-status / 采购单');
+  if (!/App\.watch\(\['trade-data\.json', 'trade-status\.json', 'trade-buy-sheet\.json', 'trade-income\.json'\]/.test(tv)) problems.push('跑商页没订阅 trade-data / trade-status / 采购单 / 进账');
   if (/tab !== 'run' \|\| sample\) return;/.test(tv)) problems.push('跑商页还只在「自动跑商」子页刷新');
   if (!/更新\$\{Date\.now\(\) - freshAt/.test(tv)) problems.push('顶部没有「数据 hh:mm:ss 更新」');
   problems.length ? fail(`页面自动刷新：${sample(problems)}`) : ok('页面自动刷新：宿主 /api/files 每 3 秒查修改时间，跑商页订阅三份文件，不打断地重画并显示更新时间');
@@ -1534,23 +1581,82 @@ guard('跑商', () => {
     products: [{ shop: 101, type: 5, itemId: 8001, unit: 1, price: 40, priceType: 4 }],
     recipes: [{ id: 1, resultId: 9001, resultCount: 1, materials: [{ type: 5, id: 8001, count: 5, owned: 800 }, { type: 5, id: 8003, count: 1, owned: 2 }] }],
     mapRewards: [{ packId: 1, mapId: 11, acquire: [3], items: [{ type: 5, id: 8003, count: 1 }] }] };
-  const t = TR.today(d, { sellRaw: 1, keep: { '5:8001': 300 }, contractRecruits: 2, sellCats: { contract: true } });
+  const t = TR.today(d, { sellRaw: 1, keep: { '5:8001': 300 }, contractRecruits: 0, sellCats: { contract: true } });
   const it = id => t.items.find(x => x.id === id);
   if (it(1)?.sell !== 10 || it(1)?.income !== 12000) problems.push(`料理出售日 120%：应卖 10 进账 12000，实际 ${it(1)?.sell}/${it(1)?.income}`);
   if (it(2)?.sell !== 500) problems.push(`食材扣保留 300 应卖 500，实际 ${it(2)?.sell}`);
   if (it(3)?.sell !== 0) problems.push('装备材料默认不该卖');
   if (it(4001)?.sell !== 0) problems.push('史莱姆没设保留量不该卖');
-  if (it(5003)?.sell !== 0 || it(5002)?.sell !== 0 || it(5001)?.sell !== 5) problems.push(`契约书留够 2 个 5 星（1 顶 + 6 高 + 40 普）应只卖 5 本普通，实际 ${[it(5003)?.sell, it(5002)?.sell, it(5001)?.sell]}`);
-  const t3 = TR.today(d, { sellRaw: 1, contractRecruits: 3, sellCats: { contract: true } });
-  if (t3.items.filter(x => x.category === 'contract').some(x => x.sell > 0)) problems.push('契约书凑不够 3 个 5 星时不该卖');
-  // 冷审 H4：手上没有顶档时，中档仍按 10、普通按 1 算（档位看表里全部契约书，不看有没有）
-  const dNoTop = { ...d, sell: d.sell.map(s => s.id === 5003 ? { ...s, owned: 0 } : s.id === 5002 ? { ...s, owned: 15 } : s) };
-  const tNoTop = TR.today(dNoTop, { sellRaw: 1, contractRecruits: 1, sellCats: { contract: true } });
-  const nt = id => tNoTop.items.find(x => x.id === id);
-  if (nt(5002)?.sell !== 5 || nt(5001)?.sell !== 45) problems.push(`没有顶档契约书、留 1 个 5 星时应留 10 本中档（卖 5 本中档 + 45 本普通），实际卖 ${[nt(5002)?.sell, nt(5001)?.sell]}`);
+  // 招募契约书永远不卖（12-22 主人）：两个开关都开、旧设置还留着「留够 0 个」也不列、不写进计划；插件同一条
+  if (t.items.some(x => x.category === 'contract') || 'contract' in TR.DEFAULT_SELL || TR.sellCatsOf({ sellRaw: 1, sellCats: { contract: true } }).contract) problems.push('招募契约书还在出售范围里');
+  if (TR.sellVerdict(d.sell.find(s => s.id === 5003), { sellRaw: 1, sellCats: { contract: true } }).sell) problems.push('出售日历把招募契约书标成会卖');
+  { const p = TR.plan({ sellCats: { contract: true, slime: true }, contractRecruits: 0 }); if ('contract' in p.sellCats || !p.sellCats.slime || 'contractRecruits' in p) problems.push('trade-plan 还带着契约书的出售设置'); }
+  { const cs = fs.readFileSync(path.join(ROOT, 'tools/TradeRunner.cs'), 'utf8'); if (!cs.includes('if (cat == "contract") return false;') || !cs.includes('if (line.Category == "contract") continue;')) problems.push('插件没挡住出售招募契约书'); }
+  // 今天已进账：按服务器日（北京 23:00 换天）取，按步骤从多到少
+  {
+    const book = { days: { '2026-12-22': { got: { sell: 100, map: 300, steal: 200 }, spent: 50 }, '2026-12-23': { got: { sell: 7 }, spent: 0 } } };
+    const a = TR.incomeToday(book, Date.parse('2026-12-22T22:59:00+08:00')), b = TR.incomeToday(book, Date.parse('2026-12-22T23:00:00+08:00')), c = TR.incomeToday(null);
+    if (a.total !== 600 || a.spent !== 50 || a.parts.map(p => p.name).join() !== '跑图,偷窃,出售' || b.total !== 7 || c.total !== 0) problems.push(`今天已进账算错：${JSON.stringify([a, b, c])}`);
+    // 今天收益：动作按物品 / 地图 / NPC 汇总，素材按出售日价估、买来的不算拿到的，中间夹着升星的偷窃算一段，没名字的进账留成合计
+    const at = m => Date.parse('2026-12-22T10:00:00+08:00') + m * 60e3;
+    const acts = [
+      { t: at(0), k: 'buy', name: '收藏一键买', cost: 40, items: { '5:8003': 4 } }, { t: at(1), k: 'cook', name: '物1', n: 2, potion: 14, items: { '5:9001': 2, '5:8001': -10 } },
+      { t: at(2), k: 'sell', name: '物1', id: '5:9001', cat: 'dish', rate: 120, n: 2, gold: 80 }, { t: at(3), k: 'sell', name: '物2', id: '5:8001', cat: 'ingredient', rate: 120, n: 1, gold: 20 },
+      { t: at(4), k: 'steal', name: '甲', gold: 150 }, { t: at(5), k: 'up', name: '乙', from: 'God', to: 'X', cost: 10 }, { t: at(6), k: 'steal', name: '甲', gold: 50, items: { '5:8001': 3 } },
+      { t: at(7), k: 'map', name: '郊外', pack: '剧情 1', gold: 100, absorb: 1, items: { '5:8001': 10, '8:7001': 5 } }, { t: at(8), k: 'map', name: '郊外', pack: '剧情 1', gold: 50, picked: 2 }, { t: at(9), k: 'map', name: '', gold: 150 }];
+    const x = TR.incomeReport({ days: { '2026-12-22': { got: { sell: 100, map: 300, steal: 200 }, spent: 50, acts } } }, d, at(60));
+    const bad = [];
+    if (x.net !== 550 || x.sources.map(q => q.key + q.gold).join() !== 'map300,steal200,sell100') bad.push('来源');
+    if (x.sold.length !== 2 || x.sold[0].gold !== 80 || !x.sold[0].dish || x.sold[1].dish) bad.push('卖了什么');
+    if (x.maps.length !== 1 || x.maps[0].gold !== 150 || x.maps[0].picked !== 2 || x.maps[0].value !== 10 * 60 + 5 * 12 || x.mapLoose !== 150) bad.push('跑图');
+    if (x.stolen.length !== 1 || x.stolen[0].n !== 2 || x.stolen[0].gold !== 200) bad.push('偷窃');
+    if (x.loot.find(q => q.key === '5:8001')?.n !== 13 || x.loot.some(q => ['5:8003', '5:9001'].includes(q.key))) bad.push('素材');
+    if (x.line.map(q => q.k).join() !== 'buy,cook,sell,steal,up,map' || x.line[3].n !== 2 || x.line[5].gold !== 300) bad.push('时间线');
+    if (TR.incomeReport(null, d).acts.length) bad.push('没有账本');
+    if (bad.length) problems.push(`今天收益汇总错：${bad.join('、')} ${JSON.stringify(x).slice(0, 600)}`);
+    const cs = ['TradeRunner', 'TradeGame', 'MapRun'].map(f => fs.readFileSync(path.join(ROOT, `tools/${f}.cs`), 'utf8')).join('');
+    const kinds = ['sell', 'cook', 'buy', 'steal', 'up', 'map', 'bargain'].filter(k => !cs.includes(`TradeAct("${k}"`));
+    if (kinds.length) problems.push(`插件没记这些动作：${kinds.join('、')}`);
+  }
   if (TR.calendar(d).length !== 1 || TR.calendar(d)[0].items.length !== 7) problems.push('出售日历分组错（不在价目表的行不该进日历）');
   const r = TR.recipes(d)[0];
   if (r?.income !== 1200 || r?.cost !== 200 || r?.profit !== 1000 || r?.makeable !== 2 || r?.free?.length !== 1) problems.push(`料理利润算错：${JSON.stringify([r?.income, r?.cost, r?.profit, r?.makeable, r?.free])}`);
+  // 天赋等级一律显示中文名（12-22 主人要的）；旧插件写的英文名显示前换掉；插件和终端叫法一致
+  {
+    const bad = [], names = ['初级', '进阶', '高手', '达人', '传说'];
+    if (TR.TALENT_LEVEL.slice(1).join() !== names.join()) bad.push(`等级名不对：${TR.TALENT_LEVEL}`);
+    if (TR.zhLevel('甲 Maestro → God') !== '甲 达人 → 传说') bad.push(`英文名没换掉：${TR.zhLevel('甲 Maestro → God')}`);
+    const t = TR.talents({ talents: [{ relevant: true, usable: true, classType: 7, best: 1, holders: [{ charId: 1, owned: true, level: 4, levelName: 'Maestro' }], levels: [{ level: 5, levelName: 'God' }] }] });
+    if (t.rows[0]?.bestHolder?.levelName !== '达人' || t.rows[0]?.next?.levelName !== '传说') bad.push('天赋体检表还是英文');
+    const cs = fs.readFileSync(path.join(ROOT, 'tools/TradeTalent.cs'), 'utf8');
+    if (names.some((n, i) => !cs.includes(`case ${i + 1}: return "${n}";`))) bad.push('插件的等级名和终端不一样');
+    for (const f of ['ui/view-trade.js', 'tools/TradeTalent.cs', 'tools/TradeRunner.cs', 'tools/AssistantUI.cs']) if (/["'`> ](Novice|Maestro)\b/.test(fs.readFileSync(path.join(ROOT, f), 'utf8'))) bad.push(`${f} 还有英文等级名`);
+    problems.push(...bad.map(x => `天赋等级：${x}`));
+  }
+  // 食谱页签：wiki 数据 59 张编号不重、来源认得出；有没有按插件名单 / 快照图鉴；没学会的不给它留素材
+  {
+    const W = require(path.join(ROOT, 'data', 'recipes.js')), bad = [];
+    const ways = { search: 1, story: 1, talent: 0, start: 0, meet: 1, '': 0 };
+    if (new Set(W.recipes.map(r => r.id)).size !== W.recipes.length || W.recipes.length < 59) bad.push(`recipes.js 编号重复或少了（${W.recipes.length} 张）`);
+    const odd = W.recipes.filter(r => !(r.way in ways) || (ways[r.way] && !(r.pack > 0)) || (r.cid && !r.way) || (r.way === 'meet' && !r.where) || /使用搜索|点击调查|第.章/.test(r.where));
+    if (odd.length) bad.push(`recipes.js 来源不对：${odd.map(r => r.id).join('、')}`);
+    const dish = (id, listed) => ({ ...S(id, 5, id, listed ? 'dish' : 'other', 100, 5, 101, 0), listed });
+    const rec = (id, more) => ({ id, name: `谱${id}`, result: `菜${id}`, resultId: id, resultCount: 1, talentLevel: id === 3 ? 5 : 1, materials: [{ type: 5, id: 8001, count: 1, owned: 800 }], ...more });
+    const base = { ...d, packs: [{ id: 1, name: '血骑士', tag: '剧情 1' }], sell: [dish(1, true), dish(2, true), dish(3, true), dish(4, false)] };
+    const wiki = { recipes: [{ id: 1, way: 'start', pack: 0, where: '' }, { id: 2, way: 'search', pack: 1, where: '酒馆' }, { id: 3, way: '', pack: 0, where: '' }, { id: 4, way: '', pack: 0, where: '' }] };
+    const snap = { loaded: true, categories: [{ key: 'cooking', missing: [{ refId: 2 }, { refId: 3 }] }] };
+    const names = gs => gs.map(g => `${g.name}:${g.items.map(r => r.id).join('+')}`).join(' ');
+    const a = TR.recipeBook({ ...base, recipes: [1, 2, 3, 4].map(id => rec(id)) }, wiki, snap);
+    if (a.source !== 'snapshot' || names(a.lack) !== '血骑士:2 来源没写:3' || names(a.have) !== '建号就有:1' || a.nNone !== 1) bad.push(`按快照分错：${names(a.lack)} / ${names(a.have)} / ${a.nNone}`);
+    const b = TR.recipeBook({ ...base, recipes: [rec(1, { learned: false }), rec(2, { learned: true }), rec(3, { learned: false, meet: { who: '甲', costume: '泳装', have: 4, need: 10 } }), rec(4, { learned: true })] }, wiki, snap);
+    if (b.source !== 'plugin' || names(b.lack) !== '格鲁菲餐厅:3 建号就有:1' || names(b.have) !== '血骑士:2 来源没写:4' || b.lack[0].items[0].have !== 4) bad.push(`按插件名单分错：${names(b.lack)} / ${names(b.have)}`);
+    if (TR.recipeBook({ ...base, recipes: [rec(1)] }, null, null).source !== '') bad.push('没有名单时不该说有没有');
+    const cook = learned => TR.cookAlloc({ ...d, recipes: d.recipes.map(r => ({ ...r, learned })) }, { cook: { on: true, buy: 0 } }).length;
+    if (cook(false) !== 0 || cook(true) !== 1 || cook(undefined) !== 1) bad.push(`没学会的食谱还在分素材：${cook(false)}/${cook(true)}/${cook(undefined)}`);
+    if (!fs.readFileSync(path.join(ROOT, 'tools/TradeRunner.cs'), 'utf8').includes('if (TradeData.RecipeLearned(row.Id) == false) continue;')) bad.push('插件给没学会的食谱留素材');
+    if (!fs.readFileSync(path.join(ROOT, 'ui/index.html'), 'utf8').includes('/data/recipes.js')) bad.push('页面没载入 recipes.js');
+    problems.push(...bad.map(x => `食谱：${x}`));
+  }
   if (TR.mapMaterials(d)[0]?.maps[0]?.items[0]?.acquire[0] !== '普通调查物') problems.push('各图材料没对上获取方式');
   // 吸收推荐（0.1.21）：缺盐（10 份要 10，有 2）→ 能出盐的卡带排前面；各图材料里吸收显示「吸收」
   const da = { ...d, absorbRewards: [{ packId: 1, mapId: 11, map: '郊外', normal: 3, hidden: 1, items: [{ type: 5, id: 8003, name: '盐', boxes: 2, count: 1 }] }, { packId: 2, mapId: 21, normal: 9, hidden: 0, items: [] }] };
@@ -1638,7 +1744,18 @@ guard('跑商', () => {
   }
   const sdDup = (sd.products ?? []).filter(p => p.id === 1).map(p => p.shop);
   if (sdDup.length !== 2 || !TR.buySheet(sd, { sellRaw: 1 }).lots.some(l => l.shop === 108 && l.product === 1)) problems.push(`样例里重复 Id 的商品被丢了：${JSON.stringify(sdDup)}`);
-  problems.length ? fail(`bd2-trade.js：${sample(problems)}`) : ok('出售日价、天赋体检、保留量、契约书三档、默认不卖资源类、日历、料理利润、各图材料、吸收推荐、跑商设置、采购单挑店都正确');
+  // 去不了的店不买不卖；今天买了几个：店读到过、没记录 = 0，店没读到 = 不知道（按没买过算但标出来）
+  {
+    const at108 = x => TR.buySheet(x, { sellRaw: 1 }).lots.filter(l => l.shop === 108 && l.product === 1);
+    const with108 = patch => { const x = JSON.parse(JSON.stringify(sd)); Object.assign(x.shops.find(s => s.id === 108), patch); x.products.filter(p => p.shop === 108).forEach(p => { p.bought = -1; p.buyMax = p.buyMax || 10; }); return x; };
+    if (at108(with108({ reach: false })).length) problems.push('去不了的店还排进了采购单');
+    if (at108(with108({ cached: true }))[0]?.unknown !== false) problems.push('店读到过、没有购买记录应当作今天没买过，不该标不知道');
+    if (at108(with108({ cached: false }))[0]?.unknown !== true) problems.push('店还没读到时应标出不知道今天买了几个');
+    const base = TR.today(d, { sellRaw: 1 }), it = base.items.find(i => i.sell > 0);
+    const shut = JSON.parse(JSON.stringify(d)); shut.shops = [...(shut.shops ?? []).filter(s => s.id !== it.highShop), { id: it.highShop, reach: false }];
+    if (TR.today(shut, { sellRaw: 1 }).items.some(i => i.highShop === it.highShop && i.sell > 0)) problems.push('去不了的店还算进了今天能卖');
+  }
+  problems.length ? fail(`bd2-trade.js：${sample(problems)}`) : ok('出售日价、去不了的店、已买数、天赋体检、保留量、契约书不卖、今天已进账、今天收益、食谱页签、默认不卖资源类、日历、料理利润、各图材料、吸收推荐、跑商设置、采购单挑店都正确');
   const real = path.join(ROOT, 'captures', 'account', 'trade-data.json');
   if (!fs.existsSync(real)) return info('还没有 trade-data.json（插件 0.1.20 进游戏登录后才写），跳过真实数据核对');
   const rd = JSON.parse(fs.readFileSync(real, 'utf8'));
@@ -1647,7 +1764,7 @@ guard('跑商', () => {
     const off = TR.today(d, { sellCats: { contract: true, 'gear-mat': true }, contractRecruits: 0 });
     const rawIn = off.items.filter(i => i.category !== 'dish');
     if (rawIn.length || off.shops.some(g => g.items.some(i => i.category !== 'dish'))) problems.push(`原材料开关关着，出售列表里还有原材料：${rawIn.map(i => i.name).join('、')}`);
-    const on = TR.today(d, { sellRaw: 1, sellCats: { contract: true }, contractRecruits: 0 });
+    const on = TR.today(d, { sellRaw: 1 });
     if (!on.items.some(i => i.category !== 'dish' && i.sell > 0)) problems.push('原材料开关打开后应能卖原材料');
     if (TR.buySheet(sd, {}).lots.some(l => l.shop === 108 && l.product === 1)) problems.push('原材料开关关着，采购单不该再为高价转卖买素材');
     const pl = TR.plan({});
@@ -1755,7 +1872,7 @@ try {
     const t = net(() => ({}), () => ({}), { relayed: { 'www.gamekee.com': '连接超时' } }); await t.gk(W);
     check('前一步已确认直连不通就直接中转', t.seen, ['中转']);
   }
-  for (const f of ['guide-crawl.mjs', 'guide-axes.mjs', 'panel-crawl.mjs']) {
+  for (const f of ['guide-crawl.mjs', 'guide-axes.mjs', 'panel-crawl.mjs', 'recipe-crawl.mjs']) {
     const code = fs.readFileSync(path.join(tools, f), 'utf8');
     if (!/import \{ gkFetch \} from '\.\/gk-fetch\.mjs'/.test(code) || /(?<![\w.])fetch\(/.test(code)) problems.push(`${f} 没有统一用 gk-fetch.mjs 的 gkFetch`);
   }
@@ -1856,8 +1973,8 @@ head('页面空转');
   problems.length ? fail(`页面空转：${sample(problems)}`) : ok(`${files.length} 个页面第一次读取时再重画都不会空转`);
 }
 
-// ---------- 跑商入口隐藏（0.2.1 起：源码开着供本机调试，发布包由 package-release.ps1 改成 false；这里按发布版文本实测侧栏、总览、日常不显示入口，#trade 回总览） ----------
-head('跑商入口隐藏');
+// ---------- 跑商入口（0.3.0 起发布版也开放，标「测试中」；TRADE_ENABLED 改成 false 仍要能整个藏起来，下面用假页面实测） ----------
+head('跑商入口');
 try {
   const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
   const appJs = read('ui', 'app.js');
@@ -1869,11 +1986,21 @@ try {
   const problems = [];
   const ON = 'const TRADE_ENABLED = true;';
   if (appJs.split(ON).length !== 2 || !/TRADE_ENABLED/.test(appJs.match(/const App = \{([\s\S]*?)\};/)?.[1] ?? ''))
-    problems.push('ui/app.js 里应恰好有一行「const TRADE_ENABLED = true;」（源码开着，发布包脚本靠这一行关）并挂到 App');
+    problems.push('ui/app.js 里应恰好有一行「const TRADE_ENABLED = true;」并挂到 App');
   const pkg = read('tools', 'package-release.ps1');
-  if (!pkg.includes("'const TRADE_ENABLED = true;'") || !pkg.includes("'const TRADE_ENABLED = false;'")) problems.push('tools/package-release.ps1 没有在发布副本里把 TRADE_ENABLED 改成 false');
+  if (/TRADE_ENABLED/.test(pkg)) problems.push('tools/package-release.ps1 还在发布包里关跑商入口');
   if (!/snapshot\.ps1'\) -Action Build -Release/.test(pkg) || !/captures\\build\\release\\AccountSnapshot\.dll/.test(pkg)) problems.push('tools/package-release.ps1 没有用 -Release 编译插件或没取 release 目录的 DLL');
-  if (!/#if RELEASE\s+internal const bool TradeEnabled = false;\s+#else\s+internal const bool TradeEnabled = true;\s+#endif/.test(read('tools', 'AssistantUI.cs'))) problems.push('tools/AssistantUI.cs 的 TradeEnabled 应为 #if RELEASE false / #else true');
+  if (!/internal const bool TradeEnabled = true;/.test(read('tools', 'AssistantUI.cs'))) problems.push('tools/AssistantUI.cs 的 TradeEnabled 应为 true');
+  if (!/<h1>跑商 <span class="tag warn"[^>]*>测试中<\/span>/.test(tradeJs) || !/Heading\("跑商（测试中）"\)/.test(read('tools', 'TradeRunner.cs'))) problems.push('终端跑商页或 F10 跑商页没标「测试中」');
+  if (!/DailyDefaultOffIds = \{[^}]*"trade"/.test(read('tools', 'DailyTasks.cs'))) problems.push('一键日常里的跑商应默认关');
+  const fresh = createRequire(import.meta.url)('../bd2-trade.js').plan({});
+  const autoOn = ['cook', 'absorb', 'steal', 'buy', 'loop', 'map'].filter(k => fresh[k].on);
+  if (autoOn.length || fresh.sellRaw) problems.push(`没设置过的新玩家不该默认打开：${[...autoOn, fresh.sellRaw ? 'sellRaw' : ''].filter(Boolean).join('、')}`);
+  // 页面直接引用的图片要在、而且没被 .gitignore 挡住（挡住就进不了发布包，玩家看到裂图）
+  for (const [, src] of html.matchAll(/<img[^>]*\ssrc="\/([^"]+)"/g)) {
+    if (!fs.existsSync(path.join(ROOT, src))) problems.push(`ui/index.html 引用的 ${src} 不存在`);
+    else if (fs.existsSync(path.join(ROOT, '.git')) && spawnSync('git', ['check-ignore', '-q', src], { cwd: ROOT, windowsHide: true }).status === 0) problems.push(`ui/index.html 引用的 ${src} 被 .gitignore 挡住，进不了发布包`);
+  }
   if (!/\/define:RELEASE/.test(read('tools', 'snapshot.ps1'))) problems.push('tools/snapshot.ps1 缺少 -Release 的 /define:RELEASE');
   const releaseAppJs = appJs.replace(ON, 'const TRADE_ENABLED = false;');
   const navLink = html.match(/<a[^>]*data-view="trade"[^>]*>/)?.[0] ?? '';
@@ -1927,17 +2054,82 @@ try {
   if (sandbox.App.views.trade) problems.push('TRADE_ENABLED=false 时不应注册 App.views.trade');
   if (sandbox.App.view !== 'home') problems.push(`#trade 应回到 home，实际进了 ${sandbox.App.view}`);
   sandbox.App.snapshot = { capturedAt: '2026-12-20T00:00:00Z', characters: [], costumes: [], gear: [], characterCount: 0, costumeCount: 0, gearCount: 0, resources: { balances: {} } };
-  sandbox.App.analysis = { counts: { gear: 0, mismatch: 0, mismatchDefault: 0, locked: 0, lockSuggest: 0 }, carry: [], lockSuggest: [], wash: [], washBudget: { spend: 0, crystals: 0 }, tier: { why: '—', rice: 0 }, doom: null };
+  sandbox.App.analysis = { counts: { gear: 0, mismatch: 0, mismatchDefault: 0, locked: 0, lockSuggest: 0 }, carry: [], lockSuggest: [], wash: [], washBudget: { spend: 0, crystals: 0 }, tier: { why: '—' }, doom: null };
+  sandbox.App.error = '';   // 假环境没有快照，start() 会留下「还没有账号快照」；不清掉两页都只画这一句，下面等于没查
   sandbox.App.dirty.add('home');
   sandbox.App.render();
+  if (!/资源与抽取/.test(views.get('home').innerHTML)) problems.push('总览没画出内容，这项检查等于没查');
   if (/跑商|跑图|#trade|data-view="trade"/.test(views.get('home').innerHTML)) problems.push('总览渲染结果里出现了跑商入口');
   sandbox.App.status = { plugin: { state: 'on', name: 'test' }, daily: { running: false, tasks: [{ id: 'customer', name: '常客', ready: true, enabled: true }, { id: 'trade', name: '跑商', ready: true, enabled: false }] } };
   sandbox.App.view = 'daily';
   sandbox.App.dirty.add('daily');
   sandbox.App.render();
+  if (!/data-row="customer"/.test(views.get('daily').innerHTML)) problems.push('日常页没画出清单，这项检查等于没查');
   if (/data-row="trade"|>跑商</.test(views.get('daily').innerHTML)) problems.push('日常页渲染结果里还列出了跑商项');
-  problems.length ? fail(`跑商入口隐藏：${sample(problems)}`) : ok('源码跑商开着（本机调试）；发布包脚本会关掉，按发布版文本实测侧栏、总览和日常都没有可见跑商入口，#trade 回到总览');
-} catch (error) { fail(`跑商入口隐藏：检查没跑完：${error.message}`); }
+  // 黄金竞技场：关着在清单最后、不占选项；开着跟在镜中之战后面（与助手 ApplyDailyOrder 同一规则）
+  const arenaRows = on => {
+    sandbox.App.status = { plugin: { state: 'on', name: 'test' }, daily: { running: false, tasks: [['colosseumauto', on], ['pvpauto', true], ['customer', true], ['remain', true]].map(([id, enabled]) => ({ id, name: id, ready: true, enabled })) } };
+    sandbox.App.dirty.add('daily');
+    sandbox.App.render();
+    const html = views.get('daily').innerHTML;
+    return { rows: [...html.matchAll(/data-row="([^"]+)"/g)].map(m => m[1]).join(','), option: /colosseumMode/.test(html) };
+  };
+  const arenaOff = arenaRows(false), arenaOn = arenaRows(true);
+  if (arenaOff.rows !== 'pvpauto,customer,remain,colosseumauto' || arenaOff.option) problems.push(`黄金竞技场关着时应在最后且不占选项，实际 ${arenaOff.rows}，选项 ${arenaOff.option}`);
+  if (arenaOn.rows !== 'pvpauto,colosseumauto,customer,remain' || !arenaOn.option) problems.push(`黄金竞技场开着时应跟在镜中之战后面，实际 ${arenaOn.rows}，选项 ${arenaOn.option}`);
+  problems.length ? fail(`跑商入口：${sample(problems)}`) : ok('跑商入口：发布版也开放、标「测试中」，新玩家默认不买不偷不跑图；开关改成 false 时侧栏、总览、日常都不显示入口');
+} catch (error) { fail(`跑商入口：检查没跑完：${error.message}`); }
+
+// ---------- 分解档位、跑商确认窗 ----------
+try {
+  const problems = [];
+  const AI = require('../bd2-gearai.js');
+  const tierOf = (gold, talent, rice, extra = {}) => AI.resourceTier({ resources: { balances: { 金币: gold, 天赋神药: talent, 免费米饭: rice } } }, { ...AI.DEFAULTS, ...extra }).tier;
+  const cases = [
+    ['金币够、没米饭', tierOf(3e8, 2e6, 0), 'rich'], ['金币够、米饭满', tierOf(3e8, 2e6, 30000), 'rich'], ['金币够、缺神药', tierOf(3e8, 0, 0), 'rich'],
+    ['缺金币、米饭满', tierOf(1e6, 2e6, 30000), 'gold'], ['两样都缺', tierOf(1e6, 1e3, 30000), 'poor'], ['自己把线调高', tierOf(3e8, 2e6, 0, { goldLow: 5e8 }), 'gold'],
+  ];
+  for (const [name, got, want] of cases) if (got !== want) problems.push(`${name}：应为 ${want}，实际 ${got}`);
+  if ('riceFull' in AI.DEFAULTS) problems.push('米饭线还在默认设置里');
+  problems.length ? fail(`分解档位：${sample(problems)}`) : ok(`分解档位：${cases.length} 种余额都对，米饭不影响，两条线能自己改`);
+} catch (error) { fail(`分解档位：检查没跑完：${error.message}`); }
+try {
+  const problems = [];
+  const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const game = read('tools/TradeGame.cs'), runner = read('tools/TradeRunner.cs');
+  const tick = game.slice(game.indexOf('void TradePopupTick()'), game.indexOf('IEnumerator TradePopupWait()'));
+  if (!/TradePopupTick\(\);/.test(runner)) problems.push('TickTrade 没调 TradePopupTick');
+  if (!/TradePopupReset\(\);/.test(runner)) problems.push('开始一轮时没清确认窗记录');
+  const cancel = tick.indexOf('OnClickUI(cancel.gameObject)'), okAt = tick.indexOf('OnClickUI(ok.gameObject)');
+  if (cancel < 0 || okAt < 0 || cancel > okAt) problems.push('有「取消」的窗必须先按「取消」');
+  if (!/if \(priced \|\| !TradeShown\(ok\)\) CraftCloseUi\(popup\); else popup\.OnClickUI\(ok\.gameObject\)/.test(tick)) problems.push('标了价格的窗可能会按到「确定」');
+  const byName = ['DailyCraft', 'TradeGame', 'TradeRunner', 'MapRun', 'SoulAuto'].filter(f => /(?:CraftUi|Open)<MessagePopupUI>/.test(read(`tools/${f}.cs`).replace(/^\s*\/\/.*$/gm, '')));
+  if (byName.length) problems.push(`${byName.join('、')} 还在按类名找确认窗，永远找不到（要用 ConfirmPopup）`);
+  if (/CraftErrorPopupSeen\(/.test(game + runner + read('tools/MapRun.cs'))) problems.push('跑商还在把确认窗当错误窗整轮停');
+  problems.length ? fail(`跑商确认窗：${sample(problems)}`) : ok('跑商确认窗：每帧处理，能取消的按「取消」，标了价格的绝不按「确定」');
+} catch (error) { fail(`跑商确认窗：检查没跑完：${error.message}`); }
+
+// ---------- 断线就全部停下，窗留给玩家按（主人 12-23） ----------
+try {
+  const problems = [];
+  const src = Object.fromEntries(fs.readdirSync(path.join(ROOT, 'tools')).filter(f => f.endsWith('.cs')).map(f => [f, fs.readFileSync(path.join(ROOT, 'tools', f), 'utf8').replace(/\/\/[^"\r\n]*$/gm, '')]));
+  const need = [
+    ['GearAssistant.cs', /TickNetLost\(data\);\s*bool ready = data && !NetLost\(\);/, '断线窗开着时 gameReady 没变成 false'],
+    ['GearAssistant.cs', /InitNetLost\(\);/, '没装断线窗的旁观'],
+    ['GearAssistant.cs', /if \(!ready\)\s*\{\s*string why = NetWhy\(\);\s*TradeAbort\(why\);\s*if \(opsMode != 0\) OpsFinish\([^;]+;\s*if \(sendQueue != null\) Finish\([^;]+;\s*if \(doomQueue != null\) DoomFinish\(/, '断线时跑商 / 一键升级 / 穿戴 / 末日之书没一起停'],
+    ['DailyRunner.cs', /if \(NetLost\(\)\) return NetWhy\(\);\s*if \(!gameReady\) return/, '一键日常断线时不停'],
+    ['DailyBattle.cs', /if \(!gameReady\) \{ lost = /, '后台战斗断线时不停'],
+    ['SoulAuto.cs', /if \(!self\.gameReady\) return NetWhy\(\)/, '魂之盘断线时不停'],
+    ['DailyCraft.cs', /yield return top\.Current;\s*if \(!gameReady\)\s*\{[^}]*CraftEnd\(/, '制作断线时不停'],
+    ['TradeGame.cs', /if \(!gameReady\) throw new TradeFail\(what/, '跑商 / 跑图断线时不停'],
+    ['TradeGame.cs', /if \(!gameReady \|\| NetLost\(\)\) throw new TradeFail\("进卡带前"[^\r\n]*\s*TradeSay\("进卡带 "/, '断线窗开着还会切换卡带'],
+    ['FishingAssistant.cs', /if \(active && GearAssistant\.NetLost\(\)\) Stop\(/, '自动钓鱼断线时不停'],
+  ];
+  for (const [f, re, why] of need) if (!re.test(src[f] ?? '')) problems.push(`${why}（${f}）`);
+  for (const [f, text] of Object.entries(src)) if (f !== 'TradeTest.cs' && f !== 'NetLost.cs' && /LostPopup\(\)/.test(text)) problems.push(`${f} 会碰断线窗，窗要留给玩家按`);
+  if (/OnClickUI/.test(src['NetLost.cs'] ?? 'OnClickUI')) problems.push('NetLost.cs 会按断线窗的按钮');
+  problems.length ? fail(`断线就停：${sample(problems)}`) : ok('断线就停：日常、后台战斗、魂之盘、制作、升级、穿戴、钓鱼、跑商跑图都停，断线窗留给玩家按');
+} catch (error) { fail(`断线就停：检查没跑完：${error.message}`); }
 
 // ---------- 汇总 ----------
 const count = level => results.filter(r => r.level === level).length;

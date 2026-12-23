@@ -39,17 +39,18 @@ The name comes from Glupy (格鲁菲), as in the in-game Glupy Diner.
 | Teams (配队) | Picks team setups from community guides (judged by SP / CD), one-click gear for a setup, turn-by-turn tactics guide, PvP attack / defense / gear |
 | Growth (养成) | One-click upgrade / refine / dismantle lists (dismantling is confirmed again in game), lock suggestions, sub-stat rerolls |
 | Book of Doom (末日之书) | Gear sets with one-click equip, crafting list (can sync to the F10 assistant to craft), lineup suggestions |
+| Trade runs (跑商, in testing) | Sell-day calendar, what to sell today, dish profits, recipes, today's income; automated trade runs (haggle and buy ingredients, absorb, cook, sell, steal) and map runs. Mostly off by default, see [Trade and map runs](#trade-and-map-runs-in-testing) |
 | Soul Wager (魂之盘) | Auto play: clears the current season's remaining gates in order, plays one chosen gate, or replays the whole season, including shopping, upgrades, placement and starting battles; off by default and only runs after you press start, see [Soul Wager auto play](#soul-wager-auto-play). Battle log: result, remaining HP and shop statistics of every battle (the ones you play yourself too) |
 | Gear analysis (装备分析) | Scores gear against the community wiki's "graduation" panels |
 | Costumes (服装) | Upgrade levels: each costume's SP / CD per level, cost-cut levels and potential, with your current +N from the game snapshot next to the wiki's recommended minimum / graduation level; pull plan: how many copies are still missing, ordered by the wiki's pull tags and tiers; C settings: mark which costumes count as damage dealers, team and gear logic follow it |
-| Collection / Pull history | Collection progress; rainbow-pull timeline and current banner analysis |
+| Collection / Pull history | Collection progress, filling gear collection gaps (missing gear that can be crafted is synced to the F10 assistant, which stops once collected); rainbow-pull timeline and current banner analysis |
 | Mod settings (MOD 设置) | Edits BepInEx plugin configs with Chinese labels (applied on next game start) |
 | Settings (设置) | Three UI themes, image / video backgrounds, whether to start the game when the terminal opens (off by default), auto update & in-game assistant options, gear analysis settings, art cache |
 | Feedback (问题反馈) | Record a problem, pack the logs (user name etc. removed) and open a prefilled GitHub issue in one click; see [Reporting a problem](#reporting-a-problem) |
 
 **In-game assistant plugin `AccountSnapshot.dll`** (a BepInEx 5 plugin)
 
-- **F10** assistant panel: overview / daily / growth / equip / teams / battle / fishing
+- **F10** assistant panel: overview / daily / growth / equip / teams / battle / fishing / trade
 - **F7** one-click daily routine: rewards, missions, mail, event exchanges, free shop items, in order
 - **F11** auto fishing
 - Account snapshots: reads characters, costumes, gear and resources for the terminal (read-only)
@@ -188,9 +189,23 @@ Manually:
 ## Everyday use
 
 - With both open, the terminal asks the plugin to refresh the snapshot whenever you switch to the terminal window; you can also click "⟳ 手动快照" (manual snapshot) in the status bar.
-- The terminal's one-click buttons only sync plans to the in-game assistant. Anything that changes game data (equipping, upgrading, dismantling…) needs one more click in the F10 panel or a confirmation dialog in game (except the daily routine and Soul Wager auto play, which start right away). **Dismantling cannot be undone; check the list before confirming.**
+- The terminal's one-click buttons only sync plans to the in-game assistant. Anything that changes game data (equipping, upgrading, dismantling…) needs one more click in the F10 panel or a confirmation dialog in game (except the daily routine, trade / map runs and Soul Wager auto play, which start right away). **Dismantling cannot be undone; check the list before confirming.**
 - One-click daily: press **F7** in game, or start it from the F10 "日常" tab or the terminal's Daily page.
 - Plugin options can be changed on the terminal's Mod settings page; they apply on the next game start.
+- When the game loses its connection and shows a "restart the game" window, every automated routine stops at once and the window is left for you. Nothing resumes by itself after you log in again; press start when you want it.
+
+### Trade and map runs (in testing)
+
+Both are still being tested and have only run on the author's own account so far. Watch the first run to the end, press "停止" (stop) if something looks wrong, and report it from the Feedback page.
+
+- **Starting**: log in, stand on a map where you can walk, then press "开始跑商" on the terminal's 跑商 page or the same button in game under **F10** → "跑商". For the first minute or two after login the assistant reads the maps of each pack; starting after that gives better results.
+- **On by default**: selling cooked dishes on their sell day, and "天赋熟练度满了自动升级" (upgrading a talent once its proficiency is full, which costs gold and talent books; turn it off on the same page). Haggling and buying ingredients, absorbing, cooking, stealing, repeated haggling and map runs have to be switched on by you; the trade item in the daily routine is off as well.
+- **Map runs**: picks maps by the chests and ingredients still left this week, walks there, opens chests, picks up gathering spots and field items and activates waypoints, using the research, absorb, speed-up, summon and overwhelm talents. The number of maps per day follows the characters you own and the uses left, and you can set a limit. Each chest is available once per week.
+- **What it spends**: gold and 天赋神药 (talent potions), both with a minimum you can set. It never touches diamonds and never pulls.
+- **What it never sells**: recruitment contracts. Ingredients and other raw materials are not sold unless you turn that on.
+- **Confirmation windows**: it presses "Cancel" when there is one and skips that item; it never presses OK on a window that shows a price.
+- **Packs it cannot enter**: packs that are locked or whose story is unfinished are skipped.
+- **Stopping**: press "停止" in the terminal or in F10; it finishes the current action first. A normal run ends at 奇幻广场 (pack 3009).
 
 ### Soul Wager auto play
 

@@ -97,6 +97,8 @@
   function craftStatusSec() {
     const s = cstat;
     if (!s || s.kind !== 'craft-status') return '';
+    // 助手手上是「珍藏集 → 补装备图鉴」的计划：进度在那一页看，在这里同步会换成锻造清单
+    if (s.mode === 'codex') return sec('制作进度', '', '<p class="doom-state">游戏里现在是<a href="#collection/craft">补装备图鉴</a>的计划；在这里同步会换成锻造清单。</p>');
     const items = Array.isArray(s.items) ? s.items : [];
     const log = Array.isArray(s.log) ? s.log.slice(-10).reverse() : [];
     const state = s.running ? '<span class="tag info">进行中</span>' : `<span class="tag ${s.level === 2 ? 'bad' : s.level === 1 ? 'warn' : ''}">${esc(s.message || '未在制作')}</span>`;
@@ -111,6 +113,7 @@
   async function pushCraft() {
     const a = App.analysis;
     if (!a) return App.toast('还没有分析结果');
+    if (await App.staleBlock('同步锻造清单')) return;
     const p = craftPlan(a);
     const items = p.rows.filter(r => r.crafts > 0 && Number.isFinite(r.crafts)).map(r => ({ recipeId: r.recipe.id, name: r.name, grade: r.grade, slot: r.slot, crafts: r.crafts }));
     if (!items.length) return App.toast('没有要做的锻造');
@@ -118,7 +121,7 @@
       const body = { kind: 'craft-plan', createdAt: new Date().toISOString(), basis: p.basis, items };
       const reply = await fetch('/api/craft-plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
       if (!reply.ok) throw new Error(reply.error);
-      App.store.craftPushed = body.createdAt;
+      App.store.craftPushed = body.createdAt; App.store.craftMode = 'plan';
       App.saveStore();
       App.toast('已同步：进游戏在 F10「养成」页点「开始制作」');
       App.dirty.add('doom'); App.keepScroll = true; App.render();
@@ -132,7 +135,7 @@
     const basisCtl = `<div class="fgroup"><header><h3>计算口径</h3><small>改了立刻重算</small></header>
         <div class="frow"><div class="f-label">次数按</div><div class="f-ctl">${seg('craft-basis', ui.basis, Object.entries(Craft.BASIS))}</div></div>
         <div class="frow"><div class="f-label">末日空格补位用</div><div class="f-ctl">${seg('craft-fill', ui.fillGrade, [[3, 'SR'], [4, 'UR']])}</div></div></div>`;
-    const cpushed = App.store.craftPushed;
+    const cpushed = App.store.craftMode === 'codex' ? '' : App.store.craftPushed;
     const pushItems = p.rows.filter(r => r.crafts > 0 && Number.isFinite(r.crafts));
     const actions = `<button class="btn primary" data-act="craft-push" ${pushItems.length ? '' : 'disabled title="没有要做的锻造"'}>${cpushed ? '重新同步给 F10 助手制作' : '同步给 F10 助手制作'}</button>`;
     const sub = cpushed ? `已于 ${h.when(cpushed)}同步；F10 助手按计划逐个点游戏制作界面的「制作」，材料不够就停。` : '珍藏集缺口 + 末日空格，算每件装备至少搓几次，材料对比库存。';

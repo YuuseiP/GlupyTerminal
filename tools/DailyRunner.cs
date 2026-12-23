@@ -34,6 +34,7 @@ public sealed partial class GearAssistant
     static bool netCollect;              // 收集中：armed 期间发出的请求进 netAllSent，之后游戏自己接着发的进 netAllExtra（只记日志）
     static readonly List<string> netAllSent = new List<string>();
     static readonly List<string> netAllExtra = new List<string>();
+    static readonly List<string> netAllExtraErrors = new List<string>();   // 游戏自己接着发的请求里被服务器拒绝的（游戏会弹报错窗），只记日志
     static readonly Dictionary<string, NetReply> netAllReplies = new Dictionary<string, NetReply>();
     static float netAllLastExtra;
     static readonly List<string> netTrace = new List<string>();
@@ -118,6 +119,7 @@ public sealed partial class GearAssistant
             if (netRecord) NetTrace("← " + kind + (error > 0 ? " 错误 " + error : ""));
             if (netWaitKind != null && kind == netWaitKind && netReply == null)
                 netReply = new NetReply { Kind = kind, Error = error, Data = data, Ok = ok && error <= 0 };
+            if (netCollect && error > 0 && !netAllSent.Contains(kind)) netAllExtraErrors.Add(kind + "（错误 " + error + "）");
             if (netCollect && netAllSent.Contains(kind) && !netAllReplies.ContainsKey(kind))
                 netAllReplies[kind] = new NetReply { Kind = kind, Error = error, Data = data, Ok = ok && error <= 0 };
         }
@@ -306,6 +308,15 @@ public sealed partial class GearAssistant
         var saved = dailyOrder ?? new List<string>();
         var defaults = dailyDefaultIds ?? new string[0];
         var sorted = dailyTasks.OrderBy(task => DailyOrderRank(task.Id, saved, defaults)).ToList();
+        // 黄金竞技场（主人 12-22「隐藏或者排到最下面」）：关着沉到清单最后；开着固定跟在镜中之战后面做——
+        // 不能真的最后才打，它在后台打的场数要赶在领任务奖励之前算进去。终端 view-daily.js orderTasks 同一规则
+        var arena = sorted.FirstOrDefault(task => task.Id == "colosseumauto");
+        if (arena != null)
+        {
+            sorted.Remove(arena);
+            int mirror = arena.Enabled ? sorted.FindIndex(task => task.Id == "pvpauto") : -1;
+            sorted.Insert(mirror >= 0 ? mirror + 1 : sorted.Count, arena);
+        }
         dailyTasks.Clear();
         dailyTasks.AddRange(sorted);
     }
@@ -338,6 +349,7 @@ public sealed partial class GearAssistant
     string DailyBlock()
     {
         if (dailyHook != "") return dailyHook;
+        if (NetLost()) return NetWhy();   // 断线窗开着（NetLost.cs）
         if (!gameReady) return "游戏数据没载入（断线或在标题画面）";
         // 「正在战斗」= BattlePlayManager 在（进镜中之战 / 竞技场界面也会激活它，12-06 实机误判过）。
         // 0.0.5 之后后台战斗交给单独的协程（DailyBattle.cs BgJobDriver），它不看这一条；
@@ -661,7 +673,7 @@ public sealed partial class GearAssistant
             yield break;
         }
         float start = Time.realtimeSinceStartup;
-        while (netReply == null && Time.realtimeSinceStartup - start < 20f) yield return null;
+        while (netReply == null && NetWaiting(start)) yield return null;
         result.Reply = netReply;
         netWaitKind = null;
         netReply = null;
@@ -697,7 +709,7 @@ public sealed partial class GearAssistant
         float gap = 0.6f - (Time.realtimeSinceStartup - dailyLastSend);
         if (gap > 0f) yield return new WaitForSecondsRealtime(gap);
         netLockOwner = owner;
-        netAllSent.Clear(); netAllExtra.Clear(); netAllReplies.Clear();
+        netAllSent.Clear(); netAllExtra.Clear(); netAllExtraErrors.Clear(); netAllReplies.Clear();
         netAllLastExtra = 0f;
         netReply = null; netWaitKind = null; netSentKind = null; netSentBare = false;
         netCollect = true;
@@ -708,7 +720,7 @@ public sealed partial class GearAssistant
         dailyAllSent = new List<string>(netAllSent);
         DailyLog(task.Name + "：" + what + "——游戏发了 " + (dailyAllSent.Count == 0 ? "0 个请求（条件不满足）" : dailyAllSent.Count + " 个：" + string.Join("、", dailyAllSent.ToArray())));
         float start = Time.realtimeSinceStartup;
-        while (dailyAllSent.Count > 0 && netAllReplies.Count < dailyAllSent.Count && Time.realtimeSinceStartup - start < 20f) yield return null;
+        while (dailyAllSent.Count > 0 && netAllReplies.Count < dailyAllSent.Count && NetWaiting(start)) yield return null;
         float settle = Time.realtimeSinceStartup;
         while (Time.realtimeSinceStartup - settle < 8f)
         {
@@ -727,6 +739,7 @@ public sealed partial class GearAssistant
             else DailyLog(task.Name + "：" + kind + "——" + (reply.Ok ? "成功" : "服务器拒绝（错误 " + reply.Error + "）"));
         }
         if (dailyAllExtra.Count > 0) DailyLog(task.Name + "：游戏随后自己又发了 " + dailyAllExtra.Count + " 个请求：" + string.Join("、", dailyAllExtra.ToArray()));
+        if (netAllExtraErrors.Count > 0) DailyLog(task.Name + "：其中被服务器拒绝的（游戏会弹报错窗）：" + string.Join("、", netAllExtraErrors.ToArray()));
     }
 
     // 游戏发送函数：类名 + 方法名 + 参数个数唯一确定（混淆名，游戏更新后要重新核对）
@@ -899,10 +912,29 @@ public sealed partial class GearAssistant
         return o;
     }
 
+    // 一键日常期间弹出来的「获得奖励」窗（只展示、点画面就关）：亮 2 秒后替玩家关掉，不然会一直挡着画面（12-23 实机，挡了一分多钟）。
+    // 开始之前就开着的不动；制作、跑商自己会看这个窗、自己关，那时不管
+    float nextRewardLook, rewardShownAt = -1f;
+    bool rewardMine = true;
+    void TickDailyReward()
+    {
+        if (Time.realtimeSinceStartup < nextRewardLook) return;
+        nextRewardLook = Time.realtimeSinceStartup + 0.25f;
+        var popup = CraftUi<ItemGetPopupUI>(true);
+        if (popup == null) { rewardShownAt = -1f; rewardMine = true; return; }
+        if (!dailyRunning && rewardShownAt < 0f) { rewardMine = false; return; }   // 日常期间弹的、刚好日常结束了：照样关
+        if (!rewardMine || craftWatch || craftRunning || tradeRunning) return;
+        if (rewardShownAt < 0f) { rewardShownAt = Time.realtimeSinceStartup; return; }
+        if (Time.realtimeSinceStartup - rewardShownAt < 2f) return;
+        CraftCloseUi(popup);
+        rewardShownAt = -1f;
+    }
+
     // 每帧：读终端文件（3 秒一次，跟着计划轮询）、写状态（运行中 1 秒一次，平时 5 秒一次）
     void TickDaily()
     {
         TickDailyWatch();
+        TickDailyReward();
         if (Time.realtimeSinceStartup >= nextDailyStatus)
         {
             nextDailyStatus = Time.realtimeSinceStartup + (dailyRunning || BgAny() ? 1f : 5f);
@@ -931,7 +963,7 @@ public sealed partial class GearAssistant
         GUI.enabled = !dailyRunning;
         bool on = GUILayout.Toggle(task.Enabled, task.Enabled ? "开" : "关", sSwitch ?? GUI.skin.button);
         GUI.enabled = true;
-        if (on != task.Enabled) { task.Enabled = on; SaveDailyToggle(task); }
+        if (on != task.Enabled) { task.Enabled = on; SaveDailyToggle(task); if (task.Id == "colosseumauto") ApplyDailyOrder(); }
         string name = task.Enabled ? task.Name : "<color=#a0a6b0>" + task.Name + "</color>";
         if (task.Spends) name += "  <size=11><color=#e6b450>" + (task.Id == "craftweekly" ? "花材料" : task.Id == "trade" ? "卖物品 / 花天赋神药和金币" : "花行动力 / 门票") + "</color></size>";
         GUILayout.Label(name, sItemName ?? GUI.skin.label, GUILayout.Width(nameW));
@@ -1136,6 +1168,9 @@ public sealed partial class GearAssistant
             GUILayout.Label("名单在格鲁菲终端「日常」页「好感」卡片：按「还能涨 / 要觉醒角色 / 要服装潜能全开 / 已满级」分开列出。", Colored(CMuted, false));
         });
         DrawGachaCard();
+#if !RELEASE
+        if (demoSoulFocus && Event.current.type == EventType.Repaint) { demoSoulFocus = false; scroll.y = GUILayoutUtility.GetLastRect().yMax; }   // 录演示：翻到魂之盘卡片（TradeRunner.cs DemoPanel）
+#endif
         DrawSoulAutoCard();   // 魂之盘自动打（SoulAuto.cs，助手 0.1.5；本机没有决策程序时不显示）
         DrawSoulCard();   // 魂之盘记录（SoulWager.cs，助手 0.1.4）
         if (dailyRecent.Count > 0)

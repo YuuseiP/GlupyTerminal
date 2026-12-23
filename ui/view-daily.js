@@ -216,14 +216,25 @@
   // 页面先按它排、不等助手回报；没列进 order 的（助手新加的项，如隐藏的「自动打补打」）跟在助手清单里它前面最近一个已列出的项后面，
   // 与助手 ApplyDailyOrder 相同（以前一律接在最后，拖一次顺序就把它存到「今天还剩」后面了）
   function orderTasks(list) {
-    if (!planOrder) return list;
+    if (!planOrder) return placeArena(list);
     const rank = new Map(planOrder.map((id, i) => [id, i]));
     let prev = -1;
-    return list.map((t, i) => {
+    return placeArena(list.map((t, i) => {
       const k = rank.has(t.id) ? rank.get(t.id) : prev + 0.5 + i * 1e-4;
       if (rank.has(t.id)) prev = k;
       return { t, k };
-    }).sort((a, b) => a.k - b.k).map(x => x.t);
+    }).sort((a, b) => a.k - b.k).map(x => x.t));
+  }
+  // 黄金竞技场（12-22 用户定「隐藏或者排到最下面」）：关着沉到清单最后，开着固定跟在镜中之战后面（打的场数要赶在领任务奖励之前）；
+  // 与助手 ApplyDailyOrder 同一规则，所以这一项不能拖
+  const ARENA = 'colosseumauto';
+  function placeArena(list) {
+    const arena = list.find(t => t.id === ARENA);
+    if (!arena) return list;
+    const rest = list.filter(t => t !== arena);
+    const mirror = isOn(arena) ? rest.findIndex(t => t.id === 'pvpauto') : -1;
+    rest.splice(mirror >= 0 ? mirror + 1 : rest.length, 0, arena);
+    return rest;
   }
   // 页面隐藏（12-09 用户定）：助手新版里同样标了 hidden、默认关；旧版助手报上来的清单里还没标，这里先滤掉；
   // 跑商（含跑图）开关关着时也一并藏起日常里的「跑商」项
@@ -281,7 +292,7 @@
   };
 
   // 抓手（0.6.11）：按住拖到同一组的别的项上放下；一键日常在跑时不能拖
-  const gripHtml = (t, move) => (move ? `<span class="grip" data-grip="${esc(t.id)}" draggable="${move.can ? 'true' : 'false'}" title="${move.can ? '按住拖动，只能拖到同一组里放下（一键日常按这个顺序做）' : '一键日常在跑，先停下再拖'}">⠿</span>` : '');
+  const gripHtml = (t, move) => (move ? `<span class="grip" data-grip="${esc(t.id)}" draggable="${move.can && t.id !== ARENA ? 'true' : 'false'}" title="${t.id === ARENA ? '这一项不能拖：关着固定在最下面，开着固定跟在镜中之战后面' : move.can ? '按住拖动，只能拖到同一组里放下（一键日常按这个顺序做）' : '一键日常在跑，先停下再拖'}">⠿</span>` : '');
   function taskRow(t, running, showGroup, canRun, move) {
     const [label, cls] = STATE[t.state] ?? ['', ''];
     // 正在做 / 在后台打：显示助手报的实时进度（0.6.6 起，如后台战斗第几场、预计几点结束），没有就写「正在做…」
@@ -409,7 +420,8 @@
 
   function optionsHtml(tasks, running) {
     const ids = new Set(tasks.map(t => t.id));
-    const list = OPTIONS.filter(o => ids.has(o.task));
+    const arenaOn = tasks.some(t => t.id === ARENA && isOn(t));
+    const list = OPTIONS.filter(o => ids.has(o.task) && (o.task !== ARENA || arenaOn));   // 黄金竞技场关着时不占选项
     if (!list.length) return '';
     const taskName = id => tasks.find(t => t.id === id)?.name ?? id;
     const rows = list.map(o => {

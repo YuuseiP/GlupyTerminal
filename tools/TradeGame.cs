@@ -9,7 +9,7 @@ using UnityEngine;
 
 // 跑商（助手 0.1.21 起，trade-daily-plan.md §3）：操作游戏界面的一层。
 // 规矩：只调游戏界面自己的处理函数（玩家点按钮时游戏调的那个），不自造请求、不绕过按钮；花的只有金币、天赋神药（场景货币）和材料，
-// 界面弹出确认窗（MessagePopupUI）一律不按、停下；任何一步找不到界面处理就停下写清原因。逆向依据（客户端 2.41.13）：
+// 路上弹出的确认窗由 TradePopupTick 处理掉（能取消的按「取消」、绝不替玩家付钱），不让它卡住整轮；任何一步找不到界面处理就停下写清原因。逆向依据（客户端 2.41.13）：
 // - 进卡带：PackManager.EnterPack(ὤὪὬὫὩὤὬὮὦὧὠ.ὧὥὯὨὯὫὯὠὥὣὤ(卡带))（和游戏「内容捷径」同一个函数，SoulAuto.cs 同样用）
 // - 找商人：FieldNpcTable 里交互类型 Shop、InteractionValue 是这家店的 NPC，从卡带设计缓存查（PackCache.ShopNpc；游戏自己的查商人函数查别的卡带会弹错误窗，0.1.37 起不用）
 // - 走过去：GameFieldManager.MoveAutoMoveTarget(npcId, NPC, true)（GameFieldManager.cs:9795，小地图「自动移动」）：游戏自己判断这个 NPC
@@ -31,7 +31,7 @@ public sealed partial class GearAssistant
 
     sealed class TradeFail : Exception
     {
-        public readonly int Level;   // 0 = 玩家停止，1 = 条件不满足、跳过这一步，2 = 出错、整轮停（确认窗也算）
+        public readonly int Level;   // 0 = 玩家停止，1 = 条件不满足、跳过这一步，2 = 出错、整轮停
         public TradeFail(string message, int level) : base(message) { Level = level; }
     }
 
@@ -127,16 +127,115 @@ public sealed partial class GearAssistant
         return top is GameFieldDefaultUI;
     }
 
-    static bool TradeConfirmUp() { return CraftUi<MessagePopupUI>(true) != null; }
+    static bool TradeConfirmUp() { return ConfirmPopup() != null; }
 
-    // 每次调游戏的按钮处理前：有确认窗就整轮停下（助手不按确认窗，也不在它底下点别的）
+    // ---------- 确认窗（主人 12-22：「自动跑商不应该被一个确认窗影响」） ----------
+    // 跑商在跑时每帧看一眼（TickTrade），弹出来 0.6 秒后：
+    // - 小地图「自动移动 / 传送」确认（AutoMoveConfirmPopupUI，只问要不要过去、没有花费）→ 按「确定」；
+    // - 有「取消」的（不管写了什么、带不带价格）→ 按「取消」：绝不替玩家付钱、不替玩家做决定，这一样跳过、接着跑；
+    // - 只有「确定」、按下去什么都不会发生的提示 → 按「确定」关掉；标了价格的不按「确定」，直接关窗；
+    // - 只有「确定」、按下去游戏还要做别的事（断线、维护、要更新这类通知）→ 不按，写明原文、整轮停；
+    // 同一句话一轮里弹到第 6 次、或 10 秒还关不掉，也停。服务器错误窗（ErrorMessagePopupUI）是另一种，照旧停；其中的断线窗见 NetLost.cs。
+    static string tradePopupStop = "";      // 不为空 = 这个窗助手处理不了，整轮停
+    static float tradePopupAt;              // 最后一次按掉的时间
+    float tradePopupSeen, tradePopupNext;
+    readonly Dictionary<string, int> tradePopupCounts = new Dictionary<string, int>();
+
+    void TradePopupReset() { tradePopupStop = ""; tradePopupAt = tradePopupSeen = tradePopupNext = 0f; tradePopupCounts.Clear(); }
+
+    static bool TradeShown(object part)
+    {
+        var c = part as Component;
+        var o = c != null ? c.gameObject : part as GameObject;
+        return o != null && o.activeInHierarchy;
+    }
+
+    static string TradePopupText(MessagePopupUI popup)
+    {
+        var texts = new List<string>();
+        foreach (var name in new[] { "_textTitle", "_textMessage" })
+            try
+            {
+                var t = TradeField(popup, name);   // TMP_Text：插件没引用 TextMeshPro，按属性名取文字
+                var p = t == null ? null : t.GetType().GetProperty("text");
+                string s = p == null ? "" : CraftPlain(p.GetValue(t, null) as string);
+                if (s != "") texts.Add(s);
+            }
+            catch { }
+        return texts.Count == 0 ? "没有文字" : string.Join("：", texts.ToArray());
+    }
+
+    void TradePopupTick()
+    {
+        if (!tradeRunning || tradeStopAsked || tradePopupStop != "") return;   // 玩家要求停止后就不再替玩家按
+        float now = Time.realtimeSinceStartup;
+        var popup = ConfirmPopup();
+        var move = popup == null ? CraftUi<AutoMoveConfirmPopupUI>(true) : null;
+        if (popup == null && move == null) { tradePopupSeen = 0f; return; }
+        if (tradePopupSeen <= 0f) { tradePopupSeen = now; tradePopupNext = now + 0.6f; return; }
+        if (now < tradePopupNext) return;
+        tradePopupNext = now + 1.5f;
+        string text = popup == null ? "自动移动" : TradePopupText(popup);
+        try
+        {
+            if (now - tradePopupSeen > 10f) { tradePopupStop = "游戏的确认窗关不掉（" + text + "）"; TradeSay(tradePopupStop + "，整轮停下"); return; }
+            int times;
+            tradePopupCounts.TryGetValue(text, out times);
+            tradePopupCounts[text] = ++times;
+            if (times > 5) { tradePopupStop = "同一个确认窗反复弹（" + text + "）"; TradeSay(tradePopupStop + "，整轮停下"); return; }
+            if (move != null)
+            {
+                move.OnClickUI((TradeField(move, "_buttonOk") as UnityEngine.UI.Button).gameObject);
+                tradePopupAt = now;
+                TradeSay("游戏问要不要自动移动过去，已按「确定」");
+                return;
+            }
+            var cancel = TradeField(popup, "_buttonCancel") as UnityEngine.UI.Button;
+            if (TradeShown(cancel))
+            {
+                popup.OnClickUI(cancel.gameObject);
+                tradePopupAt = now;
+                TradeSay("游戏弹了确认窗（" + text + "），已按「取消」，接着跑");
+                return;
+            }
+            bool priced = TradeShown(TradeField(popup, "_currencyLayout")) || TradeShown(TradeField(popup, "_currencyInfo")) || TradeShown(TradeField(popup, "_largeCurrencyInfo"));
+            if (!priced && TradeField(popup, "ὧὤὯὤὨὨὣὫὥὢὤ") != null)
+            {
+                tradePopupStop = "游戏弹了一个只能按「确定」的通知（" + text + "），按下去游戏会做别的事，助手没按";
+                TradeSay(tradePopupStop + "，整轮停下；请看游戏画面");
+                return;
+            }
+            var ok = TradeField(popup, "_buttonOK") as UnityEngine.UI.Button;
+            if (priced || !TradeShown(ok)) CraftCloseUi(popup); else popup.OnClickUI(ok.gameObject);
+            if (ConfirmPopup() == popup) CraftCloseUi(popup);
+            tradePopupAt = now;
+            TradeSay("游戏弹了提示（" + text + "），已关掉，接着跑");
+        }
+        catch (Exception error) { TradeSay("处理确认窗出错：" + error.Message); }
+    }
+
+    // 等确认窗被处理掉（最多 12 秒）
+    IEnumerator TradePopupWait()
+    {
+        float start = Time.realtimeSinceStartup;
+        while (TradeConfirmUp() && tradePopupStop == "" && !tradeStopAsked && Time.realtimeSinceStartup - start < 12f) yield return null;
+    }
+
+    static bool TradeErrorSeen() { lock (craftNotices) return craftNotices.Any(n => n.StartsWith("错误窗")); }
+    // 点了按钮之后游戏弹过确认窗（助手按了取消）
+    static bool TradeAsked() { lock (craftNotices) return craftNotices.Any(n => n.StartsWith("确认窗")); }
+    // 等结果时用：成了、游戏报错，或者弹过确认窗、按掉 5 秒后还没成
+    static bool TradeSettled(bool got) { return got || TradeErrorSeen() || (TradeAsked() && !TradeConfirmUp() && Time.realtimeSinceStartup - tradePopupAt > 5f); }
+
+    // 每次调游戏的按钮处理前：确认窗还开着就不在它底下点别的，跳过这一样（窗由 TradePopupTick 按掉）
     static void TradeGuard(string what)
     {
-        if (TradeConfirmUp()) throw new TradeFail(what + "前游戏弹出了确认窗（" + CraftNoticeText() + "），助手不按，整轮停下；请看游戏画面", 2);
+        if (NetLost()) throw new TradeFail(what + "前" + NetWhy() + "，整轮停下", 2);
+        if (TradeConfirmUp()) throw new TradeFail(tradePopupStop != "" ? tradePopupStop : what + "前游戏弹了确认窗（" + CraftNoticeText() + "），这一样跳过", tradePopupStop != "" ? 2 : 1);
     }
 
     // ---------- 等待：每一帧看一眼打断（战斗、剧情、确认窗、玩家停止） ----------
-    // 战斗 / 剧情：先等它结束（最多 5 分钟，计入日志）；确认窗：不按，停下；玩家点停止：停下
+    // 战斗 / 剧情：先等它结束（最多 5 分钟，计入日志）；确认窗：等 TradePopupTick 按掉再接着等；玩家点停止：停下
     IEnumerator TradeWait(string what, float seconds, Func<bool> done) { return TradeWait(what, seconds, done, 2); }
 
     // ---------- 路上撞进战斗：点游戏自己的「自动」按钮打完，再点结算窗的「离开」（12-22 实机：没开自动战斗时停在布阵，一直没人点）----------
@@ -193,13 +292,23 @@ public sealed partial class GearAssistant
     // timeoutLevel：超时报的级别（料理按份数放宽等待、超时只跳过这道菜 = 1）
     IEnumerator TradeWait(string what, float seconds, Func<bool> done, int timeoutLevel)
     {
-        float start = Time.realtimeSinceStartup, paused = 0f;
-        bool noted = false;
+        float start = Time.realtimeSinceStartup, paused = 0f, popupFor = 0f;
+        bool noted = false, asked = false;
         while (true)
         {
-            if (!gameReady) throw new TradeFail(what + "时游戏断线或回到标题，整轮停下", 2);
+            if (!gameReady) throw new TradeFail(what + "时" + NetWhy() + "，整轮停下", 2);
             if (tradeStopAsked && (!tradeFinishing || tradeForceStop)) throw new TradeFail("玩家点了停止", 0);
-            if (TradeConfirmUp()) throw new TradeFail(what + "时游戏弹出了确认窗（" + CraftNoticeText() + "），助手不按，整轮停下；请看游戏画面", 2);
+            if (TradeConfirmUp())
+            {
+                if (tradePopupStop != "") throw new TradeFail(what + "时" + tradePopupStop, 2);
+                float step = Math.Min(0.5f, Time.unscaledDeltaTime);
+                asked = true;
+                popupFor += step;
+                paused += step;
+                if (tradeStopAsked || popupFor > 20f) throw new TradeFail(what + "时游戏开着确认窗（" + CraftNoticeText() + "），助手没再动，请看游戏画面", 2);
+                yield return null;
+                continue;
+            }
             bool ok;
             try { ok = done(); } catch { ok = false; }
             if (ok) yield break;
@@ -215,12 +324,12 @@ public sealed partial class GearAssistant
                 yield return null;
                 continue;
             }
-            if (Time.realtimeSinceStartup - start - paused > seconds) throw new TradeFail(what + "：" + (int)seconds + " 秒没完成" + (CraftNoticeText() == "" ? "" : "（游戏提示：" + CraftNoticeText() + "）"), timeoutLevel);
+            if (Time.realtimeSinceStartup - start - paused > seconds) throw new TradeFail(what + "：" + (int)seconds + " 秒没完成" + (CraftNoticeText() == "" ? "" : "（游戏提示：" + CraftNoticeText() + "）"), asked ? Math.Min(1, timeoutLevel) : timeoutLevel);
             yield return null;
         }
     }
 
-    // 关掉跑商打开的界面，回到地图（商店用「返回」，快捷菜单用游戏自己的关闭函数）。每一步前都看有没有确认窗，有就不再动
+    // 关掉跑商打开的界面，回到地图（商店用「返回」，快捷菜单用游戏自己的关闭函数）。每一步前都等确认窗处理掉，处理不掉就不再动
     // 砍过价、店里还有没买的时，游戏会问「放弃折扣？」（DiscountCancelPopupUI）：这一轮助手自己砍的价、正常做完这一步才按「确定」；
     // 玩家点了停止、出错收尾、或折扣不是助手砍的，按「取消」把店留着，由玩家决定
     bool tradeDiscountMine;
@@ -231,14 +340,17 @@ public sealed partial class GearAssistant
         for (int i = 0; i < 4; i++)
         {
             yield return TradeCloseOnce();
-            if (TradeConfirmUp() || TradeFieldIdle()) yield break;
+            yield return TradePopupWait();
+            if (TradeConfirmUp() || NetLost() || TradeFieldIdle()) yield break;
             if (CraftUi<QuickMenuUI>(true) == null && CraftUi<ItemGetPopupUI>(true) == null && CraftUi<StealInfoPopupUI>(true) == null) yield break;
         }
     }
 
     IEnumerator TradeCloseOnce()
     {
-        if (TradeConfirmUp()) { TradeSay("游戏开着确认窗，助手不动任何界面，请看游戏画面"); yield break; }
+        yield return TradePopupWait();
+        if (NetLost()) yield break;   // 断线窗开着：什么界面都不动
+        if (TradeConfirmUp()) { TradeSay("游戏的确认窗还开着，助手不动别的界面，请看游戏画面"); yield break; }
         CraftCloseUi(CraftUi<ShopPopupUI>(true));
         CraftCloseUi(CraftUi<BuyFavoritePopupUI>(true));
         CraftCloseUi(CraftUi<DiscountPopupUI>(true));
@@ -248,17 +360,19 @@ public sealed partial class GearAssistant
         if (cook != null) CraftCloseUi(cook);
         var cookSelect = CraftUi<CookingSelectUI>(false);
         if (cookSelect != null) CraftCloseUi(cookSelect);
-        if (TradeConfirmUp()) yield break;
+        yield return TradePopupWait();
+        if (TradeConfirmUp() || NetLost()) yield break;
         // 商店「返回」、快捷菜单：底下那层界面还在播动画时游戏会不声不响地不让关（UIBase.CanCloseUI，12-22 实机），所以等到能关再按，没关掉就再按
         for (int round = 0; round < 4 && CraftUi<ShopUI>(true) != null; round++)
         {
             var shop = CraftUi<ShopUI>(true);
             yield return TradeUntil(4f, () => shop.CanCloseUI());
-            if (TradeConfirmUp()) yield break;
+            yield return TradePopupWait();
+            if (TradeConfirmUp() || NetLost()) yield break;
             if (round == 3) { TradeSay("商店按「返回」关不掉，直接关"); CraftCloseUi(shop); }
             else try { shop.OnClickUI(TradeField(shop, "_objBackButton") as GameObject); } catch { CraftCloseUi(shop); }
             yield return TradeUntil(2.5f, () => CraftUi<ShopUI>(true) == null || CraftUi<DiscountCancelPopupUI>(true) != null);
-            if (TradeConfirmUp()) yield break;
+            if (TradeConfirmUp() || NetLost()) yield break;
             var cancel = CraftUi<DiscountCancelPopupUI>(true);
             if (cancel != null)
             {
@@ -277,7 +391,8 @@ public sealed partial class GearAssistant
         {
             var menu = CraftUi<QuickMenuUI>(false);
             yield return TradeUntil(4f, () => !menu.ὧὡὬὫὧὭὥὡὧὬὪ && menu.CanCloseUI());
-            if (TradeConfirmUp()) yield break;
+            yield return TradePopupWait();
+            if (TradeConfirmUp() || NetLost()) yield break;
             try { if (round >= 2) menu.CloseForce(); else menu.CloseQuickMenu(); } catch { CraftCloseUi(menu); }
             yield return TradeUntil(3f, () => CraftUi<QuickMenuUI>(false) == null || !menu.gameObject.activeInHierarchy);
             if (!menu || !menu.gameObject.activeInHierarchy) break;
@@ -286,11 +401,11 @@ public sealed partial class GearAssistant
         yield return new WaitForSecondsRealtime(0.3f);
     }
 
-    // 最多等这么久，条件满足、出确认窗就不等了；超时不算错
+    // 最多等这么久，条件满足、出了处理不掉的确认窗就不等了；超时不算错
     static IEnumerator TradeUntil(float seconds, Func<bool> done)
     {
         float start = Time.realtimeSinceStartup;
-        while (Time.realtimeSinceStartup - start < seconds && !TradeConfirmUp())
+        while (Time.realtimeSinceStartup - start < seconds && tradePopupStop == "" && !NetLost())
         {
             bool ok;
             try { ok = done(); } catch { ok = true; }
@@ -326,6 +441,7 @@ public sealed partial class GearAssistant
         if (!TradeFieldIdle()) throw new TradeFail("游戏里开着别的界面或正在切换，没法进卡带（" + TradeTopName() + "）", TradeConfirmUp() ? 2 : 1);
         int story = TradePackStory(pack);
         if (story == 2 && !tradeFinishing) throw new TradeFail("卡带 " + TradePackName(pack) + " 的剧情还没开始，进去会自动播，跳过", 1);
+        if (!gameReady || NetLost()) throw new TradeFail("进卡带前" + NetWhy() + "，整轮停下", 2);   // 断线窗开着不切换（12-23 实机撞上过）
         TradeSay("进卡带 " + TradePackName(pack));
         try { gamfs.Singleton<PackManager>.ὯὥὣὭὮὡὯὠὨὭὦ.EnterPack(ὤὪὬὫὩὤὬὮὦὧὠ.ὧὥὯὨὯὫὯὠὥὣὤ(pack)); }
         catch (Exception error) { throw new TradeFail("进卡带出错：" + error.Message, 2); }
@@ -493,7 +609,7 @@ public sealed partial class GearAssistant
         yield return new WaitForSecondsRealtime(0.8f);
     }
 
-    sealed class TradeBox { public bool Ok; public int Count; public long Value; public string Why = ""; }
+    sealed class TradeBox { public bool Ok; public int Count; public long Value; public string Why = ""; public bool Stop; }   // Stop = 次数 / 天赋神药 / 角色用尽，后面的也不用试
 
     // 会同一种天赋的角色可能有几个，每个角色在菜单里各占一项、每天的次数各算各的（次数按天赋组记，12-22 实机：吸收用了 3 次后别的吸收角色仍是 0 次）。
     // 挑谁：先挑还能用的（有每天次数的看剩几次；fit 给额外条件，如偷窃看这个 NPC 冷却没有），再挑等级高的；都不能用时返回等级最高的那个，由调用方说原因
@@ -612,6 +728,9 @@ public sealed partial class GearAssistant
         got.Value = before - TradeCrystal();
         tradeTotals["crystal"] = TradeTotal("crystal") + got.Value;
         tradeTotals["discount"] = TradeTotal("discount") + 1;
+        var act = TradeAct("bargain", TradePackName(TradePackNow()));
+        act["ok"] = got.Count > 0;
+        TradeBook(tradeBookStep, act);
     }
 
     // ---------- 出售：商店「出售」页签里一件一件卖 ----------
@@ -688,14 +807,15 @@ public sealed partial class GearAssistant
             TradePopupCheck(popup, chosen, shopId, ὤὯὯὢὥὡὣὪὣὦὯ.Sell, name);
             TradeGuard("点「出售」");
             try { popup.OnClickUI(sell); } catch (Exception error) { throw new TradeFail("点「出售」出错：" + error.Message, 2); }
-            yield return TradeWait("等 " + name + " 卖完", 20f, () => TradeBag(row.ElementType, row.ElementId) <= bagBefore - n || CraftErrorPopupSeen());
-            if (CraftErrorPopupSeen()) throw new TradeFail("出售时游戏弹了错误窗：" + CraftNoticeText(), 2);
+            yield return TradeWait("等 " + name + " 卖完", 20f, () => TradeSettled(TradeBag(row.ElementType, row.ElementId) <= bagBefore - n));
+            if (TradeErrorSeen()) throw new TradeFail("出售时游戏弹了错误窗：" + CraftNoticeText(), 2);
             yield return new WaitForSecondsRealtime(0.5f);
             int sold = bagBefore - TradeBag(row.ElementType, row.ElementId);
             long income = TradeGold() - goldBefore;
             got.Count += sold;
             got.Value += Math.Max(0, income);
             left -= sold;
+            if (sold <= 0 && TradeAsked()) { CraftCloseUi(CraftUi<ShopPopupUI>(true)); throw new TradeFail(name + " 没卖：游戏弹了确认窗，助手按了取消", 1); }
             if (sold <= 0) throw new TradeFail(name + " 点了出售，背包数量没变", 2);
         }
         int after = TradeBag(row.ElementType, row.ElementId);
@@ -857,8 +977,8 @@ public sealed partial class GearAssistant
         if (craftPaidPopup) { CraftCloseUi(popup); throw new TradeFail("购买窗提到了钻石 / 付费货币，没按", 2); }
         TradeGuard("点「购买」");
         try { popup.OnClickUI(buy); } catch (Exception error) { throw new TradeFail("点「购买」出错：" + error.Message, 2); }
-        yield return TradeWait("等 " + name + " 买到", 20f, () => TradeOwned(row.ElementType, row.ElementId) >= bagBefore + (long)n * unit || CraftErrorPopupSeen() || CraftNoticeText() != "");
-        if (CraftErrorPopupSeen()) throw new TradeFail("购买时游戏弹了错误窗：" + CraftNoticeText(), 2);
+        yield return TradeWait("等 " + name + " 买到", 20f, () => TradeOwned(row.ElementType, row.ElementId) >= bagBefore + (long)n * unit || TradeErrorSeen() || CraftNoticeText() != "");
+        if (TradeErrorSeen()) throw new TradeFail("购买时游戏弹了错误窗：" + CraftNoticeText(), 2);
         yield return new WaitForSecondsRealtime(0.5f);
         CraftCloseUi(CraftUi<ShopPopupUI>(true));
         CraftCloseUi(CraftUi<ItemGetPopupUI>(true));
@@ -955,8 +1075,9 @@ public sealed partial class GearAssistant
         if (craftPaidPopup) { CraftCloseUi(popup); throw new TradeFail("收藏购买窗提到了钻石 / 付费货币，没按", 2); }
         TradeGuard("点收藏「购买」");
         try { popup.OnClickUI(buy); } catch (Exception error) { throw new TradeFail("点「购买」出错：" + error.Message, 2); }
-        yield return TradeWait("等购买结果", 20f, () => TradeGold() < before || CraftErrorPopupSeen());
-        if (CraftErrorPopupSeen()) throw new TradeFail("购买时游戏弹了错误窗：" + CraftNoticeText(), 2);
+        yield return TradeWait("等购买结果", 20f, () => TradeSettled(TradeGold() < before));
+        if (TradeErrorSeen()) throw new TradeFail("购买时游戏弹了错误窗：" + CraftNoticeText(), 2);
+        if (TradeGold() >= before && TradeAsked()) { CraftCloseUi(popup); got.Why = "收藏没买：游戏弹了确认窗，助手按了取消"; yield break; }
         got.Ok = true;
         got.Count = lines;
         got.Value = before - TradeGold();
@@ -1092,12 +1213,12 @@ public sealed partial class GearAssistant
         TalentSkillTable skill;
         yield return TradeShowTalent(TalentAbsorb);
         var item = TradeTalentItem(TalentAbsorb, out skill);
-        if (item == null) { got.Why = "天赋菜单里没有吸收（队里没有吸收角色）"; yield break; }
+        if (item == null) { got.Stop = true; got.Why = "天赋菜单里没有吸收（队里没有吸收角色）"; yield break; }
         int used = ὮὪὯὧὬὠὠὣὠὧὠ.ὧὩὬὥὠὭὫὤὫὣὢ(skill.GroupId);
         int limit = skill.ValueList.Count > 0 ? (int)skill.ValueList[0] : 0;
-        if (limit > 0 && used >= limit) { got.Why = "今天吸收次数用完了（" + used + " / " + limit + "）"; yield break; }
+        if (limit > 0 && used >= limit) { got.Stop = true; got.Why = "今天吸收次数用完了（" + used + " / " + limit + "）"; yield break; }
         long crystal = TradeCrystal();
-        if (crystal - skill.CatalystValue < tradeCrystalFloor) { got.Why = "天赋神药 " + crystal + "，吸收要 " + skill.CatalystValue + "，低于保留下限 " + tradeCrystalFloor; yield break; }
+        if (crystal - skill.CatalystValue < tradeCrystalFloor) { got.Stop = true; got.Why = "天赋神药 " + crystal + "，吸收要 " + skill.CatalystValue + "，低于保留下限 " + tradeCrystalFloor; yield break; }
         lock (craftNotices) craftNotices.Clear();
         craftWatch = true;
         TradeClickTalent(item, "吸收");
@@ -1127,7 +1248,7 @@ public sealed partial class GearAssistant
         long end = ὮὪὯὧὬὠὠὣὠὧὠ.ὥὨὢὦὯὠὢὥὠὥὦ(npc, skill.GroupId);
         if (end > 0 && ὥὠὧὣὧὬὮὢὨὢὭ.ὡὡὫὣὢὯὣὬὭὭὤ.UnixTimeStampToDateTime(end) > TradeServerNow()) { got.Why = name + " 本周偷过了"; yield break; }
         long crystal = TradeCrystal();
-        if (crystal - skill.CatalystValue < tradeCrystalFloor) { got.Why = "天赋神药 " + crystal + "，偷窃要 " + skill.CatalystValue + "，低于保留下限 " + tradeCrystalFloor; yield break; }
+        if (crystal - skill.CatalystValue < tradeCrystalFloor) { got.Stop = true; got.Why = "天赋神药 " + crystal + "，偷窃要 " + skill.CatalystValue + "，低于保留下限 " + tradeCrystalFloor; yield break; }
         lock (craftNotices) craftNotices.Clear();
         craftWatch = true;
         craftPaidPopup = false;
@@ -1137,7 +1258,7 @@ public sealed partial class GearAssistant
         if (popup == null) { got.Why = name + "：没弹出偷窃窗（" + CraftNoticeText() + "）"; yield break; }
         if (craftPaidPopup) { CraftCloseUi(popup); throw new TradeFail("偷窃窗提到了钻石 / 付费货币，没按", 2); }
         bool enough = (bool)TradeField(popup, "ὣὮὭὠὬὥὣὭὨὬὧ");
-        if (!enough) { CraftCloseUi(popup); got.Why = "天赋神药不够"; yield break; }
+        if (!enough) { CraftCloseUi(popup); got.Stop = true; got.Why = "天赋神药不够"; yield break; }
         var ok = TradeField(popup, "_objButtonOk") as GameObject;
         long gold = TradeGold(), before = TradeCrystal();
         TradeSay("偷窃 " + name + "：花 " + skill.CatalystValue + " 个天赋神药");
@@ -1223,8 +1344,9 @@ public sealed partial class GearAssistant
         TradeGuard("点「料理」");
         try { cook.OnClickUI(button.objButtonRoot); } catch (Exception error) { throw new TradeFail("点「料理」出错：" + error.Message, 2); }
         // 游戏把一次料理按 TalentSkillMakingDevideValue 拆成几次请求依次发（ὮὤὥὭὫὮὨὢὥὨὡ.cs:1104），份数多要等久一点；超时只跳过这道菜（冷审中 4）
-        yield return TradeWait("等料理做完", 90f + count * 0.03f, () => TradeBag(5, result) > before && !(bool)TradeField(cook, "ὮὡὭὧὠὪὡὠὬὭὨ") || CraftErrorPopupSeen(), 1);
-        if (CraftErrorPopupSeen()) throw new TradeFail("料理时游戏弹了错误窗：" + CraftNoticeText(), 2);
+        yield return TradeWait("等料理做完", 90f + count * 0.03f, () => TradeBag(5, result) > before && !(bool)TradeField(cook, "ὮὡὭὧὠὪὡὠὬὭὨ") || TradeErrorSeen() || (TradeAsked() && TradeBag(5, result) <= before && TradeSettled(false)), 1);
+        if (TradeBag(5, result) <= before && TradeAsked()) throw new TradeFail("没做成：游戏弹了确认窗，助手按了取消", 1);
+        if (TradeErrorSeen()) throw new TradeFail("料理时游戏弹了错误窗：" + CraftNoticeText(), 2);
         yield return new WaitForSecondsRealtime(1f);
         CraftCloseUi(CraftUi<ItemGetPopupUI>(true));
         got.Ok = true;

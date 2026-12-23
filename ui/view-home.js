@@ -172,7 +172,7 @@
       <div class="sec-head"><h2>资源与抽取</h2><span class="sec-hint">分解档位：${esc(t.why)}</span><span class="sec-tools"><a href="#outfits/pull">服装抽取规划 →</a></span></div>
       <dl class="kv">
         <dt>金币</dt><dd>${big(App.snapshot.resources?.balances?.['金币'])}</dd>
-        <dt>米饭（免费 + 额外）</dt><dd>${big(t.rice)}</dd>
+        <dt>米饭（免费 + 额外）</dt><dd>${big((App.snapshot.resources?.balances?.['免费米饭'] ?? 0) + (App.snapshot.resources?.balances?.['额外米饭'] ?? 0))}</dd>
         <dt>精炼水晶</dt><dd>${big(a.washBudget.crystals)}</dd>
       </dl>
       <div class="sec-sub">近期魔兽轴里我缺的</div>
@@ -187,7 +187,7 @@
     const snap = App.snapshot;
     const b = snap.resources?.balances ?? {};
     return `<section class="sec"><div class="sec-head"><h2>账号</h2><span class="sec-hint">${when(snap.capturedAt)} 的快照</span></div>
-      <dl class="kv"><dt>角色</dt><dd>${esc(snap.characterCount)}</dd><dt>服装</dt><dd>${esc(snap.costumeCount)}</dd><dt>装备</dt><dd>${esc(snap.gearCount)}</dd><dt>金币</dt><dd>${big(b['金币'])}</dd><dt>天赋神药</dt><dd>${big(b['天赋药'])}</dd></dl></section>`;
+      <dl class="kv"><dt>角色</dt><dd>${esc(snap.characterCount)}</dd><dt>服装</dt><dd>${esc(snap.costumeCount)}</dd><dt>装备</dt><dd>${esc(snap.gearCount)}</dd><dt>金币</dt><dd>${big(b['金币'])}</dd><dt>天赋神药</dt><dd>${big(b['天赋神药'] ?? b['天赋药'])}</dd></dl></section>`;
   }
 
   function lastDailySec() {

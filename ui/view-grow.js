@@ -121,12 +121,12 @@
       groups.get(d.action).push(d);
     }
     const order = [...groups.keys()].sort((x, y) => (x === '直接分解' ? -1 : y === '直接分解' ? 1 : x.localeCompare(y, 'zh', { numeric: true })));
-    const answer = `<div class="answer">${fig('可分解', a.dismantle.length, '件', '', `档位：${esc(a.tier.why)}`)}${fig('金币', big(a.tier.gold))}${fig('天赋神药', big(a.tier.talent))}${fig('米饭', big(a.tier.rice))}</div>`;
+    const answer = `<div class="answer">${fig('可分解', a.dismantle.length, '件', '', `档位：${esc(a.tier.why)}`)}${fig('金币', big(a.tier.gold), '', '', `低于 ${big(a.tier.goldLow)} 算缺`)}${fig('天赋神药', big(a.tier.talent), '', '', `低于 ${big(a.tier.talentLow)} 算缺`)}</div>`;
     const body = order.map(key => `<h3>${esc(key)} <span class="sec-hint">${groups.get(key).length} 件</span></h3>
           <div class="chips">${groups.get(key).sort((x, y) => y.item.Grade - x.item.Grade || x.item.SlotType - y.item.SlotType).map(d => h.gi(d.item, 'sm')).join('')}</div>`).join('');
     const main = a.dismantle.length ? sec('按做法分组', '「融」= 先强化到 +N 再分解，返还更多', body)
       : sec('按做法分组', '', empty('所有装备都有用处。', '主 C、魔兽双抗或末日之书支援，先全员穿满再谈分解。'), { flush: true });
-    return `${head('用不上的装备按做法分组；要一次做完，去「一键升级 / 精炼 / 分解」同步给 F10 助手。', '<a class="btn" href="#grow">去同步给 F10 助手</a>')}${tabs('dismantle', a)}${answer}
+    return `${head('用不上的装备按做法分组；要一次做完，去「一键升级 / 精炼 / 分解」同步给 F10 助手。', '<a class="btn" href="#settings">改「缺」的线</a><a class="btn" href="#grow">去同步给 F10 助手</a>')}${tabs('dismantle', a)}${answer}
       <div class="layout single"><div class="layout-main">${main}</div></div>
       ${foot('保留顺序', `<div>游戏锁 / 本地锁 / 正在穿 → 主 C 适配（已拥有的输出服装每人一套）→ 魔兽常规 ${a.settings.monsterCount} 人物抗、魔抗各一套 → 末日之书全员支援穿戴 → 末日垫位（没穿上的 SR 以上通用装备每部位留 ${a.settings.doomSpare} 件，给以后的新角色）→ 专武每种留一件。都用不上的才进分解。</div>`)}`;
   }

@@ -625,6 +625,7 @@ public sealed class FishingAssistant : MonoBehaviour
 
     void UpdateCore()
     {
+        if (active && GearAssistant.NetLost()) Stop(GearAssistant.NetWhy() + "：重新登录后进钓点再按 " + Hotkey);   // NetLost.cs
         if (active && backPhase != 0)
         {
             // 回码头途中钓鱼界面可能还没关，什么都不按；回钓点后界面重新出现才接着钓
@@ -1710,6 +1711,140 @@ public sealed class FishingAssistant : MonoBehaviour
     // ---------- 界面 ----------
     // 顶部浮条：F10 面板正开在「钓鱼」页时不画（那里有同样的内容），热键照常响应
     GUIStyle boxStyle;
+
+#if !RELEASE
+    // ---------- 开发版录演示用（trade-run.json action = "fish"）：自己去钓点、开自动钓鱼、钓够时间把手上这条钓完再停 ----------
+    // 去法和玩家一样：码头（FishingManager.EnterLobby，渔笼窗口「前往」用的同一个）→ 等渔笼结果这类窗口关掉 → 码头地图「移动」确认后的
+    // EnterPackFishing(钓点)。只去已经开放的钓点，不花东西开新的。录完人留在钓点
+    public string DemoText = "";
+    public bool DemoRunning, DemoStop;
+
+    // 已开放的钓点里挑推荐等级不超过自己、又最高的；都超过就挑推荐等级最低的
+    static int DemoMap()
+    {
+        int level = ὣὪὯὪὦὧὣὥὩὭὢ.ὯὮὣὢὯὤὦὮὭὥὢ.Level, best = 0, bestLevel = -1, low = 0, lowLevel = int.MaxValue;
+        foreach (int id in ὥὨὤὬὠὨὤὦὯὧὥ.ὥὯὧὩὣὢὡὢὡὠὤ())
+        {
+            if (id <= 0 || !ὣὪὯὪὦὧὣὥὩὭὢ.ὫὫὣὬὣὣὦὪὬὢὦ(id)) continue;
+            if (ὥὨὤὬὠὨὤὦὯὧὥ.ὤὧὨὩὢὧὯὤὣὮὨ(id) != ὥὨὤὬὠὨὤὦὯὧὥ.ὦὧὦὪὮὮὤὧὣὯὠ.Fishing) continue;
+            var row = ὥὨὤὬὠὨὤὦὯὧὥ.ὨὮὪὤὩὭὧὭὯὨὤ(id);
+            if (row == null) continue;
+            int need = row.RecommendFishingLevel;
+            if (need <= level && need > bestLevel) { best = id; bestLevel = need; }
+            if (need < lowLevel) { low = id; lowLevel = need; }
+        }
+        return best > 0 ? best : low;
+    }
+
+    public System.Collections.IEnumerator DemoRun(float seconds)
+    {
+        if (DemoRunning) yield break;
+        DemoRunning = true;
+        DemoStop = false;
+        DemoText = "准备去钓鱼";
+        bool own = false;
+        try
+        {
+            float start;
+            if (!FindUI())
+            {
+                int map = DemoMap();
+                if (map <= 0) { DemoText = "没开始：没有已开放的钓点"; yield break; }
+                // 游戏自己的入口也是直接取实例（没有就现建）；这次启动还没进过码头时「已加载」是假的（12-23 实机）
+                var fm = Singleton<FishingManager>.ὯὥὣὭὮὡὯὠὨὭὦ;
+                if (fm == null) { DemoText = "没开始：游戏的钓鱼管理器叫不起来"; yield break; }
+                log.LogInfo("录演示：去码头，再进钓点 " + map);
+                DemoText = "去码头";
+                fm.EnterLobby();
+                AvatarFishingHarborUI harbor = null;
+                float shown = -1f;
+                start = Time.unscaledTime;
+                while (Time.unscaledTime - start < 90f && !DemoStop)
+                {
+                    harbor = FindObjectOfType<AvatarFishingHarborUI>();
+                    bool here = harbor != null && harbor.gameObject.activeInHierarchy && (MoveRoutineField == null || MoveRoutineField.GetValue(fm) == null);
+                    var trap = FindObjectOfType<AvatarFishTrapResultPopupUI>();
+                    if (!here) shown = -1f;
+                    else if (trap != null && trap.gameObject.activeInHierarchy)
+                    {
+                        // 渔笼结果：让它露个脸再按返回关掉，关完重新计时
+                        yield return new WaitForSecondsRealtime(2f);
+                        if (trap != null && trap.gameObject.activeInHierarchy) trap.OnClickBackButton();
+                        yield return new WaitForSecondsRealtime(1f);
+                        shown = -1f;
+                    }
+                    else if (shown < 0f) shown = Time.unscaledTime;
+                    else if (Time.unscaledTime - shown > 5f) break;
+                    yield return null;
+                }
+                if (DemoStop) { DemoText = "已停止（人在码头）"; yield break; }
+                if (shown < 0f) { DemoText = "没录成：90 秒没到码头（看游戏画面）"; yield break; }
+                DemoText = "进钓点 " + map;
+                fm.EnterPackFishing(map);
+                start = Time.unscaledTime;
+                while (Time.unscaledTime - start < 90f && !FindUI() && !DemoStop) yield return null;
+                if (ui == null) { DemoText = DemoStop ? "已停止" : "没录成：90 秒没进到钓点（看游戏画面）"; yield break; }
+                yield return new WaitForSecondsRealtime(4f);
+            }
+            if (!active && FindUI() && !charger.ὦὮὢὪὫὯὬὩὩὡὨ)
+            {
+                DemoText = "走到船边";
+                yield return DemoToRail();
+                if (ui == null || !charger.ὦὮὢὪὫὯὬὩὩὡὨ) { DemoText = "没录成：没走到能抛竿的位置"; yield break; }
+            }
+            int before = catches;
+            if (!active) { Begin(); own = active; }
+            if (!active) { DemoText = "没开始：" + warn; yield break; }
+            start = Time.unscaledTime;
+            while (active && !DemoStop && Time.unscaledTime - start < seconds)
+            {
+                DemoText = "自动钓鱼中，钓到 " + (catches - before) + " 条";
+                yield return new WaitForSecondsRealtime(0.5f);
+            }
+            // 手上这一竿钓完、结果窗口关掉再停
+            start = Time.unscaledTime;
+            while (active && !DemoStop && Time.unscaledTime - start < 60f)
+            {
+                if (lastState == ὠὡὥὠὨὩὥὩὫὭὩ.ὤὢὯὦὠὬὮὯὩὣὣ.None && popupSeen < 0f && !pointerDown) break;
+                yield return null;
+            }
+            string early = active ? "" : "（自动钓鱼自己停了：" + warn + "）";
+            DemoText = "钓到 " + (catches - before) + " 条" + early;
+        }
+        finally
+        {
+            if (own && active) Stop("录演示结束");
+            DemoRunning = false;
+        }
+    }
+
+    // 进钓点时人站的地方不一定能抛竿（要在船边的触发区里、而且面朝船外）：先朝船外走，不行再换三个方向，每个方向最多 1.5 秒
+    System.Collections.IEnumerator DemoToRail()
+    {
+        var field = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ;
+        var player = field == null ? null : field.ὭὩὩὯὠὪὯὢὯὬὬ;
+        var boat = FindObjectOfType<FishingObjectBoat>();
+        if (player == null) yield break;
+        var mover = player.ὦὨὩὦὦὣὣὠὦὥὫ;
+        Vector3 away = boat == null ? Vector3.back : player.transform.position - boat.transform.position;
+        away.y = 0f;
+        away = away.magnitude < 0.2f ? Vector3.back : away.normalized;
+        foreach (float turn in new[] { 0f, 180f, 90f, -90f })
+        {
+            Vector3 dir = Quaternion.Euler(0f, turn, 0f) * away;
+            float begin = Time.unscaledTime;
+            while (Time.unscaledTime - begin < 1.5f && ui != null && !DemoStop && !charger.ὦὮὢὪὫὯὬὩὩὡὨ)
+            {
+                mover.SetRotateAndAnimation(dir, true);
+                mover.MoveCharacterController(dir * 2f * Time.deltaTime);
+                yield return null;
+            }
+            mover.StopMove();
+            yield return new WaitForSecondsRealtime(0.4f);
+            if (ui == null || charger.ὦὮὢὪὫὯὬὩὩὡὨ) yield break;
+        }
+    }
+#endif
 
     void OnGUI() { try { OnGUICore(); } catch (Exception error) { Guard("OnGUI", error); } }
     void OnGUICore()

@@ -33,7 +33,7 @@ var ce=console.error;console.error=function(){try{add({type:'console',message:Ar
 <div id="bg" aria-hidden="true"></div>
 <nav id="nav">
   <div class="brand">
-    <span class="logo"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M7 9l3 2.5L7 14"/><path d="M12.5 14H17"/><path d="M8 21h8"/></svg></span>
+    <img class="logo" src="/ui/logo.png" width="32" height="32" alt="">
     <div><b>格鲁菲终端</b><small>BD2 全自动助手</small></div>
   </div>
   <div class="group">今天</div>
@@ -78,11 +78,12 @@ var ce=console.error;console.error=function(){try{add({type:'console',message:Ar
 <div id="log"></div>
 <div id="toast"></div>
 
-<!-- wiki 数据、毕业面板（tools/panel-crawl.mjs 生成）、本地图片索引、攻略装备偏好（tools/gear-prefs.mjs 生成）、选轴数据（tools/guide-axes.mjs 生成） -->
+<!-- wiki 数据、毕业面板（tools/panel-crawl.mjs 生成）、食谱获取方式（tools/recipe-crawl.mjs 生成）、本地图片索引、攻略装备偏好（tools/gear-prefs.mjs 生成）、选轴数据（tools/guide-axes.mjs 生成） -->
 <script src="/data/part1.js"></script>
 <script src="/data/part2.js"></script>
 <script src="/data/part3.js"></script>
 <script src="/data/panels.js" onerror="globalThis.BD2Panels = null"></script>
+<script src="/data/recipes.js" onerror="globalThis.BD2Recipes = null"></script>
 <script src="/assets/gear/index.js"></script>
 <script src="/captures/guides/gear-prefs.js" onerror="globalThis.BD2GearPrefs = null"></script>
 <script src="/captures/guides/axes.js" onerror="globalThis.BD2Axes = null"></script>
