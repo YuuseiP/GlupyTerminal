@@ -1300,6 +1300,12 @@ guard('锻造清单', () => {
   const mat = id => p.materials.find(m => m.Id === id);
   if (mat(321)?.need !== 147 || mat(321)?.short !== 142 || mat(321)?.alchemy?.made !== 66 || mat(321)?.deficit !== 76) problems.push(`顶级皮革炼金补算错：${JSON.stringify({ need: mat(321)?.need, short: mat(321)?.short, made: mat(321)?.alchemy?.made, deficit: mat(321)?.deficit })}`);
   if (mat(311)?.need !== 18 || mat(311)?.alchemy?.made !== 2 || mat(311)?.deficit !== 6) problems.push(`高级皮革算错：${JSON.stringify({ need: mat(311)?.need, made: mat(311)?.alchemy?.made, deficit: mat(311)?.deficit })}`);
+  // 直接库存覆盖率 / 炼金补足统计（#10）
+  if (p.totals.directShort !== 2 || p.totals.needAlchemy !== 2) problems.push(`directShort / needAlchemy 算错：${JSON.stringify({ directShort: p.totals.directShort, needAlchemy: p.totals.needAlchemy })}`);
+  if (!near(p.totals.directCoverage, 5 / 147) || !near(p.totals.coverage, 71 / 147)) problems.push(`directCoverage / coverage 算错：${JSON.stringify({ directCoverage: p.totals.directCoverage, coverage: p.totals.coverage })}`);
+  // 炼金后刚好够的情况：directShort > 0, short === 0, coverage === 1, directCoverage < 1
+  const alFull = CR.plan({ ...fixture, resources: { balances: { 金币: 1e6 }, stacks: [leather(301, 5000, '普通皮革'), leather(311, 10, '高级皮革'), leather(321, 5, '顶级皮革')] } }, doom, { basis: 'mean', fillGrade: 3 });
+  if (alFull.totals.short !== 0 || alFull.totals.directShort !== 2 || alFull.totals.needAlchemy !== 2 || !near(alFull.totals.coverage, 1) || !(alFull.totals.directCoverage < 1)) problems.push(`炼金后可补足口径不对：${JSON.stringify({ short: alFull.totals.short, directShort: alFull.totals.directShort, needAlchemy: alFull.totals.needAlchemy, directCoverage: alFull.totals.directCoverage, coverage: alFull.totals.coverage })}`);
   const p90 = CR.plan(fixture, doom, { basis: 'p90', fillGrade: 3 });
   if (!(p90.totals.crafts > p.totals.crafts)) problems.push('九成把握的次数没比期望多');
   // 旧快照：只有 catalog 的 UR 传说出率，其他品质挂到同名配方上但不计次数
@@ -1324,11 +1330,44 @@ guard('锻造清单', () => {
   if (cp.kind !== 'craft-codex' || cp.items.length !== 2 || cp.items[1].targets.map(x => x.book).sort().join() !== '700,701') problems.push(`补图鉴计划不对：${JSON.stringify(cp).slice(0, 200)}`);
   const rare = CR.codex({ ...book, crafting: { ...book.crafting, recipes: book.crafting.recipes.map(r => ({ ...r, rewards: r.rewards.map(w => ({ ...w, prob: w.prob / 50 })) })) } }, {});
   if (rare.rows.some(r => r.want > CR.CODEX_CAP) || !rare.rows.some(r => r.capped)) problems.push('补图鉴没按上限封顶');
+  // 自定义装备制作（装备分析 → 装备制作）：保留门槛、预计次数、材料汇总、impossible 过滤、customPlanJson
+  const customSnap = structuredClone(fixture);
+  customSnap.crafting.talent = { level: 4, name: '测试', catalyst: [3, 5, 10, 18, 28], batch: 10 };
+  customSnap.crafting.recipes.push({ Id: 9, name: '', talentLevel: 1, sortOrder: 9, result: { Count: 1 }, dropCount: 1, costs: [leather(301, 2, '普通皮革')], rewards: rw(2100, [.6, .4], 2, 1, 'R盾') });
+  const cAll = CR.customPlan(customSnap, { items: [{ recipeId: 2, count: 10 }], keepQuality: -1, batchSize: 10 });
+  if (cAll.rows.length !== 1 || cAll.rows[0].hitProb !== 1 || cAll.rows[0].estCrafts !== 10 || cAll.totals.estCrafts !== 10 || cAll.totals.targetKept !== 10) problems.push(`customPlan 全保留算错：${JSON.stringify(cAll.totals)}`);
+  const cAllJson = CR.customPlanJson(cAll, { keepQuality: -1, batchSize: 10 }, 'T1');
+  if (cAllJson.kind !== 'craft-plan' || cAllJson.mode !== 'custom' || cAllJson.keepQuality !== -1 || cAllJson.batchSize !== 10 || cAllJson.items[0]?.crafts !== 10 || cAllJson.items[0]?.targetKept !== 10) problems.push(`customPlanJson 全保留格式不对：${JSON.stringify(cAllJson)}`);
+  const cLeg = CR.customPlan(customSnap, { items: [{ recipeId: 2, count: 10 }, { recipeId: 9, count: 5 }], keepQuality: 3, batchSize: 10 });
+  const rY = cLeg.rows.find(r => r.recipe.id === 2), rLow = cLeg.rows.find(r => r.recipe.id === 9);
+  if (!rY || !near(rY.hitProb, 0.05) || rY.estCrafts !== 200 || rY.impossible) problems.push(`customPlan 仅传说 Y 概率/次数错：${JSON.stringify({ hitProb: rY?.hitProb, estCrafts: rY?.estCrafts, impossible: rY?.impossible })}`);
+  if (!rLow || !rLow.impossible || rLow.estCrafts !== 0) problems.push(`customPlan 仅传说下最高高级 R盾 应标 impossible：${JSON.stringify({ impossible: rLow?.impossible, estCrafts: rLow?.estCrafts })}`);
+  const cLegMat = cLeg.materials.find(m => m.Id === 321);
+  if (cLegMat?.need !== 1400 || cLeg.totals.recipes !== 1 || cLeg.totals.targetKept !== 10 || cLeg.totals.estCrafts !== 200) problems.push(`customPlan 材料/统计不对：${JSON.stringify({ need: cLegMat?.need, totals: cLeg.totals })}`);
+  const cLegJson = CR.customPlanJson(cLeg, { keepQuality: 3, batchSize: 10 }, 'T2');
+  if (cLegJson.keepQuality !== 3 || cLegJson.batchSize !== 10 || cLegJson.items.length !== 1 || cLegJson.items[0].recipeId !== 2 || cLegJson.items[0].targetKept !== 10) problems.push(`customPlanJson 应过滤 impossible：${JSON.stringify(cLegJson)}`);
+  // 配方按品质统计背包已有件数与穿戴数（含重复 reward Id 去重）
+  const ownSnap = { gear: [{ Id: 4102, owner: '1' }, { Id: 4102, owner: '0' }, { Id: 4103, owner: '2' }, { Id: 3101, owner: '0' }] };
+  const ownIdx = CR.ownedIndex(ownSnap);
+  const ownY = CR.recipeOwned(ownIdx, cLeg.allRecipes.find(r => r.id === 2));
+  if (ownY.total !== 3 || ownY.worn !== 2 || ownY.byQuality.find(q => q.quality === 2)?.count !== 2 || ownY.byQuality.find(q => q.quality === 3)?.count !== 1) problems.push(`recipeOwned 统计错：${JSON.stringify(ownY)}`);
+  // #gear/craft 路由与重定向、view-doom 移除 craft
+  const appJs = fs.readFileSync(path.join(ROOT, 'ui', 'app.js'), 'utf8');
+  const doomJs = fs.readFileSync(path.join(ROOT, 'ui', 'view-doom.js'), 'utf8');
+  const colJs = fs.readFileSync(path.join(ROOT, 'ui', 'view-collection.js'), 'utf8');
+  if (!/'doom\/craft': 'gear\/craft'/.test(appJs) || !/'gear\/doom-craft': 'gear\/craft'/.test(appJs)) problems.push('ui/app.js 缺少 doom/craft 或 gear/doom-craft 到 gear/craft 的重定向');
+  if (/\['craft',/.test(doomJs) || /craft-status\.json/.test(doomJs)) problems.push('ui/view-doom.js 仍残留 craft 子页签或轮询');
+  if (!/装备分析 → 装备制作/.test(colJs)) problems.push('ui/view-collection.js 未更新说明文案为「装备分析 → 装备制作」');
+  // 插件 DailyCraft.cs 保留门槛、单次个数与自动分解安全校验
+  const craftCs = fs.readFileSync(path.join(ROOT, 'tools', 'DailyCraft.cs'), 'utf8');
+  if (!/int craftKeepQuality = -1/.test(craftCs) || !/int craftBatchSize = 0/.test(craftCs)) problems.push('DailyCraft.cs 缺少 craftKeepQuality 或 craftBatchSize 字段');
+  if (!/IEnumerator CraftFilterAndBreak\(/.test(craftCs) || !/!beforeGear\.Contains\(g\.InvenIndex\)/.test(craftCs) || !/table\.PrivateUniqueCharId != 0/.test(craftCs) || !/g\.LockFlag == 0 && g\.KeepFlag != 1 && g\.UseChar == 0/.test(craftCs) || !/meltSelfSend = true/.test(craftCs)) problems.push('DailyCraft.cs CraftFilterAndBreak 缺少新增过滤或专武/锁定/meltSelfSend 安全校验');
+  if (!/craftKeepQuality >= 0/.test(craftCs) || !/return item\.Kept >= item\.Want;/.test(craftCs)) problems.push('DailyCraft.cs CraftDone 未按达标件数 item.Kept >= item.Want 停止');
   // 旧助手不认 craft-codex（不会把上限当要做的次数）；本地服务和新助手都认
-  const craftCs = fs.readFileSync(path.join(ROOT, 'tools', 'DailyCraft.cs'), 'utf8'), serverCs = fs.readFileSync(path.join(ROOT, 'tools', 'app', 'LocalServer.cs'), 'utf8');
+  const serverCs = fs.readFileSync(path.join(ROOT, 'tools', 'app', 'LocalServer.cs'), 'utf8');
   if (!craftCs.includes('CraftBook(false).Count == 0')) problems.push('读不到装备图鉴时没停下（会一直做到上限）');
   if (!craftCs.includes('"craft-codex"') || !serverCs.includes('"craft-codex"')) problems.push('插件或本地服务不认 craft-codex');
-  problems.length ? fail(`bd2-craft.js：${sample(problems)}`) : ok('集卡期望 / 分位数、配方选择、末日补位、材料与多层炼金、旧快照回退、补装备图鉴都正确');
+  problems.length ? fail(`bd2-craft.js：${sample(problems)}`) : ok('集卡期望 / 分位数、配方选择、末日补位、材料与多层炼金、旧快照回退、补装备图鉴、自定义制作与自动分解安全校验都正确');
 
   if (!snap?.collection?.loaded) return info('当前快照没有珍藏集数据，跳过真实数据核对');
   const AI = require(path.join(ROOT, 'bd2-gearai.js'));
@@ -2130,6 +2169,54 @@ try {
   if (/OnClickUI/.test(src['NetLost.cs'] ?? 'OnClickUI')) problems.push('NetLost.cs 会按断线窗的按钮');
   problems.length ? fail(`断线就停：${sample(problems)}`) : ok('断线就停：日常、后台战斗、魂之盘、制作、升级、穿戴、钓鱼、跑商跑图都停，断线窗留给玩家按');
 } catch (error) { fail(`断线就停：检查没跑完：${error.message}`); }
+
+// ---------- Issue #11 / #12 / #10 回归检查 ----------
+head('Issue #11 / #12 / #10');
+guard('Issue #11 / #12 / #10', () => {
+  const problems = [];
+  const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  // #11：随从奖励点随从前检查恶魔城 / 末日之书场上随从存在性
+  const tasksCs = read('tools/DailyTasks.cs');
+  const followersBody = tasksCs.slice(tasksCs.indexOf('IEnumerator DailyFollowers('), tasksCs.indexOf('IEnumerator DailyGuild('));
+  if (!/CastleOnField\(\)/.test(followersBody) || !/DoomOnField\(\)/.test(followersBody)) problems.push('#11：DailyFollowers 点随从前没检查 CastleOnField / DoomOnField');
+  if (!/FindFieldEvilCastleRewardObject\(\)\s*!=\s*null/.test(tasksCs) || !/FindFieldTotalWarRewardObject\(/.test(tasksCs)) problems.push('#11：缺少 FindFieldEvilCastleRewardObject / FindFieldTotalWarRewardObject 空检查');
+  if (!/跳过点随从合并领取，改为逐个补领/.test(followersBody)) problems.push('#11：缺少场上随从缺失时的跳过日志');
+  // #12：shopLabel 在 npc 为空时回退 map；view-trade.js 不再只按 s.npc 过滤商店
+  const TR = require(path.join(ROOT, 'bd2-trade.js'));
+  const shopData = { packs: [{ id: 1, tag: '主线 1' }], shops: [{ id: 10, packId: 1, pack: '血骑士', npc: '', map: '卢戈镇', reach: true }, { id: 11, packId: 1, pack: '主线 1', npc: '', map: '主线 1', reach: true }, { id: 12, packId: 1, pack: '血骑士', npc: '老商人', map: '卢戈镇', reach: false }] };
+  if (TR.shopLabel(shopData, 10) !== '主线 1 · 卢戈镇') problems.push(`#12：shopLabel npc 为空未回退 map：${TR.shopLabel(shopData, 10)}`);
+  if (TR.shopLabel(shopData, 11) !== '主线 1') problems.push(`#12：shopLabel map 与 where 相同时重复拼接：${TR.shopLabel(shopData, 11)}`);
+  if (TR.shopLabel(shopData, 12) !== '主线 1 · 老商人') problems.push(`#12：shopLabel 有 npc 时应优先显示 npc：${TR.shopLabel(shopData, 12)}`);
+  const viewTrade = read('ui/view-trade.js');
+  if (/\.filter\(s => s\.npc\)/.test(viewTrade)) problems.push('#12：view-trade.js 仍在只按 s.npc 过滤商店');
+  if (!/hasReach \? s\.reach === true/.test(viewTrade) || !/暂不可达/.test(viewTrade)) problems.push('#12：view-trade.js 缺少按 reach 筛选或保留不可达已选项');
+  // #10：DailyCraft.cs 原生自动炼金与普通清单缺料跳过；view-gear.js 材料卡片口径
+  const craftCs = read('tools/DailyCraft.cs');
+  if (!/CraftTryAutoAlchemy\(/.test(craftCs) || !/commonUICraftResources/.test(craftCs) || !/_objAlchemyButton/.test(craftCs) || !/_objAlchemyEnable/.test(craftCs) || !/_textCatalystCount/.test(craftCs)) problems.push('#10：DailyCraft.cs 缺少自动炼金核心反射或协程');
+  const driverBody = craftCs.slice(craftCs.indexOf('IEnumerator CraftPlanDriver('), craftCs.indexOf('void CraftSkip('));
+  if (!/CraftTryAutoAlchemy\(/.test(driverBody) || !/CraftSkip\(item, name,/.test(driverBody)) problems.push('#10：CraftPlanDriver 未接入自动炼金与跳过逻辑');
+  if (!/else CraftEnd\(\(skipped > 0 \? "能做的都做了，" \+ skipped \+ " 个配方跳过/.test(driverBody)) problems.push('#10：普通清单模式未更新跳过汇总文案');
+  const viewGear = read('ui/view-gear.js');
+  if (!/需炼金补足/.test(viewGear) || !/directCoverage/.test(viewGear) || !/needAlchemy/.test(viewGear)) problems.push('#10：view-gear.js 顶部材料卡片未显示直接库存与炼金补足口径');
+  // 装备制作：自动跳过过场动画 + 分解前按标准档位先强化再分解
+  if (!/static bool CraftSkipEffect\(\)/.test(craftCs) || !/effect\.StopAllCoroutines\(\)/.test(craftCs) || !/effect\.EndProcess\(\)/.test(craftCs)) problems.push('DailyCraft.cs 缺少 CraftSkipEffect（StopAllCoroutines + EndProcess）');
+  if (!/IEnumerator CraftUpgradeForBreak\(/.test(craftCs) || !/craftDismantleLevels/.test(craftCs) || !/UpgradeTries\(item, table, out lack, out stop\)/.test(craftCs) || !/OpsSend\("upgrade", inst\)/.test(craftCs)) problems.push('DailyCraft.cs 缺少 CraftUpgradeForBreak 或 dismantleLevels 解析');
+  if (!/CraftUpgradeForBreak\(/.test(craftCs.slice(craftCs.indexOf('IEnumerator CraftFilterAndBreak('), craftCs.indexOf('IEnumerator CraftPlanDriver(')))) problems.push('CraftFilterAndBreak 未接入 CraftUpgradeForBreak');
+  const craftJs = read('bd2-craft.js');
+  const AI = require(path.join(ROOT, 'bd2-gearai.js'));
+  const Craft = require(path.join(ROOT, 'bd2-craft.js'));
+  globalThis.BD2GearAI = AI;
+  const richMeta = Craft.dismantleLevelsFor({ tier: 'rich', why: '金币充足' });
+  const poorMeta = Craft.dismantleLevelsFor({ tier: 'poor', why: '缺金币且缺天赋神药' });
+  const goldMeta = Craft.dismantleLevelsFor({ tier: 'gold', why: '缺金币、不缺天赋神药' });
+  if (JSON.stringify(richMeta?.levels) !== JSON.stringify({ 1: 7, 2: 7, 3: 8, 4: 7 })) problems.push(`dismantleLevelsFor(rich) 不对：${JSON.stringify(richMeta)}`);
+  if (JSON.stringify(poorMeta?.levels) !== JSON.stringify({ 1: 4, 2: 4, 3: 4, 4: 4 })) problems.push(`dismantleLevelsFor(poor) 不对：${JSON.stringify(poorMeta)}`);
+  if (JSON.stringify(goldMeta?.levels) !== JSON.stringify({ 1: 5, 2: 0, 3: 0, 4: 5 })) problems.push(`dismantleLevelsFor(gold) 不对：${JSON.stringify(goldMeta)}`);
+  const sampleJson = Craft.customPlanJson({ rows: [] }, { keepQuality: 3, batchSize: 5, tier: { tier: 'rich', why: '金币充足' } }, '2026-12-29T00:00:00Z');
+  if (JSON.stringify(sampleJson.dismantleLevels) !== JSON.stringify({ 1: 7, 2: 7, 3: 8, 4: 7 }) || sampleJson.dismantleTier !== '金币充足') problems.push(`customPlanJson 未带 dismantleLevels：${JSON.stringify(sampleJson)}`);
+  if (!/dismantleLevelsFor/.test(craftJs) || !/dismantleLevels/.test(viewGear) || !/dismantleTier/.test(viewGear)) problems.push('bd2-craft.js 或 ui/view-gear.js 未同步 dismantleLevels / dismantleTier');
+  problems.length ? fail(`Issue #11/#12/#10：${sample(problems)}`) : ok('Issue #11 随从存在性检查、#12 跑商商店回退与筛选、#10 自动炼金、跳过制作动画与分解前强化均已通过');
+});
 
 // ---------- 汇总 ----------
 const count = level => results.filter(r => r.level === level).length;

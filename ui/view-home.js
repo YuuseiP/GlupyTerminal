@@ -61,7 +61,7 @@
     if (!d?.members?.length) return null;
     return row({ rank: 1, title: '末日之书一键穿戴', help: '全员穿满拿支援 bonus，4 个 C 位按伤害精配。先在游戏里进一次末日之书界面，再按 F10 →「穿戴」页确认',
       sub: `${d.characters} 人穿满 · ${d.carries.length} 名 C 位 · ${d.craft} 件要锻造${d.support != null ? ` · 支援 +${d.support.toFixed(2)}%` : ''}`, tag: pushedTag(App.store.doomPushed),
-      btns: `<button class="btn sm" data-act="doom-push">${App.store.doomPushed ? '重新同步' : '同步给 F10 助手'}</button><a class="btn ghost sm" href="#doom">看配对</a><a class="btn ghost sm" href="#doom/craft">锻造清单</a>` });
+      btns: `<button class="btn sm" data-act="doom-push">${App.store.doomPushed ? '重新同步' : '同步给 F10 助手'}</button><a class="btn ghost sm" href="#doom">看配对</a><a class="btn ghost sm" href="#gear/craft">去装备制作</a>` });
   }
 
   function teamRows() {

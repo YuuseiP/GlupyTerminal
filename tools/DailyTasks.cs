@@ -447,6 +447,20 @@ public sealed partial class GearAssistant
         try { return GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ.FindFieldDispatchObject(id) != null; } catch { return false; }
     }
 
+    static bool CastleOnField()
+    {
+        var field = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ;
+        if (field == null) return false;
+        try { return field.FindFieldEvilCastleRewardObject() != null; } catch { return false; }
+    }
+
+    static bool DoomOnField()
+    {
+        var field = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ;
+        if (field == null) return false;
+        try { return field.FindFieldTotalWarRewardObject(ὡὮὭὭὩὥὤὣὭὢὠ.ὠὦὨὬὮὤὯὯὪὩὢ) != null; } catch { return false; }
+    }
+
     static string FollowersOnField(List<int> ready)
     {
         var field = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ;
@@ -512,21 +526,46 @@ public sealed partial class GearAssistant
         if (hidden > 0)
             yield return DailySendAll(t, "场上少 " + hidden + " 队的随从，先直接收天赋派遣 " + ready.Count + " 队", () => ὡὩὥὠὦὠὧὮὡὨὣ.ὡὠὤὭὧὧὧὤὡὯὤ(ready));
 
-        // ① 与玩家点随从完全相同（要在大厅 / 野外，场上有随从）
-        if (GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ != null && hidden > 0 && ReadyDispatchIds().Count > 0)
-            DailyLog(t.Name + "：派遣没收成，这次不点随从（会弹报错窗），改为逐个领取");
-        else if (GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ != null && hidden > 0 && !castle && !doom) { }   // 只有派遣可领，上面已经收了
-        else if (GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ != null)
+        // ① 与玩家点随从完全相同（要在大厅 / 野外，且要领的随从全部都在场上，否则游戏内部 FindFieldTotalWarRewardObject 会抛 NRE）
+        var curReady = ReadyDispatchIds();
+        bool hasField = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ != null;
+        if (!hasField)
         {
-            yield return DailySendAll(t, "点随从一次领齐", () => ὡὩὥὠὦὠὧὮὡὨὣ.ὯὢὬὣὢὭὯὨὤὣὣ(null));
-            if (ὪὮὣὫὮὮὣὩὥὯὠ.ὠὥὠὫὯὥὬὥὩὣὪ)
+            DailyLog(t.Name + "：不在大厅 / 野外，改为逐个领取");
+        }
+        else if (hidden > 0 && curReady.Count > 0)
+        {
+            DailyLog(t.Name + "：派遣没收成，这次不点随从（会弹报错窗），改为逐个领取");
+        }
+        else if (hidden > 0 && !castle && !doom)
+        {
+            // 只有派遣可领，上面已经收了
+        }
+        else if (curReady.Count == 0 && !castle && !doom)
+        {
+            // 三样都已领完
+        }
+        else
+        {
+            var missingWalkers = new List<string>();
+            if (curReady.Any(id => !DispatchOnField(id))) missingWalkers.Add("派遣");
+            if (castle && !CastleOnField()) missingWalkers.Add("恶魔城");
+            if (doom && !DoomOnField()) missingWalkers.Add("末日之书");
+            if (missingWalkers.Count > 0)
             {
-                // 合并弹窗那一步没走到（某个回应没回来或被拒）：把「攒着一起弹」的标志放下，免得后面的领取被吞掉弹窗
-                ὪὮὣὫὮὮὣὩὥὯὠ.ὠὥὠὫὯὥὬὥὩὣὪ = false;
-                DailyLog(t.Name + "：合并弹窗没走到，已复位");
+                DailyLog(t.Name + "：场上缺少随从（" + string.Join("、", missingWalkers.ToArray()) + "），跳过点随从合并领取，改为逐个补领");
+            }
+            else
+            {
+                yield return DailySendAll(t, "点随从一次领齐", () => ὡὩὥὠὦὠὧὮὡὨὣ.ὯὢὬὣὢὭὯὨὤὣὣ(null));
+                if (ὪὮὣὫὮὮὣὩὥὯὠ.ὠὥὠὫὯὥὬὥὩὣὪ)
+                {
+                    // 合并弹窗那一步没走到（某个回应没回来或被拒）：把「攒着一起弹」的标志放下，免得后面的领取被吞掉弹窗
+                    ὪὮὣὫὮὮὣὩὥὯὠ.ὠὥὠὫὯὥὬὥὩὣὪ = false;
+                    DailyLog(t.Name + "：合并弹窗没走到，已复位");
+                }
             }
         }
-        else DailyLog(t.Name + "：不在大厅 / 野外，改为逐个领取");
 
         // ② 没领到的逐个补领（不在大厅、场上没有对应随从、或某个请求失败时）
         var left = ReadyDispatchIds();

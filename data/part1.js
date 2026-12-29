@@ -1,4 +1,4 @@
-// 数据来源：gamekee BD2 wiki（bd2roles/data.json + evaluation/*/eq.json），抓取于 2026-12-22
+// 数据来源：gamekee BD2 wiki（bd2roles/data.json + evaluation/*/eq.json），抓取于 2026-12-29
 // 字段：角色,属性,伤害,定位,服装,综合梯度,推图,BOSS,末日,PVP,抽取标签,投入建议,定位简述,SP(+0..+5,满破满潜),CD(同),content_id,style序号
 window.BD = (window.BD || []).concat([
 ["阿奇拉","火","物","输出","战场猛兽","T1","T1.5","T1","T2","T1","可抽","+1可玩，+5机制完整","反击自拐皮","5/4/4/4/4/4/4","9/9/9/9/9/9/9",718485,1],

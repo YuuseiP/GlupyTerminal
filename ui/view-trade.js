@@ -313,9 +313,14 @@
       const packs = ab.packs.filter(p => p.boxes > 0).slice(0, 12).map(p => `<label><input type="checkbox" data-tp-pack="${p.packId}" ${chosen.has(p.packId) ? 'checked' : ''}> ${esc(p.name)}<small class="muted">（宝箱 ${p.boxes}${p.value > 0 ? `，约 ${fmt(p.value)} 金币` : ''}${p.covers.length ? `，补 ${esc(p.covers.map(c => c.name).join('/'))}` : ''}）</small></label>`).join('');
       return frow(lab('进哪些卡带', esc(gaps)), packs || '<small class="muted">没有推荐的卡带</small>', '每天次数有限：从没开的宝箱最值钱的图开始，一张图吸收一次，用到今天次数满。勾了就只去勾的卡带，都不勾 = 全部已解锁的。「跑图」也开着时并到跑图里做');
     };
-    const shops = (d.shops ?? []).filter(s => s.npc);
-    const loopShop = pv('loop.shop');
-    const shopSel = `<select data-tp="loop.shop"><option value="0">选商人</option>${shops.map(s => `<option value="${s.id}" ${s.id === loopShop ? 'selected' : ''}>${esc(T.shopLabel(d, s.id))}</option>`).join('')}</select>`;
+    const allShops = d.shops ?? [];
+    const hasReach = allShops.some(s => typeof s.reach === 'boolean');
+    const shops = allShops.filter(s => hasReach ? s.reach === true : (s.priceList || s.npc || s.map));
+    const loopShop = Number(pv('loop.shop')) || 0;
+    const picked = loopShop ? allShops.find(s => s.id === loopShop) : null;
+    const shopOpts = shops.slice();
+    if (picked && !shopOpts.some(s => s.id === picked.id)) shopOpts.push(picked);
+    const shopSel = `<select data-tp="loop.shop"><option value="0">选商人</option>${shopOpts.map(s => `<option value="${s.id}" ${s.id === loopShop ? 'selected' : ''}>${esc(T.shopLabel(d, s.id))}${hasReach && s.reach === false ? '（暂不可达）' : ''}</option>`).join('')}</select>`;
     const buySum = [pv('buy.discount') ? '先砍价' : '不砍价', pv('buy.takeover') ? '助手接管收藏' : '只买你收藏的', pv('buy.potion') ? '天赋神药不够用金币补' : ''].filter(Boolean).join(' · ');
     const nPacks = (pv('absorb.packs') ?? []).length;
     const cookMax = +pv('cook.max') || 0;

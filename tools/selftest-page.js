@@ -14,7 +14,7 @@
 
   // 1. 每个页面都能渲染
   const ROUTES = ['home', 'daily', 'axes/fiend', 'axes/guild', 'axes/challenge', 'axes/pvp', 'axes/tactic', 'axes/other', 'axes/tower', 'axes/castle',
-    'grow', 'grow/lock', 'grow/wash', 'grow/dismantle', 'doom', 'doom/craft', 'doom/lineup', 'gear/excl', 'gear/carry', 'gear/monster', 'gear/all', 'outfits', 'outfits/pull', 'outfits/c', 'collection', 'gacha', 'soul', 'mods', 'settings', 'feedback'];
+    'grow', 'grow/lock', 'grow/wash', 'grow/dismantle', 'doom', 'doom/lineup', 'gear/excl', 'gear/carry', 'gear/monster', 'gear/all', 'gear/craft', 'outfits', 'outfits/pull', 'outfits/c', 'collection', 'gacha', 'soul', 'mods', 'settings', 'feedback'];
   for (const r of ROUTES) {
     const n = errs.length; location.hash = r; await sleep(1000); stat.routes++;
     const txt = document.querySelector(`#view-${r.split('/')[0]}`)?.innerText ?? '';
@@ -23,7 +23,7 @@
     if (errs.length > n) fail.push(`${r} 控制台报错：${errs.slice(n).join(' | ')}`);
   }
   // 旧版链接要跳到新位置
-  for (const [from, to] of [['legacy', 'axes'], ['gear/queue', 'grow'], ['gear/doom', 'doom'], ['gear/doom-craft', 'doom/craft'], ['axes/doom', 'doom/lineup']]) {
+  for (const [from, to] of [['legacy', 'axes'], ['gear/queue', 'grow'], ['gear/doom', 'doom'], ['gear/doom-craft', 'gear/craft'], ['doom/craft', 'gear/craft'], ['axes/doom', 'doom/lineup']]) {
     location.hash = from; await sleep(600); stat.routes++;
     if (location.hash !== `#${to}`) fail.push(`旧链接 #${from} 应跳到 #${to}，实际 ${location.hash}`);
   }

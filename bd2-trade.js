@@ -28,7 +28,9 @@
     if (!s) return `商店 ${id}`;
     const pack = ix.packs.get(s.packId);
     const where = pack?.tag || s.pack || `卡带 ${s.packId}`;
-    return s.npc ? `${where} · ${s.npc}` : where;
+    if (s.npc) return `${where} · ${s.npc}`;
+    if (s.map && s.map !== where) return `${where} · ${s.map}`;
+    return where;
   }
 
   // 现在去不了的店（卡带没解锁 / 剧情没打完 / 地图上没商人，插件 0.1.38 起写 reach）：不买、不卖。没有这个字段的旧数据当去得了

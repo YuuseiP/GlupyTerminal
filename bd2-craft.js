@@ -277,12 +277,16 @@
     result.materials = compareMaterials(snapshot, need);
     // 库存（不炼金）最多够搓多少次：按计划里每次的平均消耗折算
     const crafts = result.rows.reduce((s, r) => s + r.crafts, 0);
+    const directShort = result.materials.filter(m => m.short > 0).length;
+    const directCoverage = result.materials.length && crafts ? Math.min(1, ...result.materials.map(m => m.need ? m.have / m.need : 1)) : 1;
+    const needAlchemy = result.materials.filter(m => m.short > 0 && (m.alchemy?.made ?? 0) > 0).length;
     const coverage = result.materials.length && crafts ? Math.min(1, ...result.materials.map(m => m.need ? (m.have + (m.alchemy?.made ?? 0)) / m.need : 1)) : 1;
     result.totals = {
       crafts, collect: result.rows.reduce((s, r) => s + (Number.isFinite(r.collect) ? r.collect : 0), 0), doom: result.rows.reduce((s, r) => s + r.doom, 0),
       missing: missing.length, craftable: result.rows.reduce((s, r) => s + r.items.length, 0), partial: result.rows.reduce((s, r) => s + r.unknownItems.length, 0) + result.unknown.length,
       uncraftable: result.uncraftable.length, infinite: result.rows.filter(r => !Number.isFinite(r.collect)).length,
       short: result.materials.filter(m => m.deficit > 0).length, coverage,
+      directShort, directCoverage, needAlchemy,
       doomShort: slotRows.reduce((s, x) => s + x.short, 0),
     };
     return result;
@@ -335,7 +339,169 @@
       recipeId: r.recipe.id, name: r.name, grade: r.grade, slot: r.slot, crafts: r.want, targets: r.items.map(i => ({ book: i.bookId, prob: i.prob, name: i.name })) })) };
   }
 
-  const api = { plan, codex, codexPlan, CODEX_CAP, expectedDraws, quantileDraws, recipesOf, compareMaterials, baseName, BASIS, SLOT, QUALITY, GRADE };
+  // ---------- 自定义制作（装备分析 → 装备制作） ----------
+  // cfg = { items: [{ recipeId, count }], keepQuality: -1|1|2|3, batchSize: 0|正整数 }
+  // keepQuality >= 0 时 count 为目标达标件数（低于门槛自动分解，到位或超过即停）；keepQuality < 0 时 count 为总制作件数。
+  function customPlan(snapshot, cfg = {}) {
+    const src = recipesOf(snapshot);
+    const rawQ = Number(cfg?.keepQuality);
+    const keepQuality = Number.isFinite(rawQ) && rawQ >= 0 ? Math.min(3, Math.floor(rawQ)) : -1;
+    const batchSize = Math.max(0, Math.floor(Number(cfg?.batchSize) || 0));
+    const talent = snapshot?.crafting?.talent ?? null;
+    const byId = new Map(src.recipes.map(r => [r.id, r]));
+    const rows = [];
+    const merged = new Map();
+    for (const raw of cfg?.items ?? []) {
+      const recipeId = Number(raw?.recipeId);
+      const count = Math.max(1, Math.floor(Number(raw?.count) || 1));
+      if (!Number.isFinite(recipeId) || !byId.has(recipeId)) continue;
+      if (merged.has(recipeId)) merged.get(recipeId).count += count;
+      else merged.set(recipeId, { recipeId, count });
+    }
+    for (const entry of merged.values()) {
+      const recipe = byId.get(entry.recipeId);
+      const maxQuality = recipe.rewards.reduce((m, w) => Math.max(m, w.quality ?? -1), -1);
+      let hitProb = 1, impossible = false, estCrafts = entry.count;
+      if (keepQuality >= 0) {
+        hitProb = Math.min(1, recipe.rewards.filter(w => (w.quality ?? -1) >= keepQuality).reduce((s, w) => s + w.prob, 0));
+        if (!(hitProb > 0)) { impossible = true; estCrafts = 0; }
+        else estCrafts = Math.ceil(entry.count / Math.max(1e-9, hitProb * recipe.perCraft));
+      }
+      const locked = !!talent && recipe.talentLevel > (talent.level ?? 0);
+      const potion = talent?.catalyst?.[recipe.talentLevel - 1] ?? 0;
+      rows.push({
+        recipe, name: recipe.name, grade: recipe.grade, slot: recipe.slot, count: entry.count,
+        hitProb, impossible, estCrafts, maxQuality, locked, potion,
+        costs: recipe.costs,
+      });
+    }
+    const need = new Map();
+    for (const r of rows) {
+      if (r.impossible || r.estCrafts <= 0) continue;
+      for (const c of r.recipe.costs) {
+        const k = keyOf(c);
+        if (!need.has(k)) need.set(k, { Type: c.Type, Id: c.Id, name: c.name, need: 0, collect: 0, doom: 0 });
+        const m = need.get(k);
+        m.need += c.Count * r.estCrafts;
+        m.collect += c.Count * r.estCrafts;
+      }
+    }
+    const materials = compareMaterials(snapshot, need);
+    const active = rows.filter(r => !r.impossible && r.estCrafts > 0);
+    const estCrafts = active.reduce((s, r) => s + r.estCrafts, 0);
+    const directShort = materials.filter(m => m.short > 0).length;
+    const directCoverage = materials.length && estCrafts ? Math.min(1, ...materials.map(m => m.need ? m.have / m.need : 1)) : 1;
+    const needAlchemy = materials.filter(m => m.short > 0 && (m.alchemy?.made ?? 0) > 0).length;
+    const coverage = materials.length && estCrafts ? Math.min(1, ...materials.map(m => m.need ? (m.have + (m.alchemy?.made ?? 0)) / m.need : 1)) : 1;
+    const cap = snapshot?.resources?.capacity?.EquipSlot;
+    return {
+      available: src.recipes.length > 0, full: src.full, generator: snapshot?.generator ?? '', errors: src.errors,
+      keepQuality, batchSize, talent, allRecipes: src.recipes, rows, materials,
+      hasAlchemy: (snapshot?.crafting?.alchemy ?? []).length > 0,
+      totals: {
+        recipes: active.length,
+        targetKept: active.reduce((s, r) => s + r.count, 0),
+        estCrafts,
+        short: materials.filter(m => m.deficit > 0).length,
+        coverage,
+        directShort,
+        directCoverage,
+        needAlchemy,
+        potion: active.reduce((s, r) => s + r.estCrafts * r.potion, 0),
+        potionHave: snapshot?.resources?.balances?.['天赋神药'] ?? null,
+        slots: Number.isFinite(cap) ? Math.max(0, cap - (snapshot.gear ?? []).length) : null,
+      },
+    };
+  }
+
+  function dismantleLevelsFor(tierObj) {
+    const AI = root.BD2GearAI;
+    const tier = typeof tierObj === 'string' ? tierObj : tierObj?.tier;
+    if (!tier || !AI?.dismantleLevel) return null;
+    const levels = {};
+    for (let g = 1; g <= 4; g++) {
+      levels[String(g)] = AI.dismantleLevel({ Grade: g, PrivateUniqueCharId: 0 }, tier);
+    }
+    const label = typeof tierObj?.why === 'string' && tierObj.why
+      ? tierObj.why
+      : (tier === 'rich' ? '金币充足' : tier === 'poor' ? '缺金币且缺天赋神药' : '缺金币、不缺天赋神药');
+    return { tier, label, levels };
+  }
+
+  function customPlanJson(result, cfg = {}, createdAt = new Date().toISOString()) {
+    const rawQ = Number(cfg?.keepQuality ?? result?.keepQuality);
+    const keepQuality = Number.isFinite(rawQ) && rawQ >= 0 ? Math.min(3, Math.floor(rawQ)) : -1;
+    const batchSize = Math.max(0, Math.floor(Number(cfg?.batchSize ?? result?.batchSize) || 0));
+    const keepRefineTo = Math.min(24, Math.max(0, Math.floor(Number(cfg?.keepRefineTo ?? result?.keepRefineTo) || 0)));
+    const keepUpgrade = !!(cfg?.keepUpgrade ?? result?.keepUpgrade) || keepRefineTo > 0;
+    const keepRefineMaxClicks = Math.max(0, Math.floor(Number(cfg?.keepRefineMaxClicks ?? result?.keepRefineMaxClicks) || 0));
+    const rows = result?.rows ?? [];
+    const out = {
+      kind: 'craft-plan',
+      mode: 'custom',
+      createdAt,
+      keepQuality,
+      batchSize,
+      keepUpgrade,
+      keepRefineTo: keepUpgrade ? keepRefineTo : 0,
+      keepRefineMaxClicks: keepUpgrade && keepRefineTo > 0 ? keepRefineMaxClicks : 0,
+      items: rows.filter(r => r.count > 0 && !r.impossible).map(r => ({
+        recipeId: r.recipe.id,
+        name: r.name,
+        grade: r.grade,
+        slot: r.slot,
+        crafts: r.count,
+        targetKept: r.count,
+      })),
+    };
+    if (keepQuality >= 0) {
+      if (cfg?.dismantleLevels && typeof cfg.dismantleLevels === 'object') {
+        out.dismantleLevels = cfg.dismantleLevels;
+        if (cfg.dismantleTier) out.dismantleTier = String(cfg.dismantleTier);
+      } else {
+        const meta = dismantleLevelsFor(cfg?.tier);
+        if (meta) {
+          out.dismantleLevels = meta.levels;
+          out.dismantleTier = meta.label;
+        }
+      }
+    }
+    return out;
+  }
+
+  // 按模板 Id 统计账号背包里的装备件数与穿戴件数（供前端展示每个配方已拥有多少各品质装备）
+  function ownedIndex(snapshot) {
+    const total = new Map(), worn = new Map();
+    for (const g of snapshot?.gear ?? []) {
+      const id = Number(g?.Id);
+      if (!Number.isFinite(id)) continue;
+      total.set(id, (total.get(id) ?? 0) + 1);
+      if (g.owner && g.owner !== '0') worn.set(id, (worn.get(id) ?? 0) + 1);
+    }
+    return { total, worn };
+  }
+
+  function recipeOwned(index, recipe) {
+    const seen = new Set();
+    const byQ = new Map();
+    let total = 0, worn = 0;
+    for (const w of recipe?.rewards ?? []) {
+      if (seen.has(w.Id)) continue;
+      seen.add(w.Id);
+      const count = index?.total?.get(w.Id) ?? 0;
+      const inUse = index?.worn?.get(w.Id) ?? 0;
+      const quality = w.quality ?? -1;
+      total += count;
+      worn += inUse;
+      if (!byQ.has(quality)) byQ.set(quality, { quality, count: 0, worn: 0 });
+      const slot = byQ.get(quality);
+      slot.count += count;
+      slot.worn += inUse;
+    }
+    return { total, worn, byQuality: [...byQ.values()].sort((a, b) => a.quality - b.quality) };
+  }
+
+  const api = { plan, codex, codexPlan, customPlan, customPlanJson, dismantleLevelsFor, ownedIndex, recipeOwned, CODEX_CAP, expectedDraws, quantileDraws, recipesOf, compareMaterials, baseName, BASIS, SLOT, QUALITY, GRADE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BD2Craft = api;
 })(globalThis);

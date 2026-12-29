@@ -1,5 +1,153 @@
 /* gear 页专用的结构样式：只写位置、尺寸、排版，颜色一律用主题变量（规则见 docs/planner/ui-structure.md）。 */
-#view-gear .gear-count { margin-left: auto; color: var(--faint); font-size: 12.5px; }
+#view-gear .gear-count { margin-left: auto; color: var(--faint); font-size: 12.5px; white-space: nowrap; }
 #view-gear .sec-body > .toolbar { margin-bottom: 12px; }
 #view-gear .sec-body > .table-wrap { margin: 0 calc(-1 * var(--pad)); border-top: 1px solid var(--line); overflow-x: auto; }
 #view-gear .sec-body > .empty { margin: 0 calc(-1 * var(--pad)); }
+#view-gear .gear-scroll { overflow-x: auto; }
+#view-gear .gear-seg { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+#view-gear .gear-seg .btn,
+#view-gear .gear-seg .btn.sm {
+  background: var(--sunken);
+  border-color: var(--line-strong);
+  color: var(--muted);
+  font-weight: 400;
+}
+#view-gear .gear-seg .btn:hover,
+#view-gear .gear-seg .btn.sm:hover {
+  background: var(--panel-2);
+  border-color: var(--muted);
+  color: var(--text);
+}
+#view-gear .gear-seg .btn[aria-pressed=true],
+#view-gear .gear-seg .btn.sm[aria-pressed=true] {
+  background: var(--panel-3);
+  border-color: var(--text);
+  color: var(--text);
+  font-weight: 600;
+}
+#view-gear .gear-seg .btn[aria-pressed=true]:hover,
+#view-gear .gear-seg .btn.sm[aria-pressed=true]:hover {
+  background: var(--panel-3);
+  border-color: var(--text);
+  color: var(--text);
+}
+#view-gear .gear-mode { display: flex; align-items: center; gap: 8px; margin-bottom: var(--gap); }
+#view-gear .gear-probs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+#view-gear .gear-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px 2px 3px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#view-gear .gear-chip.dim {
+  background: transparent;
+  border: 1px dashed var(--line);
+  color: var(--faint);
+  opacity: .72;
+}
+#view-gear .gear-chip .gear-q { padding: 0 5px; line-height: 17px; font-size: 11.5px; }
+#view-gear .gear-prob-sum { display: block; margin-top: 4px; font-size: 12px; line-height: 1.3; }
+#view-gear .gear-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+#view-gear .gear-state { margin: 0; padding: 0 var(--pad) 10px; }
+#view-gear .gear-log { padding: 0 var(--pad) 8px; }
+#view-gear .gear-log > summary { cursor: pointer; color: var(--muted); padding: 6px 0; }
+#view-gear .gear-batch { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; width: 100%; }
+#view-gear .gear-batch input[type=number] { width: 72px; }
+#view-gear .gear-slider-row { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 4px; }
+#view-gear .gear-slider-row input[type=range] { flex: 1; min-width: 120px; accent-color: var(--accent); cursor: pointer; }
+#view-gear .gear-slider-row input[type=number] { width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
+#view-gear .gear-slider-row .unit { font-size: 12px; color: var(--muted); white-space: nowrap; }
+#view-gear .gear-cnt-input { width: 76px; text-align: right; font-variant-numeric: tabular-nums; }
+#view-gear .gear-rule-note { margin: 6px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+#view-gear .layout-side .frow { grid-template-columns: minmax(0, 1fr); gap: 8px; align-items: start; }
+#view-gear .layout-side .frow > .f-label { font-size: 13px; color: var(--muted); }
+#view-gear .layout-side .frow > .f-ctl { max-width: none; width: 100%; justify-content: flex-start; gap: 6px; }
+#view-gear .sec-fold > .gear-scroll { padding: 0 var(--pad) var(--pad); }
+#view-gear .sec-fold > .gear-scroll > table.t { margin: 0 calc(var(--pad) * -1); width: calc(100% + var(--pad) * 2); border-top: 0; }
+#view-gear .layout-side .sec > table.t { border-top: 0; }
+#view-gear .sec-body h3 { display: flex; align-items: baseline; gap: 8px; }
+#view-gear .gear-bad { color: var(--bad); }
+#view-gear .gear-good { color: var(--good); }
+#view-gear .gear-ops { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; white-space: nowrap; }
+#view-gear table.t .btn[data-act="craft-add"]:not(.ghost) {
+  background: var(--panel-2);
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+#view-gear table.t .btn[data-act="craft-add"]:not(.ghost):hover {
+  background: var(--panel-3);
+  border-color: var(--text);
+  color: var(--text);
+}
+#view-gear .gear-search-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+#view-gear .gear-costs { min-width: 170px; line-height: 1.5; }
+#view-gear .gear-owned { min-width: 152px; }
+#view-gear .gear-owned-head { display: block; font-size: 12px; line-height: 1.3; margin-bottom: 4px; color: var(--text); font-variant-numeric: tabular-nums; }
+#view-gear .gear-owned-head.zero { color: var(--faint); font-weight: 400; }
+#view-gear .gear-owned-head small { color: var(--faint); font-weight: 400; margin-left: 4px; }
+#view-gear .gear-owned-list { display: flex; flex-wrap: nowrap; align-items: center; gap: 3px; }
+#view-gear .gear-own {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 5px;
+  height: 19px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  line-height: 19px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  background: var(--hover);
+  color: var(--muted);
+}
+#view-gear .gear-own.zero { background: transparent; color: var(--faint); opacity: .65; }
+#view-gear .gear-own.info:not(.zero) { background: var(--info-soft); color: var(--info); }
+#view-gear .gear-own.accent:not(.zero),
+#view-gear .gear-own.warn:not(.zero) { background: var(--warn-soft); color: var(--warn); }
+#view-gear .gear-own.hit { font-weight: 600; box-shadow: inset 0 0 0 1px currentColor; }
+#view-gear tr.gear-pick-row { cursor: default; }
+#view-gear tr.gear-pick-row .who > .gi { cursor: help; }
+#gearRecipeTip.gear-tip {
+  position: fixed;
+  z-index: 90;
+  pointer-events: none;
+  width: 356px;
+  max-width: calc(100vw - 24px);
+  max-height: min(76vh, 620px);
+  overflow: hidden;
+  padding: var(--pad);
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  color: var(--text);
+}
+#gearRecipeTip .gear-detail-body { display: flex; flex-direction: column; gap: 12px; }
+#gearRecipeTip .gear-detail-head { display: flex; align-items: center; gap: 10px; }
+#gearRecipeTip .gear-detail-title { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+#gearRecipeTip .gear-detail-title b { font-size: 14px; color: var(--text); }
+#gearRecipeTip .gear-detail-title small { font-size: 12px; color: var(--muted); }
+#gearRecipeTip .gear-detail-block { border-top: 1px solid var(--line); padding-top: 10px; }
+#gearRecipeTip .gear-detail-block h4 { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+#gearRecipeTip .gear-detail-block h4 small { font-weight: 400; color: var(--faint); font-size: 11.5px; }
+#gearRecipeTip .gear-detail-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+#gearRecipeTip .gear-detail-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+#gearRecipeTip .gear-detail-list > li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#gearRecipeTip .gear-detail-list > li.dim { opacity: .6; }
+#gearRecipeTip .gear-detail-right { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#gearRecipeTip .gear-detail-item { padding: 4px 6px; margin: 0 -6px; border-radius: var(--radius-sm); cursor: pointer; }
+#gearRecipeTip .gear-detail-item:hover { background: var(--hover); }
+#gearRecipeTip .gear-detail-empty { margin: 0; font-size: 12.5px; color: var(--faint); line-height: 1.5; }
+#gearRecipeTip .gear-detail-more { margin-top: 6px; }
+#gearRecipeTip .gear-detail-more > summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 4px 0; }
+#gearRecipeTip .gear-good { color: var(--good); }
+#gearRecipeTip .gear-bad { color: var(--bad); }
+#gearRecipeTip .gear-q { padding: 0 5px; line-height: 17px; font-size: 11.5px; }

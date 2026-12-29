@@ -234,8 +234,8 @@ body { font-size: 13.5px; }
 #status .launch-slot .btn, #status .launch-slot .btn.primary { height: 28px; background: var(--panel-2); border-color: var(--line-strong); color: var(--text); font-weight: 500; }
 #status .launch-slot .btn:hover { background: var(--panel-3); }
 /* 表格和清单里的行内按钮：平时是文字按钮，悬停才出框 */
-table.t .btn, table.t .btn.sm { background: transparent; border-color: transparent; color: var(--muted); }
-table.t .btn:hover:not(:disabled) { border-color: var(--line-strong); color: var(--text); }
+table.t .btn:not(.primary), table.t .btn.sm:not(.primary) { background: transparent; border-color: transparent; color: var(--muted); }
+table.t .btn:not(.primary):hover:not(:disabled) { background: var(--panel-2); border-color: var(--line-strong); color: var(--text); }
 table.t .btn:disabled { color: var(--faint); opacity: .6; }
 
 /* 标签：小方角、无边框；中性标签几乎不着色，只有状态标签带色 */

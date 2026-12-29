@@ -780,7 +780,7 @@
   };
   // 旧版链接（v5 装备页的子标签、配队页的末日之书、已删除的旧版配队页）跳到新位置
   const MOVED = {
-    'gear/queue': 'grow', 'gear/doom': 'doom', 'gear/doom-craft': 'doom/craft', 'axes/doom': 'doom/lineup',
+    'gear/queue': 'grow', 'gear/doom': 'doom', 'gear/doom-craft': 'gear/craft', 'doom/craft': 'gear/craft', 'axes/doom': 'doom/lineup',
     legacy: 'axes',
   };
   function route() {

@@ -123,7 +123,7 @@
           <div class="frow"><div class="f-label">做哪些品阶</div><div class="f-ctl">${seg('codex-grade', GRADES, v => c.grades.includes(v))}</div></div>
           <div class="frow"><div class="f-label">每件最多做到</div><div class="f-ctl">${seg('codex-basis', Object.entries(Craft.BASIS), v => p.basis === v)}</div></div></div></section>
         ${craftProgress()}</div></div>
-      <div class="page-foot"><details><summary>说明</summary><div class="foot-body"><p>F10 助手点游戏制作界面自己的「制作」：每做一小批就查一次图鉴，缺的几种都收录了就停。到了「最多几次」还没集齐也停，免得运气差把材料做光。</p><p>材料不够或锻造天赋等级不够的跳过，做下一件；天赋神药不够或背包满了就整个停下。不花钻石，不会自动分解，重复的装备留给你自己处理。「可炼」是用现有原料炼金能补上的数量，助手不会自动炼，要先自己炼好。</p><p>和「末日之书 → 锻造清单」共用一份计划，后同步的会盖掉先同步的。</p></div></details></div>`;
+      <div class="page-foot"><details><summary>说明</summary><div class="foot-body"><p>F10 助手点游戏制作界面自己的「制作」：每做一小批就查一次图鉴，缺的几种都收录了就停。到了「最多几次」还没集齐也停，免得运气差把材料做光。</p><p>材料不够或锻造天赋等级不够的跳过，做下一件；天赋神药不够或背包满了就整个停下。不花钻石，不会自动分解，重复的装备留给你自己处理。「可炼」是用现有原料炼金能补上的数量，助手不会自动炼，要先自己炼好。</p><p>和「装备分析 → 装备制作」共用一份计划，后同步的会盖掉先同步的。</p></div></details></div>`;
   }
 
   async function pushCodex() {
