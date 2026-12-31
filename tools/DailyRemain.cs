@@ -12,43 +12,43 @@ public sealed partial class GearAssistant
     static List<JObject> dailyRemain;
     static DateTime dailyRemainAt = DateTime.MinValue;
 
-    // 各玩法静态查询入口与字段参考自 DailySettlementUI、DailyShortcutLoopScrollItem、ὩὯὪὧὥὩὪὨὭὢὫ 与 ὫὨὯὬὡὯὯὭὪὮὪ。
+    // 各玩法静态查询入口与字段参考自 DailySettlementUI、DailyShortcutLoopScrollItem、ὡὮὩὯὩὦὭὮὤὫὭ 与 ὪὥὫὯὧὭὣὡὤὤὧ。
     IEnumerator DailyRemain(DailyTask t)
     {
         dailyRemain = new List<JObject>();
         dailyRemainAt = DateTime.UtcNow;
 
         // 先刷新还没在本轮日常里拉过、或游戏启动后未实时更新的只读信息。
-        // 玩法挑战状态始终刷新一次（DailyShortcutLobby / DailyChallengeInfoRequest，DailySettlementUI.cs:495-560, ὫὨὯὬὡὯὯὭὪὮὪ.cs:112）。
-        yield return DailySend(t, "查玩法挑战状态", delegate { ὫὨὯὬὡὯὯὭὪὮὪ.ὩὪὯὮὫὬὣὥὠὤὢ(null); }, true);
+        // 玩法挑战状态始终刷新一次（DailyShortcutLobby / DailyChallengeInfoRequest，DailySettlementUI.cs:495-560, ὪὥὫὯὧὭὣὡὤὤὧ.cs:112）。
+        yield return DailySend(t, "查玩法挑战状态", delegate { ὪὥὫὯὧὭὣὡὤὤὧ.ὬὣὬὠὥὬὬὣὬὦὦ(null); }, true);
         if (dailyStopAsked) yield break;
 
         if (!RemainTaskFinished("trap")
-            && RemainIsRoutineUnlocked(ὠὯὣὧὧὪὤὩὭὣὭ.Fishing)
-            && ὪὮὣὫὮὮὣὩὥὯὠ.ὬὫὨὡὢὠὡὥὢὩὥ(Define_ContentOpenType.ContentUnlockFishingTrap, 1)
-            && ὣὪὯὪὦὧὣὥὩὭὢ.ὥὦὡὩὭὫὪὮὡὬὦ <= 0)
+            && RemainIsRoutineUnlocked(ὬὢὤὤὨὫὨὥὫὧὪ.Fishing)
+            && ὡὦὥὮὣὦὦὢὥὠὣ.ὣὤὣὮὬὦὭὣὫὫὫ(Define_ContentOpenType.ContentUnlockFishingTrap, 1)
+            && ὫὮὣὦὮὯὩὬὫὫὡ.ὪὯὯὧὭὪὪὪὣὢὪ <= 0)
         {
-            yield return DailySend(t, "查渔笼状态", delegate { ὣὪὯὪὦὧὣὥὩὭὢ.ὠὢὨὢὦὢὣὩὧὮὤ(false, null); }, true);
+            yield return DailySend(t, "查渔笼状态", delegate { ὫὮὣὦὮὯὩὬὫὫὡ.ὩὭὢὩὦὦὨὬὩὬὡ(false, null); }, true);
             if (dailyStopAsked) yield break;
         }
 
         if (!RemainTaskFinished("followers"))
         {
-            yield return DailySend(t, "查恶魔城每日状态", delegate { ὫὭὧὡὤὧὢὩὢὦὡ.ὦὢὢὥὤὯὨὩὦὢὫ(false, null); }, true);
+            yield return DailySend(t, "查恶魔城每日状态", delegate { ὫὩὤὮὬὠὨὤὡὩὯ.ὠὫὬὡὮὩὨὨὨὫὪ(false, null); }, true);
             if (dailyStopAsked) yield break;
-            yield return DailySend(t, "查末日之书状态", delegate { ὭὭὣὬὯὯὯὫὠὪὨ.ὣὨὢὭὮὩὠὩὥὪὦ(null, false); }, true);
+            yield return DailySend(t, "查末日之书状态", delegate { ὧὠὢὥὫὡὢὡὮὯὨ.ὣὯὣὡὨὤὬὪὩὧὤ(null, false); }, true);
             if (dailyStopAsked) yield break;
         }
 
         if (!RemainTaskFinished("statue"))
         {
-            yield return DailySend(t, "查雕像状态", delegate { ὤὠὮὤὩὭὣὢὢὢὩ.ὣὬὩὠὤὪὬὪὠὩὪ(false, null); }, true);
+            yield return DailySend(t, "查雕像状态", delegate { ὭὣὯὧὩὪὡὭὬὮὫ.ὥὨὩὨὠὤὣὨὠὬὩ(false, null); }, true);
             if (dailyStopAsked) yield break;
         }
 
         if (!RemainTaskFinished("mission"))
         {
-            yield return DailySend(t, "查任务进度", delegate { ὣὬὭὧὯὨὤὫὮὤὤ.ὪὧὥὧὠὡὫὮὮὭὧ(true, null, false); }, true);
+            yield return DailySend(t, "查任务进度", delegate { ὧὮὢὬὢὫὫὠὭὮὤ.ὮὠὢὠὨὣὩὫὣὪὩ(true, null, false); }, true);
             if (dailyStopAsked) yield break;
         }
 
@@ -65,7 +65,7 @@ public sealed partial class GearAssistant
         }
 
         // 2. 内容捷径里今天还有免费票 / 未通关卡的玩法（kind = "content"）
-        var coveredCurrencies = new HashSet<ὬὢὩὮὠὫὨὨὦὦὥ>();
+        var coveredCurrencies = new HashSet<ὤὡὯὡὢὦὤὤὤὨὢ>();
         try
         {
             RemainCollectContent(items, coveredCurrencies);
@@ -135,13 +135,13 @@ public sealed partial class GearAssistant
         items.Add(J("kind", kind, "name", name, "detail", detail ?? ""));
     }
 
-    // 每日结算解锁条件（与 DailySettlementUI.ὫὢὥὪὡὩὨὪὧὯὮ 一致，DailySettlementUI.cs:988-1028；
-    // 静态条件检查函数见 ὩὯὪὧὥὩὪὨὭὢὫ.cs:40-400）。
-    static bool RemainIsRoutineUnlocked(ὠὯὣὧὧὪὤὩὭὣὭ rowType)
+    // 每日结算解锁条件（与 DailySettlementUI.ὠὤὬὭὤὠὡὡὬὥὬ 一致，DailySettlementUI.cs:988-1028；
+    // 静态条件检查函数见 ὡὮὩὯὩὦὭὮὤὫὭ.cs:40-400）。
+    static bool RemainIsRoutineUnlocked(ὬὢὤὤὨὫὨὥὫὧὪ rowType)
     {
-        if (!ὩὯὪὧὥὩὪὨὭὢὫ.ὦὮὡὣὦὠὧὡὥὩὬ(rowType)) return false;
-        var rt = ὠὭὡὢὭὣὣὬὦὣὠ.ὩὣὡὩὨὨὭὭὭὡὠ((int)rowType);
-        if (rt != null && rt.ContentOpenTicketId != 0 && ὪὮὣὫὮὮὣὩὥὯὠ.ὤὠὠὨὨὪὦὭὤὭὡ(rt.ContentOpenTicketId) == null)
+        if (!ὡὮὩὯὩὦὭὮὤὫὭ.ὯὮὦὩὥὢὢὧὮὠὡ(rowType)) return false;
+        var rt = ὦὯὠὠὤὯὯὭὯὡὢ.ὨὪὫὤὥὦὢὠὩὭὬ((int)rowType);
+        if (rt != null && rt.ContentOpenTicketId != 0 && ὡὦὥὮὣὦὦὢὥὠὣ.ὧὦὥὡὧὭὢὬὯὩὫ(rt.ContentOpenTicketId) == null)
             return false;
         return true;
     }
@@ -149,13 +149,13 @@ public sealed partial class GearAssistant
     void RemainCollectSettle(List<JObject> items)
     {
         // 狩猎：检查冒险航线 / 哥布林 / 史莱姆 / 圣石洞穴 4 个条目是否还有可扫荡且免费体力足够的项目
-        // （DailySettlementHuntItem.cs:98-154，ὠὭὡὢὭὣὣὬὦὣὠ.cs:152-195）。
-        var huntRows = new ὠὯὣὧὧὪὤὩὭὣὭ[]
+        // （DailySettlementHuntItem.cs:98-154，ὦὯὠὠὤὯὯὭὯὡὢ.cs:152-195）。
+        var huntRows = new ὬὢὤὤὨὫὨὥὫὧὪ[]
         {
-            ὠὯὣὧὧὪὤὩὭὣὭ.HuntGround,
-            ὠὯὣὧὧὪὤὩὭὣὭ.Goblin,
-            ὠὯὣὧὧὪὤὩὭὣὭ.Slime,
-            ὠὯὣὧὧὪὤὩὭὣὭ.Element
+            ὬὢὤὤὨὫὨὥὫὧὪ.HuntGround,
+            ὬὢὤὤὨὫὨὥὫὧὪ.Goblin,
+            ὬὢὤὤὨὫὨὥὫὧὪ.Slime,
+            ὬὢὤὤὨὫὨὥὫὧὪ.Element
         };
         bool anyHuntAble = false;
         foreach (var row in huntRows)
@@ -163,16 +163,16 @@ public sealed partial class GearAssistant
             if (!RemainIsRoutineUnlocked(row)) continue;
             int packId;
             int level;
-            HuntDispatchTable h = ὠὭὡὢὭὣὣὬὦὣὠ.ὩὭὠὠὠὩὯὠὥὩὫ(row, out packId, out level);
+            HuntDispatchTable h = ὦὯὠὠὤὯὯὭὯὡὢ.ὨὣὪὩὠὪὥὨὬὫὠ(row, out packId, out level);
             if (h == null || h.ApPerTime <= 0) continue;
-            if (ὪὢὡὯὫὣὯὠὡὫὯ.ὡὫὢὥὭὯὤὭὮὩὣ(h.GroupId, h.Id) != ὥὡὧὥὢὣὡὧὪὪὨ.ABLE) continue;
-            var apType = ὬὢὩὮὠὫὨὨὦὦὥ.FreeHuntingAP;
+            if (ὨὩὡὠὨὪὮὩὯὧὫ.ὧὦὤὣὥὥὮὤὮὠὪ(h.GroupId, h.Id) != ὩὫὣὧὠὪὯὫὡὤὢ.ABLE) continue;
+            var apType = ὤὡὯὡὢὦὤὤὤὨὢ.FreeHuntingAP;
             if (h.TypeGroupId >= 3)
             {
-                SkyWayFieldTable sky = ὣὮὯὡὬὫὫὨὩὣὪ.ὣὡὩὥὬὢὣὬὬὣὧ(h.TypeGroupId, h.TypeId);
-                if (sky != null && sky.ApType == 2) apType = ὬὢὩὮὠὫὨὨὦὦὥ.FreeTorchLightAP;
+                SkyWayFieldTable sky = ὬὡὨὧὮὫὯὭὧὡὯ.ὩὠὭὡὣὡὮὨὤὠὨ(h.TypeGroupId, h.TypeId);
+                if (sky != null && sky.ApType == 2) apType = ὤὡὯὡὢὦὤὤὤὨὢ.FreeTorchLightAP;
             }
-            if (ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(apType, false) >= h.ApPerTime)
+            if (ὡὦὥὮὣὦὦὢὥὠὣ.ὬὭὭὮὭὠὭὠὡὫὩ(apType, false) >= h.ApPerTime)
             {
                 anyHuntAble = true;
                 break;
@@ -180,114 +180,114 @@ public sealed partial class GearAssistant
         }
         if (anyHuntAble)
         {
-            long rice = ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(ὬὢὩὮὠὫὨὨὦὦὥ.FreeHuntingAP, false);
-            long torch = ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(ὬὢὩὮὠὫὨὨὦὦὥ.FreeTorchLightAP, false);
+            long rice = ὡὦὥὮὣὦὦὢὥὠὣ.ὬὭὭὮὭὠὭὠὡὫὩ(ὤὡὯὡὢὦὤὤὤὨὢ.FreeHuntingAP, false);
+            long torch = ὡὦὥὮὣὦὦὢὥὠὣ.ὬὭὭὮὭὠὭὠὡὫὩ(ὤὡὯὡὢὦὤὤὤὨὢ.FreeTorchLightAP, false);
             RemainAdd(items, "settle", "狩猎", "还剩米饭 " + rice + " / 火把 " + torch);
         }
 
         // 餐馆营业额（CafeteriaSettlementButton.cs:18-21，GameScheduleManager.cs:2378-2383）
-        if (RemainIsRoutineUnlocked(ὠὯὣὧὧὪὤὩὭὣὭ.Cafeteria)
-            && ὪὮὣὫὮὮὣὩὥὯὠ.ὬὫὨὡὢὠὡὥὢὩὥ(Define_ContentOpenType.ContentUnlockDating, 1)
-            && ὧὪὩὢὯὧὯὢὣὨὥ.ὥὣὫὡὬὬὫὡὤὩὢ != null)
+        if (RemainIsRoutineUnlocked(ὬὢὤὤὨὫὨὥὫὧὪ.Cafeteria)
+            && ὡὦὥὮὣὦὦὢὥὠὣ.ὣὤὣὮὬὦὭὣὫὫὫ(Define_ContentOpenType.ContentUnlockDating, 1)
+            && ὩὢὦὡὠὪὭὯὠὯὩ.ὡὪὫὬὭὫὥὩὢὤὩ != null)
         {
-            DateTime start = ὥὠὧὣὧὬὮὢὨὢὭ.ὡὡὫὣὢὯὣὬὭὭὤ.UnixTimeStampToDateTime(ὧὪὩὢὯὧὯὢὣὨὥ.ὥὣὫὡὬὬὫὡὤὩὢ.RewardReceiptTime);
-            DateTime end = start.AddMinutes(ὭὢὣὮὣὬὠὧὠὠὮ.ὯὢὯὩὪὭὬὣὧὥὡ.MaxRewardTime);
-            DateTime now = ὥὠὧὣὧὬὮὢὨὢὭ.ὡὡὫὣὢὯὣὬὭὭὤ.Now();
+            DateTime start = ὩὧὮὭὫὧὤὮὯὠὯ.ὢὥὫὦὡὭὪὦὯὥὬ.UnixTimeStampToDateTime(ὩὢὦὡὠὪὭὯὠὯὩ.ὡὪὫὬὭὫὥὩὢὤὩ.RewardReceiptTime);
+            DateTime end = start.AddMinutes(ὬὡὦὧὪὨὣὯὤὮὥ.ὤὫὠὬὨὡὥὤὯὩὡ.MaxRewardTime);
+            DateTime now = ὩὧὮὭὫὧὤὮὯὠὯ.ὢὥὫὦὡὭὪὦὯὥὬ.Now();
             TimeSpan elapsed = (now < end ? now : end) - start;
-            bool canSettle = (double)ὭὢὣὮὣὬὠὧὠὠὮ.ὯὢὯὩὪὭὬὣὧὥὡ.MinRewardTime <= elapsed.TotalMinutes;
-            bool hasNote = ὧὪὩὢὯὧὯὢὣὨὥ.ὬὣὬὦὩὡὪὥὫὦὫ();
+            bool canSettle = (double)ὬὡὦὧὪὨὣὯὤὮὥ.ὤὫὠὬὨὡὥὤὯὩὡ.MinRewardTime <= elapsed.TotalMinutes;
+            bool hasNote = ὩὢὦὡὠὪὭὯὠὯὩ.ὬὤὥὩὪὪὨὠὫὩὥ();
             if (canSettle || hasNote)
                 RemainAdd(items, "settle", "餐馆营业额", canSettle && hasNote ? "营业额与常客笔记都可领" : canSettle ? "营业额可领" : "常客笔记可领");
         }
 
-        // 格鲁菲餐厅常客（DailySettlementUI.cs:997-999，ὩὯὪὧὥὩὪὨὭὢὫ.cs:66-146）
-        List<ὤὣὬὥὬὠὩὦὮὨὫ.ὯὯὯὭὫὭὡὤὬὦὭ> custRewards;
-        if (RemainIsRoutineUnlocked(ὠὯὣὧὧὪὤὩὭὣὭ.Customer) && ὩὯὪὧὥὩὪὨὭὢὫ.ὣὥὥὬὠὥὦὢὣὩὮ(out custRewards))
+        // 格鲁菲餐厅常客（DailySettlementUI.cs:997-999，ὡὮὩὯὩὦὭὮὤὫὭ.cs:66-146）
+        List<ὬὦὩὪὦὮὣὨὧὥὠ.ὪὯὮὧὧὡὨὠὯὡὯ> custRewards;
+        if (RemainIsRoutineUnlocked(ὬὢὤὤὨὫὨὥὫὧὪ.Customer) && ὡὮὩὯὩὦὭὮὤὫὭ.ὡὩὩὫὧὮὬὣὤὣὭ(out custRewards))
             RemainAdd(items, "settle", "格鲁菲餐厅常客", "还有 " + custRewards.Count + " 项奖励可领");
 
         // 渔笼收获（FishingTrapSettlementButton.cs:15-49，GameScheduleManager.cs:2403-2408）
-        if (RemainIsRoutineUnlocked(ὠὯὣὧὧὪὤὩὭὣὭ.Fishing)
-            && ὪὮὣὫὮὮὣὩὥὯὠ.ὬὫὨὡὢὠὡὥὢὩὥ(Define_ContentOpenType.ContentUnlockFishingTrap, 1)
-            && ὣὪὯὪὦὧὣὥὩὭὢ.ὥὦὡὩὭὫὪὮὡὬὦ > 0
-            && ὣὪὯὪὦὧὣὥὩὭὢ.ὯὮὣὢὯὤὦὮὭὥὢ != null)
+        if (RemainIsRoutineUnlocked(ὬὢὤὤὨὫὨὥὫὧὪ.Fishing)
+            && ὡὦὥὮὣὦὦὢὥὠὣ.ὣὤὣὮὬὦὭὣὫὫὫ(Define_ContentOpenType.ContentUnlockFishingTrap, 1)
+            && ὫὮὣὦὮὯὩὬὫὫὡ.ὪὯὯὧὭὪὪὪὣὢὪ > 0
+            && ὫὮὣὦὮὯὩὬὫὫὡ.ὢὭὧὫὢὨὢὭὮὥὤ != null)
         {
-            int freq = ὥὨὤὬὠὨὤὦὯὧὥ.ὯὤὮὮὠὨὠὯὭὤὯ(ὣὪὯὪὦὧὣὥὩὭὢ.ὯὮὣὢὯὤὦὮὭὥὢ.BoatLevel);
-            DateTime start = ὥὠὧὣὧὬὮὢὨὢὭ.ὡὡὫὣὢὯὣὬὭὭὤ.UnixTimeStampToDateTime(ὣὪὯὪὦὧὣὥὩὭὢ.ὥὦὡὩὭὫὪὮὡὬὦ);
-            DateTime end = start.AddSeconds(ὥὨὤὬὠὨὤὦὯὧὥ.ὭὧὤὨὠὡὧὢὭὩὧ.FishTrapMaxTime);
-            DateTime now = ὥὠὧὣὧὬὮὢὨὢὭ.ὡὡὫὣὢὯὣὬὭὭὤ.Now();
+            int freq = ὦὦὦὣὣὫὦὩὫὫὫ.ὥὫὯὬὭὪὨὡὭὣὡ(ὫὮὣὦὮὯὩὬὫὫὡ.ὢὭὧὫὢὨὢὭὮὥὤ.BoatLevel);
+            DateTime start = ὩὧὮὭὫὧὤὮὯὠὯ.ὢὥὫὦὡὭὪὦὯὥὬ.UnixTimeStampToDateTime(ὫὮὣὦὮὯὩὬὫὫὡ.ὪὯὯὧὭὪὪὪὣὢὪ);
+            DateTime end = start.AddSeconds(ὦὦὦὣὣὫὦὩὫὫὫ.ὥὢὩὩὬὧὨὠὢὪὨ.FishTrapMaxTime);
+            DateTime now = ὩὧὮὭὫὧὤὮὯὠὯ.ὢὥὫὦὡὭὪὦὯὥὬ.Now();
             TimeSpan elapsed = (now < end ? now : end) - start;
             if (freq > 0 && freq < int.MaxValue && (double)freq <= elapsed.TotalSeconds)
                 RemainAdd(items, "settle", "渔笼收获", "渔笼有捕获物可收");
         }
 
-        // 助手工作情况（DailySettlementUI.cs:1001-1003，ὩὯὪὧὥὩὪὨὭὢὫ.cs:133-146）
-        if (RemainIsRoutineUnlocked(ὠὯὣὧὧὪὤὩὭὣὭ.LifeHelper) && ὩὯὪὧὥὩὪὨὭὢὫ.ὨὥὫὥὤὣὬὮὦὪὣ())
+        // 助手工作情况（DailySettlementUI.cs:1001-1003，ὡὮὩὯὩὦὭὮὤὫὭ.cs:133-146）
+        if (RemainIsRoutineUnlocked(ὬὢὤὤὨὫὨὥὫὧὪ.LifeHelper) && ὡὮὩὯὩὦὭὮὤὫὭ.ὡὡὨὢὠὧὢὯὮὦὭ())
             RemainAdd(items, "settle", "助手工作情况", "生活助手工作结果可领");
 
         // 服装招募 & 装备招募（每日免费次数，DailySettlementUI.cs:1005-1013, 1298-1419）
-        var allScheds = new List<ὪὡὮὭὭὧὨὠὨὤὫ>();
-        ὧὫὭὯὦὪὠὡὨὨὢ.ὪὠὢὠὬὫὬὪὤὨὤ(ref allScheds);
+        var allScheds = new List<ὢὪὫὥὪὨὮὠὬὯὢ>();
+        ὬὯὡὠὣὫὠὧὠὪὧ.ὮὯὠὤὢὫὥὡὪὭὮ(ref allScheds);
         if (allScheds.Count == 0)
         {
             DailyLog("今天还剩：抽卡日程列表为空，跳过服装招募与装备招募");
         }
         else
         {
-            var costumeScheds = new List<ὪὡὮὭὭὧὨὠὨὤὫ>();
-            var equipScheds = new List<ὪὡὮὭὭὧὨὠὨὤὫ>();
+            var costumeScheds = new List<ὢὪὫὥὪὨὮὠὬὯὢ>();
+            var equipScheds = new List<ὢὪὫὥὪὨὮὠὬὯὢ>();
             foreach (var sched in allScheds)
             {
-                int gid = sched.ὪὪὡὩὡὮὫὠὬὭὯ();
-                if (!ὧὫὭὯὦὪὠὡὨὨὢ.ὡὬὩὥὤὮὣὧὥὫὨ(gid)) continue;
-                GachaGroupTable grp = ὡὢὫὦὡὢὠὪὩὢὦ.ὧὡὮὤὥὭὪὤὩὪὬ(gid);
+                int gid = sched.ὩὡὦὢὩὢὤὥὣὦὭ();
+                if (!ὬὯὡὠὣὫὠὧὠὪὧ.ὤὠὬὫὨὤὥὨὤὧὧ(gid)) continue;
+                GachaGroupTable grp = ὩὠὡὯὤὩὦὮὪὪὪ.ὪὫὭὨὩὠὥὯὦὯὤ(gid);
                 if (grp == null) continue;
                 if (grp.GachaType == (int)Define_GachaType.GtCostume) costumeScheds.Add(sched);
                 else if (grp.GachaType == (int)Define_GachaType.GtEquip) equipScheds.Add(sched);
             }
 
-            RemainCheckGacha(items, ὠὯὣὧὧὪὤὩὭὣὭ.Costume, Define_GachaType.GtCostume, "服装招募", costumeScheds);
-            RemainCheckGacha(items, ὠὯὣὧὧὪὤὩὭὣὭ.Equipment, Define_GachaType.GtEquip, "装备招募", equipScheds);
+            RemainCheckGacha(items, ὬὢὤὤὨὫὨὥὫὧὪ.Costume, Define_GachaType.GtCostume, "服装招募", costumeScheds);
+            RemainCheckGacha(items, ὬὢὤὤὨὫὨὥὫὧὪ.Equipment, Define_GachaType.GtEquip, "装备招募", equipScheds);
         }
 
         // 派遣·恶魔城·末日之书·雕像（DailySettlementUI.cs:1015-1017）
-        if (RemainIsRoutineUnlocked(ὠὯὣὧὧὪὤὩὭὣὭ.Content))
+        if (RemainIsRoutineUnlocked(ὬὢὤὤὨὫὨὥὫὧὪ.Content))
         {
             var ableParts = new List<string>();
-            if (ὩὯὪὧὥὩὪὨὭὢὫ.ὤὣὠὯὯὭὮὠὫὭὮ() == ὩὯὪὧὥὩὪὨὭὢὫ.ὮὪὤὬὠὦὫὠὨὢὨ.Able) ableParts.Add("派遣");
-            if (ὩὯὪὧὥὩὪὨὭὢὫ.ὬὤὭὡὫὩὤὩὡὦὪ() == ὩὯὪὧὥὩὪὨὭὢὫ.ὮὪὤὬὠὦὫὠὨὢὨ.Able) ableParts.Add("恶魔城");
-            if (ὩὯὪὧὥὩὪὨὭὢὫ.ὦὢὠὯὬὨὥὣὥὪὠ() == ὩὯὪὧὥὩὪὨὭὢὫ.ὮὪὤὬὠὦὫὠὨὢὨ.Able) ableParts.Add("末日之书");
-            if (ὩὯὪὧὥὩὪὨὭὢὫ.ὬὮὧὫὫὪὡὠὠὦὩ() == ὩὯὪὧὥὩὪὨὭὢὫ.ὮὪὤὬὠὦὫὠὨὢὨ.Able) ableParts.Add("雕像");
+            if (ὡὮὩὯὩὦὭὮὤὫὭ.ὬὨὢὩὣὡὭὫὠὫὬ() == ὡὮὩὯὩὦὭὮὤὫὭ.ὬὤὦὠὤὯὩὩὣὯὫ.Able) ableParts.Add("派遣");
+            if (ὡὮὩὯὩὦὭὮὤὫὭ.ὡὤὢὭὯὮὦὠὪὨὥ() == ὡὮὩὯὩὦὭὮὤὫὭ.ὬὤὦὠὤὯὩὩὣὯὫ.Able) ableParts.Add("恶魔城");
+            if (ὡὮὩὯὩὦὭὮὤὫὭ.ὬὡὣὩὠὫὮὠὯὩὯ() == ὡὮὩὯὩὦὭὮὤὫὭ.ὬὤὦὠὤὯὩὩὣὯὫ.Able) ableParts.Add("末日之书");
+            if (ὡὮὩὯὩὦὭὮὤὫὭ.ὪὡὨὫὣὢὢὢὨὨὮ() == ὡὮὩὯὩὦὭὮὤὫὭ.ὬὤὦὠὤὯὩὩὣὯὫ.Able) ableParts.Add("雕像");
             if (ableParts.Count > 0)
                 RemainAdd(items, "settle", "派遣·恶魔城·末日之书·雕像", "可领：" + string.Join("、", ableParts.ToArray()));
         }
 
         // 每日结算中的「每日·每周任务」红点（DailySettlementUI.cs:1018-1020）
-        if (RemainIsRoutineUnlocked(ὠὯὣὧὧὪὤὩὭὣὭ.Mission)
-            && ὩὯὪὧὥὩὪὨὭὢὫ.ὤὦὩὧὣὪὬὨὮὣὢ() == ὩὯὪὧὥὩὪὨὭὢὫ.ὮὪὤὬὠὦὫὠὨὢὨ.Able)
+        if (RemainIsRoutineUnlocked(ὬὢὤὤὨὫὨὥὫὧὪ.Mission)
+            && ὡὮὩὯὩὦὭὮὤὫὭ.ὬὧὤὠὠὩὣὣὤὪὠ() == ὡὮὩὯὩὦὭὮὤὫὭ.ὬὤὦὠὤὯὩὩὣὯὫ.Able)
         {
             RemainAdd(items, "settle", "每日·每周任务", "有已完成未领取的任务或进度奖励");
         }
     }
 
-    static void RemainCheckGacha(List<JObject> items, ὠὯὣὧὧὪὤὩὭὣὭ rowType, Define_GachaType gachaType, string name, List<ὪὡὮὭὭὧὨὠὨὤὫ> scheds)
+    static void RemainCheckGacha(List<JObject> items, ὬὢὤὤὨὫὨὥὫὧὪ rowType, Define_GachaType gachaType, string name, List<ὢὪὫὥὪὨὮὠὬὯὢ> scheds)
     {
-        if (!RemainIsRoutineUnlocked(rowType) || !ὧὫὭὯὦὪὠὡὨὨὢ.ὬὠὨὨὣὤὨὤὦὩὨ) return;
-        List<ὤὣὬὥὬὠὩὦὮὨὫ.ὯὯὯὭὫὭὡὤὬὦὭ> gachaRewards;
-        if (!ὩὯὪὧὥὩὪὨὭὢὫ.ὩὥὠὠὠὢὬὩὠὨὦ(gachaType, scheds, out gachaRewards)) return;
+        if (!RemainIsRoutineUnlocked(rowType) || !ὬὯὡὠὣὫὠὧὠὪὧ.ὣὧὬὪὩὩὠὩὭὧὬ) return;
+        List<ὬὦὩὪὦὮὣὨὧὥὠ.ὪὯὮὧὧὡὨὠὯὡὯ> gachaRewards;
+        if (!ὡὮὩὯὩὦὭὮὤὫὭ.ὢὮὤὣὡὣὠὢὥὦὮ(gachaType, scheds, out gachaRewards)) return;
 
-        // 参照 DailySettlementUI.ὦὦὣὯὨὫὮὯὢὪὥ（DailySettlementUI.cs:1387-1410）统计剩余免费次数
+        // 参照 DailySettlementUI.ὥὭὢὯὡὥὡὦὦὡὩ（DailySettlementUI.cs:1387-1410）统计剩余免费次数
         int freeCount = 0;
         foreach (var sched in scheds)
         {
-            int gid = sched.ὪὪὡὩὡὮὫὠὬὭὯ();
-            if (!ὧὫὭὯὦὪὠὡὨὨὢ.ὧὩὭὩὡὭὡὤὬὡὬ(gid)) continue;
-            GachaGroupTable grp = ὡὢὫὦὡὢὠὪὩὢὦ.ὧὡὮὤὥὭὪὤὩὪὬ(gid);
+            int gid = sched.ὩὡὦὢὩὢὤὥὣὦὭ();
+            if (!ὬὯὡὠὣὫὠὧὠὪὧ.ὡὢὥὨὤὥὫὮὦὠὪ(gid)) continue;
+            GachaGroupTable grp = ὩὠὡὯὤὩὦὮὪὪὪ.ὪὫὭὨὩὠὥὯὦὯὤ(gid);
             if (grp == null || grp.OneTimeGachaId <= 0) continue;
-            GachaTable gt = ὡὢὫὦὡὢὠὪὩὢὦ.ὦὬὫὠὯὯὠὥὣὡὯ(grp.OneTimeGachaId);
-            GachaScheduleDBInfo db = ὧὫὭὯὦὪὠὡὨὨὢ.ὬὨὯὧὫὪὯὤὤὪὣ(grp.Id);
+            GachaTable gt = ὩὠὡὯὤὩὦὮὪὪὪ.ὭὭὭὠὪὥὣὠὧὩὧ(grp.OneTimeGachaId);
+            GachaScheduleDBInfo db = ὬὯὡὠὣὫὠὧὠὪὧ.ὮὣὩὢὪὧὡὦὪὬὨ(grp.Id);
             if (gt == null || db == null) continue;
-            int used = ὧὫὭὯὦὪὠὡὨὨὢ.ὤὩὤὨὧὥὠὥὦὬὡ(grp.Id, true, Define_GachaBuyType.GbFree);
-            int cap = db.IsGachaFreeCountBonus ? (gt.FreeCountDay + ὭὣὫὢὬὡὪὫὤὫὤ.ὭὠὦὨὩὮὯὦὩὠὠ) : gt.FreeCountDay;
+            int used = ὬὯὡὠὣὫὠὧὠὪὧ.ὢὯὢὮὡὨὨὫὭὥὡ(grp.Id, true, Define_GachaBuyType.GbFree);
+            int cap = db.IsGachaFreeCountBonus ? (gt.FreeCountDay + ὤὭὢὥὯὬὣὦὭὦὬ.ὯὢὢὠὩὢὦὭὢὭὥ) : gt.FreeCountDay;
             int rem = cap - used;
             if (rem > 0) freeCount += rem;
         }
@@ -295,23 +295,23 @@ public sealed partial class GearAssistant
         RemainAdd(items, "settle", name, detail);
     }
 
-    // 复制自 DailySettlementUI.ὩὬὩὮὮὠὧὨὪὬὥ（DailySettlementUI.cs:2007-2022）：判断内容捷径所属卡包或内容是否锁住。
-    static bool RemainIsShortcutPackLocked(ὦὩὤὭὯὭὭὨὦὫὭ contentType, int packId)
+    // 复制自 DailySettlementUI.ὩὯὮὩὫὤὠὨὤὢὧ（DailySettlementUI.cs:2007-2022）：判断内容捷径所属卡包或内容是否锁住。
+    static bool RemainIsShortcutPackLocked(ὤὯὭὧὦὮὫὩὨὢὬ contentType, int packId)
     {
         switch (contentType)
         {
-            case ὦὩὤὭὯὭὭὨὦὫὭ.Pvp:
-            case ὦὩὤὭὯὭὭὨὦὫὭ.Colosseum:
-            case ὦὩὤὭὯὭὭὨὦὫὭ.RogueLike:
-                return !ὠὭὡὢὭὣὣὬὦὣὠ.ὨὠὥὧὯὢὧὯὧὩὣ(packId);
-            case ὦὩὤὭὯὭὭὨὦὫὭ.GuildRaid:
-                return !ὩὯὪὧὥὩὪὨὭὢὫ.ὢὠὬὭὭὮὥὪὠὧὮ(contentType);
+            case ὤὯὭὧὦὮὫὩὨὢὬ.Pvp:
+            case ὤὯὭὧὦὮὫὩὨὢὬ.Colosseum:
+            case ὤὯὭὧὦὮὫὩὨὢὬ.RogueLike:
+                return !ὦὯὠὠὤὯὯὭὯὡὢ.ὠὦὫὠὮὥὮὯὧὦὥ(packId);
+            case ὤὯὭὧὦὮὫὩὨὢὬ.GuildRaid:
+                return !ὡὮὩὯὩὦὭὮὤὫὭ.ὪὠὭὭὭὪὠὩὡὭὧ(contentType);
             default:
                 return false;
         }
     }
 
-    // 复制自 DailySettlementUI.ὡὥὯὭὪὪὬὨὠὣὦ（DailySettlementUI.cs:2283-2292）：赛季状态排序权重。
+    // 复制自 DailySettlementUI.ὬὣὩὥὧὧὯὪὠὬὫ（DailySettlementUI.cs:2283-2292）：赛季状态排序权重。
     static int RemainScheduleSortWeight(Define_ScheduleStateType state)
     {
         switch (state)
@@ -326,31 +326,31 @@ public sealed partial class GearAssistant
     sealed class RemainShortcutEntry
     {
         public DailyChallengeTable Table;
-        public ὦὩὤὭὯὭὭὨὦὫὭ ContentType;
+        public ὤὯὭὧὦὮὫὩὨὢὬ ContentType;
         public bool Unlocked;
         public bool PackLocked;
         public Define_ScheduleStateType State;
     }
 
-    void RemainCollectContent(List<JObject> items, HashSet<ὬὢὩὮὠὫὨὨὦὦὥ> coveredCurrencies)
+    void RemainCollectContent(List<JObject> items, HashSet<ὤὡὯὡὢὦὤὤὤὨὢ> coveredCurrencies)
     {
-        List<DailyChallengeTable> rows = ὠὭὡὢὭὣὣὬὦὣὠ.ὯὩὭὣὠὤὯὪὯὢὨ();
+        List<DailyChallengeTable> rows = ὦὯὠὠὤὯὯὭὯὡὢ.ὠὣὥὬὤὧὥὡὠὧὨ();
         if (rows == null || rows.Count == 0) return;
 
-        // 按 DailySettlementUI.ὯὦὭὩὧὭὧὭὥὦὠ（DailySettlementUI.cs:1907-1938）构建并排序列表
+        // 按 DailySettlementUI.ὣὥὥὡὦὭὨὧὪὦὡ（DailySettlementUI.cs:1907-1938）构建并排序列表
         var entries = new List<RemainShortcutEntry>();
         foreach (var row in rows)
         {
             if (row == null) continue;
-            var contentType = (ὦὩὤὭὯὭὭὨὦὫὭ)row.ContentType;
-            bool unlocked = row.ContentOpenTicketId == 0 || ὪὮὣὫὮὮὣὩὥὯὠ.ὤὠὠὨὨὪὦὭὤὭὡ(row.ContentOpenTicketId) != null;
+            var contentType = (ὤὯὭὧὦὮὫὩὨὢὬ)row.ContentType;
+            bool unlocked = row.ContentOpenTicketId == 0 || ὡὦὥὮὣὦὦὢὥὠὣ.ὧὦὥὡὧὭὢὬὯὩὫ(row.ContentOpenTicketId) != null;
             entries.Add(new RemainShortcutEntry
             {
                 Table = row,
                 ContentType = contentType,
                 Unlocked = unlocked,
                 PackLocked = RemainIsShortcutPackLocked(contentType, row.PackId),
-                State = ὩὯὪὧὥὩὪὨὭὢὫ.ὪὡὬὦὭὪὮὭὡὡὥ(contentType)
+                State = ὡὮὩὯὩὦὭὮὤὫὭ.ὫὢὭὬὮὨὫὢὤὫὭ(contentType)
             });
         }
 
@@ -367,54 +367,54 @@ public sealed partial class GearAssistant
         foreach (var e in entries)
         {
             if (!e.Unlocked) continue;
-            if (e.ContentType != ὦὩὤὭὯὭὭὨὦὫὭ.TarosBingo && e.PackLocked) continue;
+            if (e.ContentType != ὤὯὭὧὦὮὫὩὨὢὬ.TarosBingo && e.PackLocked) continue;
 
-            string title = ὢὦὢὥὣὭὤὩὯὬὨ.ὤὢὮὨὠὧὦὣὡὠὬ(e.Table.ContentTitleLocalTextId);
+            string title = ὧὩὯὫὢὡὡὤὭὢὦ.ὧὮὥὩὧὣὠὣὪὡὣ(e.Table.ContentTitleLocalTextId);
             if (string.IsNullOrEmpty(title)) title = e.ContentType.ToString();
 
             switch (e.ContentType)
             {
-                case ὦὩὤὭὯὭὭὨὦὫὭ.Pvp:
+                case ὤὯὭὧὦὮὫὩὨὢὬ.Pvp:
                     if (e.State == Define_ScheduleStateType.ScheduleSeason)
                     {
-                        long free = ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(ὬὢὩὮὠὫὨὨὦὦὥ.FreePVPTicket, false);
+                        long free = ὡὦὥὮὣὦὦὢὥὠὣ.ὬὭὭὮὭὠὭὠὡὫὩ(ὤὡὯὡὢὦὤὤὤὨὢ.FreePVPTicket, false);
                         if (free > 0)
                         {
                             RemainAdd(items, "content", title, "免费票 " + free);
-                            coveredCurrencies.Add(ὬὢὩὮὠὫὨὨὦὦὥ.FreePVPTicket);
+                            coveredCurrencies.Add(ὤὡὯὡὢὦὤὤὤὨὢ.FreePVPTicket);
                         }
                     }
                     break;
 
-                case ὦὩὤὭὯὭὭὨὦὫὭ.Colosseum:
+                case ὤὯὭὧὦὮὫὩὨὢὬ.Colosseum:
                     if (e.State == Define_ScheduleStateType.ScheduleSeason)
                     {
-                        long free = ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(ὬὢὩὮὠὫὨὨὦὦὥ.ColosseumTicketFree, false);
+                        long free = ὡὦὥὮὣὦὦὢὥὠὣ.ὬὭὭὮὭὠὭὠὡὫὩ(ὤὡὯὡὢὦὤὤὤὨὢ.ColosseumTicketFree, false);
                         if (free > 0)
                         {
                             RemainAdd(items, "content", title, "免费票 " + free);
-                            coveredCurrencies.Add(ὬὢὩὮὠὫὨὨὦὦὥ.ColosseumTicketFree);
+                            coveredCurrencies.Add(ὤὡὯὡὢὦὤὤὤὨὢ.ColosseumTicketFree);
                         }
                     }
                     break;
 
-                case ὦὩὤὭὯὭὭὨὦὫὭ.RogueLike:
+                case ὤὯὭὧὦὮὫὩὨὢὬ.RogueLike:
                     if (e.State == Define_ScheduleStateType.ScheduleSeason)
                     {
-                        long free = ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(ὬὢὩὮὠὫὨὨὦὦὥ.RoguelikeTicketFree, false);
-                        int cost = ὤὨὤὧὮὫὤὨὬὥὫ.ὯὢὯὩὪὭὬὣὧὥὡ.RoguelikeApCount > 0 ? ὤὨὤὧὮὫὤὨὬὥὫ.ὯὢὯὩὪὭὬὣὧὥὡ.RoguelikeApCount : 1;
+                        long free = ὡὦὥὮὣὦὦὢὥὠὣ.ὬὭὭὮὭὠὭὠὡὫὩ(ὤὡὯὡὢὦὤὤὤὨὢ.RoguelikeTicketFree, false);
+                        int cost = ὯὡὫὠὥὠὦὥὣὫὮ.ὤὫὠὬὨὡὥὤὯὩὡ.RoguelikeApCount > 0 ? ὯὡὫὠὥὠὦὥὣὫὮ.ὤὫὠὬὨὡὥὤὯὩὡ.RoguelikeApCount : 1;
                         if (free >= cost)
                             RemainAdd(items, "content", title, "免费票 " + free);
                     }
                     break;
 
-                case ὦὩὤὭὯὭὭὨὦὫὭ.TarosBingo:
+                case ὤὯὭὧὦὮὫὩὨὢὬ.TarosBingo:
                     {
-                        EventScheduleDBInfo sched = ὢὮὨὣὠὭὨὯὩὧὬ.ὢὧὥὫὩὩὩὬὭὬὨ();
-                        TacticsBingoDailyChallengeInfo bingo = ὫὨὯὬὡὯὯὭὪὮὪ.ὢὦὩὨὤὯὨὦὠὯὬ;
+                        EventScheduleDBInfo sched = ὫὡὡὫὦὦὠὥὡὫὩ.ὮὢὠὯὩὯὪὩὥὣὪ();
+                        TacticsBingoDailyChallengeInfo bingo = ὪὥὫὯὧὭὣὡὤὤὧ.ὧὧὥὧὧὪὤὢὧὩὦ;
                         if (sched != null && sched.IsActive && bingo != null)
                         {
-                            List<TacticsBingoTable> stages = ὢὮὨὣὠὭὨὯὩὧὬ.ὩὥὯὡὭὮὩὩὡὠὡ(bingo.GroupId);
+                            List<TacticsBingoTable> stages = ὫὡὡὫὦὦὠὥὡὫὩ.ὤὩὭὡὫὥὫὮὯὫὫ(bingo.GroupId);
                             if (stages != null && bingo.ClearStage.Count < stages.Count)
                             {
                                 int easy = 0;
@@ -438,10 +438,10 @@ public sealed partial class GearAssistant
                     }
                     break;
 
-                case ὦὩὤὭὯὭὭὨὦὫὭ.InventoryBattle:
+                case ὤὯὭὧὦὮὫὩὨὢὬ.InventoryBattle:
                     if (e.State == Define_ScheduleStateType.ScheduleSeason)
                     {
-                        IbDailyChallengeInfo ib = ὫὨὯὬὡὯὯὭὪὮὪ.ὩὨὨὦὨὯὧὫὠὬὠ;
+                        IbDailyChallengeInfo ib = ὪὥὫὯὧὭὣὡὤὤὧ.ὬὨὪὪὥὧὦὦὨὤὠ;
                         if (ib != null && ib.SeasonDungeonId != null && ib.SeasonDungeonId.Count > 0)
                         {
                             int uncleared = 0;
@@ -459,8 +459,8 @@ public sealed partial class GearAssistant
                     }
                     break;
 
-                case ὦὩὤὭὯὭὭὨὦὫὭ.MonsterHunt:
-                case ὦὩὤὭὯὭὭὨὦὫὭ.GuildRaid:
+                case ὤὯὭὧὦὮὫὩὨὢὬ.MonsterHunt:
+                case ὤὯὭὧὦὮὫὩὨὢὬ.GuildRaid:
                     // DailyShortcutLoopScrollItem 仅展示魔兽/公会会战的当前分数、排名与通关等级，
                     // DailyChallengeInfoResponse 中没有「今日是否已打 / 还剩几次」字段，因此这里不伪造剩余次数。
                     break;
@@ -470,36 +470,36 @@ public sealed partial class GearAssistant
 
     static void RemainCollectMission(List<JObject> items)
     {
-        // DailySettlementMissionItem.cs:160-168, ὩὯὪὧὥὩὪὨὭὢὫ.cs:277-319
-        var info = ὩὯὪὧὥὩὪὨὭὢὫ.ὢὪὠὫὭὩὨὦὮὮὩ();
-        if (info.ὣὩὪὦὠὮὪὬὫὮὣ.ὨὣὮὯὥὧὢὮὥὡὧ > 0
-            && info.ὣὩὪὦὠὮὪὬὫὮὣ.ὫὭὢὯὮὥὢὧὭὧὡ < info.ὣὩὪὦὠὮὪὬὫὮὣ.ὨὣὮὯὥὧὢὮὥὡὧ)
+        // DailySettlementMissionItem.cs:160-168, ὡὮὩὯὩὦὭὮὤὫὭ.cs:277-319
+        var info = ὡὮὩὯὩὦὭὮὤὫὭ.ὤὫὧὥὢὭὥὬὦὬὣ();
+        if (info.ὢὯὥὫὫὥὩὦὤὢὩ.ὫὫὥὮὪὧὣὤὬὠὧ > 0
+            && info.ὢὯὥὫὫὥὩὦὤὢὩ.ὩὡὣὧὠὧὯὩὯὯὤ < info.ὢὯὥὫὫὥὩὦὤὢὩ.ὫὫὥὮὪὧὣὤὬὠὧ)
         {
-            RemainAdd(items, "mission", "每日任务", "完成 " + info.ὣὩὪὦὠὮὪὬὫὮὣ.ὫὭὢὯὮὥὢὧὭὧὡ + " / " + info.ὣὩὪὦὠὮὪὬὫὮὣ.ὨὣὮὯὥὧὢὮὥὡὧ);
+            RemainAdd(items, "mission", "每日任务", "完成 " + info.ὢὯὥὫὫὥὩὦὤὢὩ.ὩὡὣὧὠὧὯὩὯὯὤ + " / " + info.ὢὯὥὫὫὥὩὦὤὢὩ.ὫὫὥὮὪὧὣὤὬὠὧ);
         }
 
-        if (info.ὤὢὢὣὯὬὮὢὭὤὡ.ὨὣὮὯὥὧὢὮὥὡὧ > 0
-            && info.ὤὢὢὣὯὬὮὢὭὤὡ.ὫὭὢὯὮὥὢὧὭὧὡ < info.ὤὢὢὣὯὬὮὢὭὤὡ.ὨὣὮὯὥὧὢὮὥὡὧ)
+        if (info.ὦὢὩὥὣὡὡὧὫὡὣ.ὫὫὥὮὪὧὣὤὬὠὧ > 0
+            && info.ὦὢὩὥὣὡὡὧὫὡὣ.ὩὡὣὧὠὧὯὩὯὯὤ < info.ὦὢὩὥὣὡὡὧὫὡὣ.ὫὫὥὮὪὧὣὤὬὠὧ)
         {
-            RemainAdd(items, "mission", "每周任务", "完成 " + info.ὤὢὢὣὯὬὮὢὭὤὡ.ὫὭὢὯὮὥὢὧὭὧὡ + " / " + info.ὤὢὢὣὯὬὮὢὭὤὡ.ὨὣὮὯὥὧὢὮὥὡὧ);
+            RemainAdd(items, "mission", "每周任务", "完成 " + info.ὦὢὩὥὣὡὡὧὫὡὣ.ὩὡὣὧὠὧὯὩὯὯὤ + " / " + info.ὦὢὩὥὣὡὡὧὫὡὣ.ὫὫὥὮὪὧὣὤὬὠὧ);
         }
     }
 
-    static void RemainCollectTickets(List<JObject> items, HashSet<ὬὢὩὮὠὫὨὨὦὦὥ> coveredCurrencies)
+    static void RemainCollectTickets(List<JObject> items, HashSet<ὤὡὯὡὢὦὤὤὤὨὢ> coveredCurrencies)
     {
-        var specs = new KeyValuePair<ὬὢὩὮὠὫὨὨὦὦὥ, string>[]
+        var specs = new KeyValuePair<ὤὡὯὡὢὦὤὤὤὨὢ, string>[]
         {
-            new KeyValuePair<ὬὢὩὮὠὫὨὨὦὦὥ, string>(ὬὢὩὮὠὫὨὨὦὦὥ.FreePVPTicket, "镜中之战免费票"),
-            new KeyValuePair<ὬὢὩὮὠὫὨὨὦὦὥ, string>(ὬὢὩὮὠὫὨὨὦὦὥ.FreeHuntingAP, "米饭"),
-            new KeyValuePair<ὬὢὩὮὠὫὨὨὦὦὥ, string>(ὬὢὩὮὠὫὨὨὦὦὥ.FreeTorchLightAP, "火把"),
-            new KeyValuePair<ὬὢὩὮὠὫὨὨὦὦὥ, string>(ὬὢὩὮὠὫὨὨὦὦὥ.FreeEventAP, "活动 AP"),
-            new KeyValuePair<ὬὢὩὮὠὫὨὨὦὦὥ, string>(ὬὢὩὮὠὫὨὨὦὦὥ.ColosseumTicketFree, "黄金竞技场免费票")
+            new KeyValuePair<ὤὡὯὡὢὦὤὤὤὨὢ, string>(ὤὡὯὡὢὦὤὤὤὨὢ.FreePVPTicket, "镜中之战免费票"),
+            new KeyValuePair<ὤὡὯὡὢὦὤὤὤὨὢ, string>(ὤὡὯὡὢὦὤὤὤὨὢ.FreeHuntingAP, "米饭"),
+            new KeyValuePair<ὤὡὯὡὢὦὤὤὤὨὢ, string>(ὤὡὯὡὢὦὤὤὤὨὢ.FreeTorchLightAP, "火把"),
+            new KeyValuePair<ὤὡὯὡὢὦὤὤὤὨὢ, string>(ὤὡὯὡὢὦὤὤὤὨὢ.FreeEventAP, "活动 AP"),
+            new KeyValuePair<ὤὡὯὡὢὦὤὤὤὨὢ, string>(ὤὡὯὡὢὦὤὤὤὨὢ.ColosseumTicketFree, "黄金竞技场免费票")
         };
 
         foreach (var spec in specs)
         {
             if (coveredCurrencies.Contains(spec.Key)) continue;
-            long val = ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(spec.Key, false);
+            long val = ὡὦὥὮὣὦὦὢὥὠὣ.ὬὭὭὮὭὠὭὠὡὫὩ(spec.Key, false);
             if (val > 0)
                 RemainAdd(items, "ticket", spec.Value, val.ToString());
         }

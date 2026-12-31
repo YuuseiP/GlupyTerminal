@@ -58,7 +58,7 @@ static class TradeTalent
     {
         if (!HasLimit(row)) return -1;
         int used = 0;
-        try { used = ὮὪὯὧὬὠὠὣὠὧὠ.ὧὩὬὥὠὭὫὤὫὣὢ(row.GroupId); } catch { }
+        try { used = ὯὨὡὨὪὢὥὠὪὪὣ.ὪὫὨὦὣὫὢὯὦὦὯ(row.GroupId); } catch { }
         return Math.Max(0, LimitOf(row) - used);
     }
 
@@ -69,7 +69,7 @@ static class TradeTalent
         return "Lv" + level;
     }
 
-    static string GameText(int id) { try { return id > 0 ? (ὢὦὢὥὣὭὤὩὯὬὨ.ὣὪὡὢὥὭὨὥὪὭὩ(id) ?? "") : ""; } catch { return ""; } }
+    static string GameText(int id) { try { return id > 0 ? (ὧὩὯὫὢὡὡὤὭὢὦ.ὤὩὬὫὠὥὪὮὯὡὦ(id) ?? "") : ""; } catch { return ""; } }
     static string Text(int id) { try { return id > 0 ? AccountSnapshot.Label(id) : ""; } catch { return ""; } }
 
     // 全部天赋类型的体检
@@ -79,20 +79,20 @@ static class TradeTalent
         var owned = new Dictionary<int, CharDBInfo>();
         try
         {
-            var list = ὪὮὣὫὮὮὣὩὥὯὠ.ὣὥὫὤὦὡὨὢὮὩὧ;
+            var list = ὡὦὥὮὣὦὦὢὥὠὣ.ὪὦὬὢὥὧὤὣὨὡὢ;
             if (list != null) foreach (var c in list) if (c != null && !owned.ContainsKey(c.Id)) owned[c.Id] = c;
         }
         catch { }
         Dictionary<int, CharTable> chars;
         try { chars = TradeData.Table<CharTable>("CharTable", r => r.Id); } catch { chars = new Dictionary<int, CharTable>(); }
         // 表里读不到时至少列自己有的角色
-        foreach (var id in owned.Keys) if (!chars.ContainsKey(id)) try { var t = ὠὤὫὠὪὢὭὢὯὫὬ.ὦὬὣὢὤὥὯὣὬὦὪ(id); if (t != null) chars[id] = t; } catch { }
+        foreach (var id in owned.Keys) if (!chars.ContainsKey(id)) try { var t = ὡὡὠὠὤὡὧὭὧὨὮ.ὮὢὬὩὩὡὭὮὥὢὫ(id); if (t != null) chars[id] = t; } catch { }
         foreach (var table in chars.Values)
         {
             try
             {
                 if (table == null || table.TalentId == 0) continue;
-                var talent = ὭὦὯὡὫὭὩὨὡὧὨ.ὣὢὫὤὬὡὡὨὠὪὮ(table.TalentId);
+                var talent = ὮὤὢὡὫὠὪὢὤὣὡ.ὢὠὩὩὧὫὠὮὠὭὦ(table.TalentId);
                 if (talent == null) continue;
                 Entry e;
                 if (!result.TryGetValue(talent.ClassType, out e))
@@ -107,7 +107,7 @@ static class TradeTalent
                 int level = db != null ? Math.Max(1, db.TalentLevel) : 1;
                 h.Level = db != null ? db.TalentLevel : 0;
                 h.LevelName = db != null ? LevelName(db.TalentLevel) : "";
-                h.Skill = ὭὦὯὡὫὭὩὨὡὧὨ.ὥὣὧὫὬὣὠὡὥὫὪ(talent.TalentSkillGroupId, level);
+                h.Skill = ὮὤὢὡὫὠὪὢὤὣὡ.ὩὣὫὤὮὦὩὬὨὮὧ(talent.TalentSkillGroupId, level);
                 if (e.SkillName == "") e.SkillName = GameText(talent.TalentNameTextId);   // 游戏显示天赋名用 TalentTable.TalentNameTextId（CharTalentUI.cs:194）
                 if (e.SkillName == "" && h.Skill != null && h.Skill.TalentSkillNameLocalTextId.Count > 0) e.SkillName = GameText(h.Skill.TalentSkillNameLocalTextId[0]);
                 if (db != null)
@@ -118,8 +118,8 @@ static class TradeTalent
                     h.Exp = db.TalentExp;
                     try
                     {
-                        var growth = ὭὦὯὡὫὭὩὨὡὧὨ.ὯὨὢὮὯὨὨὦὫὬὣ(talent.Id, db.TalentLevel);
-                        var all = ὭὦὯὡὫὭὩὨὡὧὨ.ὧὯὡὩὥὨὪὤὮὪὦ(talent.Id);
+                        var growth = ὮὤὢὡὫὠὪὢὤὣὡ.ὠὤὥὥὫὮὤὯὣὢὪ(talent.Id, db.TalentLevel);
+                        var all = ὮὤὢὡὫὠὪὢὤὣὡ.ὠὩὨὠὢὫὨὨὭὣὩ(talent.Id);
                         int before = 0;
                         if (all != null) foreach (var g in all) if (g != null && db.TalentLevel > g.Id) before += g.NeedExp;
                         h.LevelExp = db.TalentLevel > 1 ? db.TalentExp - before : db.TalentExp;
@@ -131,7 +131,7 @@ static class TradeTalent
                             for (int i = 0; i < growth.GrowthItemType.Count; i++)
                             {
                                 long have = 0;
-                                try { have = ὪὮὣὫὮὮὣὩὥὯὠ.ὥὪὪὣὫὪὫὯὢὢὫ((ὬὢὩὮὠὫὨὨὦὦὥ)growth.GrowthItemType[i], growth.GrowthItemId[i]); } catch { }
+                                try { have = ὡὦὥὮὣὦὦὢὥὠὣ.ὨὢὩὠὫὡὥὩὬὫὯ((ὤὡὯὡὢὦὤὤὤὨὢ)growth.GrowthItemType[i], growth.GrowthItemId[i]); } catch { }
                                 if (have < growth.GrowthItemCount[i]) h.MatsOk = false;
                                 h.Mats.Add(new { name = TradeDataName(growth.GrowthItemType[i], growth.GrowthItemId[i]), have, need = growth.GrowthItemCount[i] });
                             }
@@ -155,7 +155,7 @@ static class TradeTalent
     static string TradeDataName(int type, int id)
     {
         try { string n = AccountSnapshot.ItemName(type, id); if (!String.IsNullOrEmpty(n)) return n; } catch { }
-        return type == (int)ὬὢὩὮὠὫὨὨὦὦὥ.Gold ? "金币" : "#" + type + ":" + id;
+        return type == (int)ὤὡὯὡὢὦὤὤὤὨὢ.Gold ? "金币" : "#" + type + ":" + id;
     }
 
     // 这一级的实际效果（读代码确认的才解释，其余给原始 ValueList）
@@ -208,11 +208,11 @@ static class TradeTalent
         if (any == null) return new object[0];
         try
         {
-            var talent = ὭὦὯὡὫὭὩὨὡὧὨ.ὣὢὫὤὬὡὡὨὠὪὮ(any.TalentId);
+            var talent = ὮὤὢὡὫὠὪὢὤὣὡ.ὢὠὩὩὧὫὠὮὠὭὦ(any.TalentId);
             var rows = new List<object>();
             for (int level = 1; level <= talent.MaxLevel; level++)
             {
-                var row = ὭὦὯὡὫὭὩὨὡὧὨ.ὥὣὧὫὬὣὠὡὥὫὪ(talent.TalentSkillGroupId, level);
+                var row = ὮὤὢὡὫὠὪὢὤὣὡ.ὩὣὫὤὮὦὩὬὨὮὧ(talent.TalentSkillGroupId, level);
                 if (row == null) continue;
                 rows.Add(new { level, levelName = LevelName(level), effect = Effect(e.ClassType, row, level), catalyst = row.CatalystValue, getExp = row.GetExp, values = row.ValueList.ToArray() });
             }
@@ -227,7 +227,7 @@ static class TradeTalent
         int hash = 23;
         try
         {
-            var list = ὪὮὣὫὮὮὣὩὥὯὠ.ὣὥὫὤὦὡὨὢὮὩὧ;
+            var list = ὡὦὥὮὣὦὦὢὥὠὣ.ὪὦὬὢὥὧὤὣὨὡὢ;
             if (list != null)
                 unchecked { foreach (var c in list) if (c != null) hash = hash * 31 + c.Id * 7 + c.TalentLevel * 131 + c.TalentExp + (c.Hp > 0 ? 1 : 0); }
         }

@@ -57,8 +57,8 @@ public sealed partial class GearAssistant
     {
         try
         {
-            foreach (var ui in ὫὨὨὣὠὥὢὠὪὮὣ.ὪὢὧὤὬὢὢὡὢὬὠ<MessagePopupUI>())
-                if (ui.ὬὪὭὠὫὡὩὭὨὤὢ && ui.ὩὮὥὣὫὤὩὩὬὩὥ == "ErrorMessagePopupUI") return ui as MessagePopupUI;
+            foreach (var ui in ὬὮὣὮὧὩὧὯὠὬὪ.ὧὦὠὡὩὡὤὤὩὥὡ<MessagePopupUI>())
+                if (ui.ὧὥὯὣὫὣὩὫὦὮὠ && ui.ὯὭὪὫὡὨὣὤὥὫὣ == "ErrorMessagePopupUI") return ui as MessagePopupUI;
         }
         catch { }
         return null;
@@ -76,7 +76,7 @@ public sealed partial class GearAssistant
     // 游戏还有请求没等到服务器回应（断线时它自己会重试二十多秒，再弹断线窗）
     static bool NetPending()
     {
-        try { return ὥὠὧὣὧὬὮὢὨὢὭ.ὪὪὭὪὪὭὨὫὬὨὮ.ὫὪὯὫὠὫὮὦὡὧὧ; } catch { return false; }
+        try { return ὩὧὮὭὫὧὤὮὯὠὯ.ὢὪὣὫὦὧὪὢὧὤὯ.ὩὩὥὤὮὦὩὫὨὠὯ; } catch { return false; }
     }
 
     // 等服务器回应：20 秒；游戏还在自己重试就再等它出结果（回来了接着做，回不来会弹断线窗、当场停），不丢下它去做下一样

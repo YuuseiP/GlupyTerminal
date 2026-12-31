@@ -24,7 +24,7 @@ static class PackCache
     internal static List<int> AllPacks()
     {
         var ids = new List<int>();
-        try { foreach (var p in ὤὪὬὫὩὤὬὮὦὧὠ.ὫὫὭὥὧὢὧὫὩὭὫ) if (p != null && p.Id > 0 && !ids.Contains(p.Id)) ids.Add(p.Id); } catch { }
+        try { foreach (var p in ὥὫὥὧὣὮὭὠὤὢὮ.ὥὩὭὥὫὫὧὭὩὢὮ) if (p != null && p.Id > 0 && !ids.Contains(p.Id)) ids.Add(p.Id); } catch { }
         ids.Sort();
         return ids;
     }
@@ -35,15 +35,15 @@ static class PackCache
     // 扫过、三张表都没东西（纯剧情 / 活动卡带）：记成无材料，照样缓存，不再算待扫描
     internal static bool Empty(JObject e) { return e != null && (bool?)e["empty"] == true; }
 
-    // 账号能进的卡带：当前卡带，或账号已拥有（ὪὮὣὫὮὮὣὩὥὯὠ.ὫὡὬὥὮὪὤὮὮὡὪ = 已拥有卡带字典，不查「能不能买」，不会断言）
+    // 账号能进的卡带：当前卡带，或账号已拥有（ὡὦὥὮὣὦὦὢὥὠὣ.ὤὦὧὮὧὩὫὪὤὪὩ = 已拥有卡带字典，不查「能不能买」，不会断言）
     internal static bool Unlocked(int pack)
     {
         if (pack <= 0) return false;
         try
         {
-            var pm = gamfs.Singleton<PackManager>.ὯὥὣὭὮὡὯὠὨὭὦ;
-            if (pm != null && pm.ὬὣὧὪὥὡὨὮὣὫὬ == pack) return true;
-            return ὪὮὣὫὮὮὣὩὥὯὠ.ὫὡὬὥὮὪὤὮὮὡὪ(pack);
+            var pm = gamfs.Singleton<PackManager>.ὮὢὬὢὡὠὯὠὬὥὧ;
+            if (pm != null && pm.ὯὠὪὩὥὨὣὫὫὫὩ == pack) return true;
+            return ὡὦὥὮὣὦὦὢὥὠὣ.ὤὦὧὮὧὩὫὪὤὪὩ(pack);
         }
         catch { return false; }
     }
@@ -127,16 +127,16 @@ static class PackCache
         return 0;
     }
 
-    // 表在不在：用游戏会抛异常的查询重载（不会的那个重载 prepare 失败直接弹错误窗，ὢὯὦὦὩὩὦὠὩὡὭ.cs:33-37）。库必须已开着
-    static bool HasTable(ὩὠὪὧὦὤὣὯὩὨὠ db, int pack, string table)
+    // 表在不在：用游戏会抛异常的查询重载（不会的那个重载 prepare 失败直接弹错误窗，ὢὦὤὥὮὥὪὭὩὧὠ.cs:33-37）。库必须已开着
+    static bool HasTable(ὤὪὬὫὤὤὤὧὢὣὭ db, int pack, string table)
     {
         try
         {
-            var conn = ὪὯὥὤὭὧὭὢὦὭὥ.ὮὡὡὭὪὮὥὨὪὢὪ(db, pack);
+            var conn = ὨὬὬὤὧὫὩὤὯὦὢ.ὮὥὢὥὬὣὥὮὢὧὪ(db, pack);
             if (conn == null) return false;
             string err;
-            using (var q = new ὢὯὦὦὩὩὦὠὩὡὭ(conn, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='" + table + "'", out err))
-                return q.ὪὥὥὭὥὢὮὠὣὡὠ() && q.ὫὢὤὨὤὭὯὩὬὢὥ(0) > 0;
+            using (var q = new ὢὦὤὥὮὥὪὭὩὧὠ(conn, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='" + table + "'", out err))
+                return q.ὪὫὢὯὣὫὬὮὧὭὩ() && q.ὯὥὯὮὢὤὪὨὮὦὧ(0) > 0;
         }
         catch { return false; }
     }
@@ -144,10 +144,10 @@ static class PackCache
     // ---------- 扫描（库开着时调）：用到的表先探测，缺表的部分跳过（游戏的查询遇到缺表会弹窗） ----------
     static JObject Scan(int packId, IEnumerable<int> extraMaps)
     {
-        bool hasObj = HasTable(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, packId, "FieldRewardObjectTable") && HasTable(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, packId, "FieldRewardObjectGroupTable");
-        bool hasNpc = HasTable(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, packId, "FieldNpcTable");
-        bool hasResearch = HasTable(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, packId, "FieldResearchObjectTable")
-            && TradeData.DbLoaded("FieldObjectSceneData") && HasTable(ὩὠὪὧὦὤὣὯὩὨὠ.DB_FILED_OBJECT_SCENE, 0, "FieldObjectSceneData" + packId);
+        bool hasObj = HasTable(ὤὪὬὫὤὤὤὧὢὣὭ.DB_PACK, packId, "FieldRewardObjectTable") && HasTable(ὤὪὬὫὤὤὤὧὢὣὭ.DB_PACK, packId, "FieldRewardObjectGroupTable");
+        bool hasNpc = HasTable(ὤὪὬὫὤὤὤὧὢὣὭ.DB_PACK, packId, "FieldNpcTable");
+        bool hasResearch = HasTable(ὤὪὬὫὤὤὤὧὢὣὭ.DB_PACK, packId, "FieldResearchObjectTable")
+            && TradeData.DbLoaded("FieldObjectSceneData") && HasTable(ὤὪὬὫὤὤὤὧὢὣὭ.DB_FILED_OBJECT_SCENE, 0, "FieldObjectSceneData" + packId);
         var groupsCommon = TradeData.Table<RewardGroupTable>("RewardGroupTable", r => r.Id);
         var mapsCommon = TradeData.Table<MapTable>("MapTable", r => r.Id);
         var stealGroups = new HashSet<int>(TradeData.Rows<TalentSkillTable>("TalentSkillTable").Where(r => r.ClassType == 1).Select(r => r.GroupId));
@@ -156,8 +156,8 @@ static class PackCache
         var mapIds = new HashSet<int>(extraMaps ?? new int[0]);
 
         // 吸收：FieldRewardObjectTable → FieldRewardObjectGroupTable（普通 1 / 隐藏 3）→ RewardGroupTable 里的食物 / 材料
-        var objs = hasObj ? ὪὯὥὤὭὧὭὢὦὭὥ.ὤὬὬὦὫὮὠὤὦὥὬ<Proto.Design.pack1.FieldRewardObjectTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, "FieldRewardObjectTable", packId) : null;
-        var groups = hasObj ? ὪὯὥὤὭὧὭὢὦὭὥ.ὤὬὬὦὫὮὠὤὦὥὬ<Proto.Design.pack1.FieldRewardObjectGroupTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, "FieldRewardObjectGroupTable", packId) : null;
+        var objs = hasObj ? ὨὬὬὤὧὫὩὤὯὦὢ.ὭὤὨὧὧὠὠὮὧὥὧ<Proto.Design.pack1.FieldRewardObjectTable>(ὤὪὬὫὤὤὤὧὢὣὭ.DB_PACK, "FieldRewardObjectTable", packId) : null;
+        var groups = hasObj ? ὨὬὬὤὧὫὩὤὯὦὢ.ὭὤὨὧὧὠὠὮὧὥὧ<Proto.Design.pack1.FieldRewardObjectGroupTable>(ὤὪὬὫὤὤὤὧὢὣὭ.DB_PACK, "FieldRewardObjectGroupTable", packId) : null;
         if (objs != null && groups != null)
         {
             var groupById = new Dictionary<int, Proto.Design.pack1.FieldRewardObjectGroupTable>();
@@ -198,7 +198,7 @@ static class PackCache
         }
 
         // 偷窃：FieldNpcTable 里带偷窃天赋组的 NPC（groups = 它自己的偷窃天赋组，跑商偷窃步骤用）
-        var npcs = hasNpc ? ὪὯὥὤὭὧὭὢὦὭὥ.ὤὬὬὦὫὮὠὤὦὥὬ<Proto.Design.pack1.FieldNpcTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, "FieldNpcTable", packId) : null;
+        var npcs = hasNpc ? ὨὬὬὤὧὫὩὤὯὦὢ.ὭὤὨὧὧὠὠὮὧὥὧ<Proto.Design.pack1.FieldNpcTable>(ὤὪὬὫὤὤὤὧὢὣὭ.DB_PACK, "FieldNpcTable", packId) : null;
         // 商店：交互类型 3（Shop）的 NPC，[店编号, NPC 编号]；同一家店有几个商人时取第一个（同游戏查商人的函数）
         var shops = new JArray();
         if (npcs != null)
@@ -221,17 +221,17 @@ static class PackCache
         //   chests = 每周宝箱组 [组, 类型, 总数]（类型 1 / 3）；once = 一次性物件组 [组, 总数]（ResetByOneTime 且类型 != 5）；
         //   research = 有奖励的调查点 [编号, 1 = 特殊]
         var mapsOut = new JObject();
-        // 调查表整张读进来自己查（游戏按编号取的 ὭὡὥὧὬὮὤὫὠὠὨ.ὯὫὭὩὩὠὯὣὨὧὤ 查不到会断言弹窗）
+        // 调查表整张读进来自己查（游戏按编号取的 ὨὣὬὠὪὨὠὪὣὥὭ.ὫὩὦὮὠὩὠὣὮὯὪ 查不到会断言弹窗）
         var researchById = new Dictionary<int, Proto.Design.pack1.FieldResearchObjectTable>();
         if (hasResearch)
         {
-            var rows = ὪὯὥὤὭὧὭὢὦὭὥ.ὤὬὬὦὫὮὠὤὦὥὬ<Proto.Design.pack1.FieldResearchObjectTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, "FieldResearchObjectTable", packId);
+            var rows = ὨὬὬὤὧὫὩὤὯὦὢ.ὭὤὨὧὧὠὠὮὧὥὧ<Proto.Design.pack1.FieldResearchObjectTable>(ὤὪὬὫὤὤὤὧὢὣὭ.DB_PACK, "FieldResearchObjectTable", packId);
             if (rows != null) foreach (var r in rows) if (r != null && !researchById.ContainsKey(r.Id)) researchById[r.Id] = r;
         }
         var ways = new Dictionary<int, List<int>>();
-        if (HasTable(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, packId, "FieldWaypointTable"))
+        if (HasTable(ὤὪὬὫὤὤὤὧὢὣὭ.DB_PACK, packId, "FieldWaypointTable"))
         {
-            var rows = ὪὯὥὤὭὧὭὢὦὭὥ.ὤὬὬὦὫὮὠὤὦὥὬ<Proto.Design.pack1.FieldWaypointTable>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_PACK, "FieldWaypointTable", packId);
+            var rows = ὨὬὬὤὧὫὩὤὯὦὢ.ὭὤὨὧὧὠὠὮὧὥὧ<Proto.Design.pack1.FieldWaypointTable>(ὤὪὬὫὤὤὤὧὢὣὭ.DB_PACK, "FieldWaypointTable", packId);
             if (rows != null) foreach (var w in rows)
                 {
                     if (w == null) continue;
@@ -247,23 +247,23 @@ static class PackCache
             var chests = new JArray();
             var once = new JArray();
             var research = new JArray();
-            if (hasObj) foreach (var g in ὢὬὭὦὢὢὯὤὧὢὮ.ὧὤὢὦὩὣὣὦὨὦὭ(packId, mapId))
+            if (hasObj) foreach (var g in ὬὫὠὬὯὢὧὣὣὣὡ.ὥὫὪὬὧὭὪὬὫὮὪ(packId, mapId))
             {
                 if (g == null) continue;
-                int total = ὢὬὭὦὢὢὯὤὧὢὮ.ὭὩὪὣὫὥὯὥὥὩὦ(g.ὮὯὣὨὬὮὣὨὮὭὩ, packId);
-                if (g.ὧὦὠὮὥὫὢὭὫὭὫ == 1 || g.ὧὦὠὮὥὫὢὭὫὭὫ == 3) chests.Add(new JArray(g.ὮὯὣὨὬὮὣὨὮὭὩ, g.ὧὦὠὮὥὫὢὭὫὭὫ, total));
-                if (g.ὣὨὠὯὡὧὨὠὦὫὢ == ὤὦὯὡὫὧὧὥὨὨὦ.ResetByOneTime && g.ὧὦὠὮὥὫὢὭὫὭὫ != 5) once.Add(new JArray(g.ὮὯὣὨὬὮὣὨὮὭὩ, total));
+                int total = ὬὫὠὬὯὢὧὣὣὣὡ.ὬὣὨὠὨὡὯὣὨὩὪ(g.ὦὬὫὠὩὦὯὠὦὢὫ, packId);
+                if (g.ὡὫὡὣὮὠὣὠὪὩὡ == 1 || g.ὡὫὡὣὮὠὣὠὪὩὡ == 3) chests.Add(new JArray(g.ὦὬὫὠὩὦὯὠὦὢὫ, g.ὡὫὡὣὮὠὣὠὪὩὡ, total));
+                if (g.ὧὣὡὣὫὥὬὦὢὯὮ == ὥὧὨὢὯὦὣὣὡὨὣ.ResetByOneTime && g.ὡὫὡὣὮὠὣὠὪὩὡ != 5) once.Add(new JArray(g.ὦὬὫὠὩὦὯὠὦὢὫ, total));
             }
             if (hasResearch && !string.IsNullOrEmpty(mt.MapScenePath))
-                foreach (var so in ὠὯὦὠὬὠὪὣὢὧὨ.ὩὫὩὯὯὮὫὫὨὦὤ(packId, mt.MapScenePath))
+                foreach (var so in ὢὪὭὬὤὩὫὤὯὡὪ.ὤὨὠὢὦὬὫὢὬὦὪ(packId, mt.MapScenePath))
                 {
-                    if (so == null || so.ὬὣὠὪὫὤὯὦὧὭὧ != ὧὩὮὩὩὬὢὬὫὣὢ.ResearchObject) continue;
+                    if (so == null || so.ὮὬὧὧὯὪὮὮὥὪὨ != ὪὢὭὧὭὨὯὪὬὩὧ.ResearchObject) continue;
                     Proto.Design.pack1.FieldResearchObjectTable r;
-                    if (!researchById.TryGetValue(so.ὫὪὧὥὨὣὩὯὯὮὠ, out r)) continue;
+                    if (!researchById.TryGetValue(so.ὨὡὦὯὭὩὩὤὯὡὡ, out r)) continue;
                     if (r.RewardType == 0 && r.CollectionId == 0) continue;   // 同 MapUI.GetOnceRewardInfos
-                    var kind = (ὨὬὮὧὩὬὤὢὠὪὢ)r.Type;
-                    if (kind != ὨὬὮὧὩὬὤὢὠὪὢ.Normal && kind != ὨὬὮὧὩὬὤὢὠὪὢ.Special) continue;
-                    research.Add(new JArray(r.Id, kind == ὨὬὮὧὩὬὤὢὠὪὢ.Special ? 1 : 0));
+                    var kind = (ὤὣὠὮὦὪὪὨὠὡὫ)r.Type;
+                    if (kind != ὤὣὠὮὦὪὪὨὠὡὫ.Normal && kind != ὤὣὠὮὦὪὪὨὠὡὫ.Special) continue;
+                    research.Add(new JArray(r.Id, kind == ὤὣὠὮὦὪὪὨὠὡὫ.Special ? 1 : 0));
                 }
             if (chests.Count + once.Count + research.Count == 0) continue;
             mapsOut[mapId.ToString()] = new JObject { { "chests", chests }, { "once", once }, { "research", research }, { "ways", new JArray(ways.ContainsKey(mapId) ? ways[mapId].ToArray() : new int[0]) } };
@@ -281,11 +281,11 @@ static class PackCache
         var m = maps == null ? null : maps[map.ToString()] as JObject;
         if (m == null) return null;
         int co = 0, ct = 0, oo = 0, ot = 0;
-        foreach (JArray c in m["chests"]) { if (readOpen) { var got = ὪὥὯὫὧὤὫὨὯὫὮ.ὥὮὬὮὧὠὡὧὦὩὬ(pack, (int)c[0]); co += got == null ? 0 : got.Count; } ct += (int)c[2]; }
-        foreach (JArray o in m["once"]) { if (readOpen) { var got = ὪὥὯὫὧὤὫὨὯὫὮ.ὥὮὬὮὧὠὡὧὦὩὬ(pack, (int)o[0]); oo += got == null ? 0 : got.Count; } ot += (int)o[1]; }
-        foreach (JArray r in m["research"]) { if (readOpen && ὪὮὣὫὮὮὣὩὥὯὠ.ὢὮὥὩὥὬὫὥὥὪὨ(pack, (int)r[0])) oo++; ot++; }
+        foreach (JArray c in m["chests"]) { if (readOpen) { var got = ὮὥὩὪὨὮὠὦὠὥὯ.ὣὮὤὫὦὩὣὧὣὠὦ(pack, (int)c[0]); co += got == null ? 0 : got.Count; } ct += (int)c[2]; }
+        foreach (JArray o in m["once"]) { if (readOpen) { var got = ὮὥὩὪὨὮὠὦὠὥὯ.ὣὮὤὫὦὩὣὧὣὠὦ(pack, (int)o[0]); oo += got == null ? 0 : got.Count; } ot += (int)o[1]; }
+        foreach (JArray r in m["research"]) { if (readOpen && ὡὦὥὮὣὦὦὢὥὠὣ.ὫὧὭὫὭὭὨὨὪὫὯ(pack, (int)r[0])) oo++; ot++; }
         int wo = 0, wt = 0;
-        foreach (var w in (m["ways"] as JArray) ?? new JArray()) { wt++; if (readOpen && ὪὮὣὫὮὮὣὩὥὯὠ.ὨὬὪὩὨὬὫὦὨὣὢ((int)w)) wo++; }
+        foreach (var w in (m["ways"] as JArray) ?? new JArray()) { wt++; if (readOpen && ὡὦὥὮὣὦὦὢὥὠὣ.ὦὨὣὮὣὣὤὩὤὭὠ((int)w)) wo++; }
         return readOpen ? new[] { co, ct, oo, ot, wo, wt } : new[] { -1, ct, -1, ot, -1, wt };
     }
 

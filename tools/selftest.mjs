@@ -886,6 +886,8 @@ guard('魂之盘记录', () => {
   const kinds = [...new Set([...src.matchAll(/SoulAdd\("(\w+)"/g)].map(x => x[1]))];
   const unknown = kinds.filter(k => !['items', 'deck', 'save'].includes(k) && !js.includes(`case '${k}'`));
   if (kinds.length < 14 || unknown.length) problems.push(`插件写的记录种类解析没跟上：${unknown.join('、') || `只找到 ${kinds.length} 种`}`);
+  const mainInfo = src.split('case "IbMainInfoRequest":')[1]?.split('case "')[0] ?? '';
+  if (!mainInfo.includes('r.PvePlayInfo') || mainInfo.includes('r.PvpPlayInfo')) problems.push('魂之盘大厅应只读取 PVE 进度');
   if (/\.Send\(|SendMessage|\.Invoke\(/.test(src)) problems.push('SoulWager.cs 里出现了发送 / 调用游戏函数的代码，记录器必须只读');
   if (!fs.readFileSync(path.join(ROOT, 'tools', 'snapshot.ps1'), 'utf8').includes("'SoulWager.cs'")) problems.push('SoulWager.cs 没加进插件编译脚本');
   problems.length ? fail(`魂之盘记录：${sample(problems)}`) : ok(`局的划分、胜负、商店去重与锁定、重打判断、核对结果合并、坏行跳过都正确；插件 ${kinds.length} 种记录都认得，记录器不发请求`);
@@ -1392,7 +1394,7 @@ guard('跑商标题界面守卫', () => {
   const read = f => fs.readFileSync(path.join(ROOT, 'tools', f), 'utf8');
   const runner = read('TradeRunner.cs'), map = read('MapRun.cs'), game = read('TradeGame.cs'), problems = [];
   for (const [f, src] of [['TradeRunner.cs', runner], ['MapRun.cs', map], ['TradeGame.cs', game], ['TradeTalent.cs', read('TradeTalent.cs')], ['TradeData.cs', read('TradeData.cs')]])
-    if (/\u1F6D\u1F6F\u1F67\u1F6A\u1F60\u1F61\u1F6A\u1F60\u1F63\u1F62\u1F65\(/u.test(src) || /ὭὯὧὪὠὡὪὠὣὢὥ\(/.test(src)) problems.push(`${f} 还在调游戏的 GetPackState（标题界面会弹窗），改用 TradePackMovable`);
+    if (/ὣὨὭὫὠὮὯὥὤὬὢ\(/.test(src)) problems.push(`${f} 还在调游戏的 GetPackState（标题界面会弹窗），改用 TradePackMovable`);
   if (!/bool TradeCanRead\(\) \{ return gameReady && LoggedIn\(\) && TradeData\.GameReady\(\); \}/.test(game)) problems.push('TradeCanRead 不再同时要求 已载入 + 已登录 + 在野外');
   if (!/if \(!tradeRunning && TradeCanRead\(\) && now >= tradeNextPreview\)/.test(runner)) problems.push('30 秒预览没先过 TradeCanRead');
   if (!/void MapPreview\(\)\s*\{\s*if \(!TradeCanRead\(\)\) return;/.test(map)) problems.push('MapPreview 开头没先过 TradeCanRead');
@@ -1410,7 +1412,7 @@ guard('卡带库自动读取', () => {
   const w = data.match(/internal static string WithPack\(int packId, Action read\)([\s\S]*?)\n    \}/)?.[1] ?? '';
   if (!w) problems.push('TradeData.cs 没有 WithPack');
   else {
-    const exists = w.indexOf('File.Exists(file)'), load = w.indexOf('ὪὩὦὬὦὭὯὫὥὦὭ.ὣὪὫὩὦὮὠὭὪὩὯ(packId, null)');
+    const exists = w.indexOf('File.Exists(file)'), load = w.indexOf('ὨὬὤὠὨὮὢὢὣὭὫ.ὣὠὨὢὣὨὪὥὡὡὠ(packId, null)');
     if (exists < 0 || load < 0 || exists > load) problems.push('WithPack 没在打开前先确认库文件在（文件不在时 SQLite 会新建空库）');
     if (!/finally[\s\S]*DisconnectionDB\(name\)[\s\S]*dict\.Remove\(name\)/.test(w)) problems.push('WithPack 读完没关库、没从连接表删掉（游戏状态和读之前不一样）');
     if (!/ServerGameData/.test(w)) problems.push('WithPack 没确认游戏从补丁目录读数据');
@@ -1423,7 +1425,7 @@ guard('卡带库自动读取', () => {
   if (!/if \(e != null \|\| why == "未解锁"\) return e;/.test(get)) problems.push('PackCache.Get 对未解锁卡带没直接返回（会打开未解锁卡带的库）');
   if (!/Application\.version/.test(cache) || !/LastWriteTimeUtc/.test(cache) || !/MaxAgeDays = 7/.test(cache)) problems.push('缓存的数据版本标识不全（游戏版本 / 库文件名 / 大小 / 修改时间）或不是 7 天重扫');
   const absorbPart = data.match(/var absorbOut = new List<object>\(\);([\s\S]*?)吸收 \/ 偷窃表读取失败/)?.[1] ?? '';
-  if (!absorbPart || /WithPack|ὣὪὫὩὦὮὠὭὪὩὯ|PackCache\.Get\(/.test(absorbPart)) problems.push('TradeData 的采集里还在直接开卡带库（应只读缓存）');
+  if (!absorbPart || /WithPack|ὣὠὨὢὣὨὪὥὡὡὠ|PackCache\.Get\(/.test(absorbPart)) problems.push('TradeData 的采集里还在直接开卡带库（应只读缓存）');
   if (!/PackCache\.Peek\(packId, out why\)/.test(data)) problems.push('吸收 / 偷窃表没改用缓存');
   if (!/PackCache\.Peek\(pack, out why\)/.test(map) || /TradeData\.WithPack/.test(map)) problems.push('跑图进度没改用缓存（或还在直接开库）');
   if (!/if \(!PackCache\.Unlocked\(pid\)\) continue;/.test(runner) || !/PackCache\.Get\(pid, null, out why\)/.test(runner)) problems.push('偷窃 NPC（TradeStealPacks）没跳过未解锁 / 没改用缓存');
@@ -1446,7 +1448,7 @@ guard('卡带库自动读取', () => {
   if (!/return readOpen \? new\[\] \{ co, ct, oo, ot, wo, wt \} : new\[\] \{ -1, ct, -1, ot, -1, wt \};/.test(cache)) problems.push('别的卡带的已开 / 已拿 / 已激活传送点不该读（不发请求读到的是空表），要返回 -1 沿用旧值');
   if (!/PackCache\.Progress\(entry, pack, map, current\)/.test(map) || !/"openKnown"\] == false\) return -1;/.test(map)) problems.push('跑图进度没区分当前卡带 / 别的卡带的已开数（会用 0 覆盖真实进度）');
   if ((cache.match(/HasTable\(/g) ?? []).length < 5) problems.push('扫描前没探测表在不在（缺表时游戏查询会弹窗）');
-  if (/ὯὫὭὩὩὠὯὣὨὧὤ/.test(cache.replace(/\/\/.*$/gm, ''))) problems.push('还在用会断言的调查表单行查询');
+  if (/ὫὩὦὮὠὩὠὣὮὯὪ/.test(cache.replace(/\/\/.*$/gm, ''))) problems.push('还在用会断言的调查表单行查询');
   if (!/if \(lastWhy\.TryGetValue\(pack, out failed\) && failed != ""\) return null;/.test(cache)) problems.push('扫失败的卡带会反复重开库');
   if (!/packScanLine\(data\.packDbs\)/.test(view) || !/ms\.packCache/.test(view)) problems.push('终端跑商页没显示卡带缓存情况');
   problems.length ? fail(`卡带库自动读取有缺口：${sample(problems)}`) : ok('卡带材料：未解锁不扫；已解锁的扫一次固化到本机（版本 / 7 天重扫），扫描先确认文件在、同一帧读完关上；进度实时读不开库');

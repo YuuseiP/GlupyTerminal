@@ -16,12 +16,12 @@ using UnityEngine;
 // 一律走游戏「装备制作」界面自己的流程，不自造请求：
 // - 打开：EquipmentMakingSelectUI.Open(true)（背包 / 角色装备页「装备制作」按钮调的同一个静态函数，CharEquipmentUI.cs:2326、
 //   EquipmentForgeSelector.cs:678）：它自己挑锻造天赋（TalentSkillTable.ClassType = 9 EquipmentMaking）等级最高的角色，
-//   ui.SetUI(角色) + SetRecipeList()；没有这样的角色就弹游戏提示 9339。界面是异步加载的（UI 管理器 ὨὣὫὦὨὦὣὫὯὥὩ<T> 回调里才有 ui）。
+//   ui.SetUI(角色) + SetRecipeList()；没有这样的角色就弹游戏提示 9339。界面是异步加载的（UI 管理器 ὨὡὭὣὧὩὬὫὮὧὥ<T> 回调里才有 ui）。
 // - 选配方：EquipmentMakingSelectUI.OnEquipmentMakingUI(配方项)（玩家点配方时调的），它打开 EquipmentMakingUI 并 SetChar / SetUI。
-// - 数量：与界面 +/- 按钮相同，EquipCraftMaterial.ὢὡὣὤὠὤὪὢὯὭὤ(数量) 再调界面私有 ὢὭὩὣὡὥὥὫὭὬὠ(数量)（刷新材料、按钮、天赋神药数）。
-// - 制作：EquipmentMakingUI.OnClickUI(_craftButton.objButtonRoot) = 玩家点「制作」：游戏先过 ὠὬὥὤὥὡὫὣὦὯὠ（背包满 / 天赋不够 / 材料不够
-//   就弹自己的提示并返回），再调 ὮὤὥὭὫὮὨὢὥὨὡ.ὨὩὮὤὥὠὡὥὠὠὩ 发 EquipMakingRequest。每次数量不超过每批上限，所以一次点击只有一个请求。
-// - 完成：ὮὤὥὭὫὮὨὢὥὨὡ.ὥὩὫὦὪὨὫὥὢὩὧ.ὣὨὣὯὫὬὫὢὭὮὭ（批量制作中）在最后一批回应成功后由 ὫὡὤὫὬὧὩὣὣὤὧ 清掉；服务器拒绝时游戏弹错误窗、
+// - 数量：与界面 +/- 按钮相同，EquipCraftMaterial.ὢὦὯὡὫὩὣὤὩὧὤ(数量) 再调界面私有 ὮὥὧὫὮὠὪὧὦὯὪ(数量)（刷新材料、按钮、天赋神药数）。
+// - 制作：EquipmentMakingUI.OnClickUI(_craftButton.objButtonRoot) = 玩家点「制作」：游戏先过 ὭὮὨὡὬὫὥὠὨὬὨ（背包满 / 天赋不够 / 材料不够
+//   就弹自己的提示并返回），再调 ὦὤὯὣὩὫὭὯὨὩὧ.ὬὯὩὮὯὡὬὭὫὢὮ 发 EquipMakingRequest。每次数量不超过每批上限，所以一次点击只有一个请求。
+// - 完成：ὦὤὯὣὩὫὭὯὨὩὧ.ὪὦὠὯὪὬὩὮὫὡὨ.ὭὮὬὪὮὥὧὫὡὧὨ（批量制作中）在最后一批回应成功后由 ὧὬὪὤὡὮὣὨὢὪὪ 清掉；服务器拒绝时游戏弹错误窗、
 //   这个标志不清（游戏自己的行为），所以靠 Harmony 旁观提示函数拿到错误原文，再加 40 秒超时。弹窗 / 超时后再等最多 60 秒让游戏自己结算，
 //   按产出补记件数；仍不清就标「待核对」（craft-status.json pending，D5 / D6 都不再开始，F10「已核对，继续」清掉），提示要重启游戏。
 // - 每周任务防重复：按「任务 id@本周起始」记本周已为它做过几件（craft-status.json weekly），做够差额、进度却没涨的不再自动做。
@@ -29,12 +29,12 @@ using UnityEngine;
 //   制作过程中出现任何确认弹窗（MessagePopupUI）就停。
 public sealed partial class GearAssistant
 {
-    const int CraftClassType = 9;                                                             // ὢὮὭὠὮὨὥὨὯὩὪ.EquipmentMaking
+    const int CraftClassType = 9;                                                             // ὪὠὤὥὤὫὪὮὨὣὦ.EquipmentMaking
     const int MissionCraftGrade = (int)Define_MissionConditionType.McEquipMakeGrade;          // 20 制作某品阶装备 N 件
     const int MissionCraftEnter = (int)Define_MissionConditionType.McEquipMakingUiEnter;      // 44 进入制作界面
     const string CraftPlanBlockText = "按锻造清单制作正在进行";
 
-    // ---------- 反射：EquipmentMakingUI 的私有成员（混淆名，客户端 2.41.12 / 2.41.13） ----------
+    // ---------- 反射：EquipmentMakingUI 的私有成员（混淆名，客户端 2.42.10） ----------
     static FieldInfo craftButtonField, craftMaterialField, craftBusyField, craftRecipeField, craftTalentMaxField, craftSelectCharField;
     static MethodInfo craftSetCountMethod;
     // ---------- 反射：EquipCraftMaterial / EquipCraftResource 的原生自动炼金成员 ----------
@@ -47,7 +47,7 @@ public sealed partial class GearAssistant
     static bool craftWatch;
     static readonly List<string> craftNotices = new List<string>();
     static bool craftPaidPopup;    // 看到了带钻石 / 付费货币的确认窗
-    const string ToastName = "ὡὫὡὦὠὭὢὡὫὠὨ", ErrorPopupName = "ὭὭὧὬὩὠὧὯὯὣὮ", MessagePopupName = "ὥὢὠὠὨὨὡὭὪὧὧ";
+    const string ToastName = "ὢὨὦὩὮὡὤὡὢὥὭ", ErrorPopupName = "ὢὩὤὦὢὫὡὯὮὬὫ", MessagePopupName = "ὣὪὭὯὥὥὯὯὢὥὤ";
 
     // ---------- D6 按锻造清单制作 ----------
     // Targets 不为空 = 补图鉴（craft-plan.json mode = codex）：集齐这几件就停，Want 是上限（免得运气差把材料做光）
@@ -125,11 +125,11 @@ public sealed partial class GearAssistant
             Func<string, FieldInfo> field = name => { var f = ui.GetField(name, inst); if (f == null) throw new MissingFieldException("EquipmentMakingUI", name); return f; };
             craftButtonField = field("_craftButton");
             craftMaterialField = field("_craftMaterial");
-            craftBusyField = field("ὮὡὭὧὠὪὡὠὬὭὨ");          // 界面忙（点了制作、还没收到完成）EquipmentMakingUI.cs:1062
-            craftRecipeField = field("ὠὡὠὮὪὩὤὦὩὦὮ");          // 当前配方项 :1050
-            craftTalentMaxField = field("ὯὭὯὫὣὬὣὡὡὮὥ");       // 天赋一次最多做几件 :1058（SetUI 里 = TalentSkillTable.ValueList[0]）
-            craftSetCountMethod = ui.GetMethods(inst).Single(m => m.Name == "ὢὭὩὣὡὥὥὫὭὬὠ" && m.GetParameters().Length == 2 && m.GetParameters()[0].ParameterType == typeof(int));
-            craftSelectCharField = typeof(CraftSelectUI).GetField("ὨὨὩὯὣὧὩὪὥὧὫ", inst);   // 选择界面用的角色（protected）
+            craftBusyField = field("ὨὫὥὭὪὢὢὡὡὪὮ");          // 界面忙（点了制作、还没收到完成）EquipmentMakingUI.cs:1062
+            craftRecipeField = field("ὤὤὭὮὢὧὪὥὯὬὯ");          // 当前配方项 :1050
+            craftTalentMaxField = field("ὠὤὦὩὧὧὣὡὠὠὤ");       // 天赋一次最多做几件 :1058（SetUI 里 = TalentSkillTable.ValueList[0]）
+            craftSetCountMethod = ui.GetMethods(inst).Single(m => m.Name == "ὮὥὧὫὮὠὪὧὦὯὪ" && m.GetParameters().Length == 2 && m.GetParameters()[0].ParameterType == typeof(int));
+            craftSelectCharField = typeof(CraftSelectUI).GetField("ὠὫὮὮὦὨὩὮὯὪὪ", inst);   // 选择界面用的角色（protected）
         }
         catch (Exception error)
         {
@@ -157,13 +157,13 @@ public sealed partial class GearAssistant
             craftAutoAlchemyReady = false;
             log.LogWarning("制作装备：自动炼金成员反射失败，已降级关闭自动炼金（不影响普通制作）：" + error.Message);
         }
-        // 旁观游戏弹提示的三个函数（只记原文，不改行为）：ὡὫὡὦὠὭὢὡὫὠὨ = 飘字提示、ὭὭὧὬὩὠὧὯὯὣὮ = 错误窗、ὥὢὠὠὨὨὡὭὪὧὧ = 确认窗（含带货币的重载）
+        // 旁观游戏弹提示的三个函数（只记原文，不改行为）：ὢὨὦὩὮὡὤὡὢὥὭ = 飘字提示、ὢὩὤὦὢὫὡὯὮὬὫ = 错误窗、ὣὪὭὯὥὥὯὯὢὥὤ = 确认窗（含带货币的重载）
         try
         {
             var harmony = new Harmony("local.browndust.craft");
             var prefix = new HarmonyMethod(typeof(GearAssistant).GetMethod("OnCraftNotice", Any));
             int patched = 0;
-            foreach (var method in typeof(ὫὨὨὣὠὥὢὠὪὮὣ).GetMethods(Any))
+            foreach (var method in typeof(ὬὮὣὮὧὩὧὯὠὬὪ).GetMethods(Any))
             {
                 if (method.IsGenericMethodDefinition) continue;
                 if (method.Name != ToastName && method.Name != ErrorPopupName && method.Name != MessagePopupName) continue;
@@ -186,10 +186,10 @@ public sealed partial class GearAssistant
             var texts = __args.OfType<string>().Where(s => !string.IsNullOrEmpty(s)).Select(CraftPlain).Where(s => s != "").ToArray();
             string kind = __originalMethod.Name == ToastName ? "提示" : __originalMethod.Name == ErrorPopupName ? "错误窗" : "确认窗";
             foreach (var arg in __args)
-                if (arg is ὬὢὩὮὠὫὨὨὦὦὥ)
+                if (arg is ὤὡὯὡὢὦὤὤὤὨὢ)
                 {
-                    var type = (ὬὢὩὮὠὫὨὨὦὦὥ)arg;
-                    if (type == ὬὢὩὮὠὫὨὨὦὦὥ.Cash || type == ὬὢὩὮὠὫὨὨὦὦὥ.Jewelry || type == ὬὢὩὮὠὫὨὨὦὦὥ.FreeJewelry) craftPaidPopup = true;
+                    var type = (ὤὡὯὡὢὦὤὤὤὨὢ)arg;
+                    if (type == ὤὡὯὡὢὦὤὤὤὨὢ.Cash || type == ὤὡὯὡὢὦὤὤὤὨὢ.Jewelry || type == ὤὡὯὡὢὦὤὤὤὨὢ.FreeJewelry) craftPaidPopup = true;
                 }
             lock (craftNotices)
             {
@@ -221,12 +221,12 @@ public sealed partial class GearAssistant
     static T CraftUi<T>(bool activeOnly) where T : UIBase
     {
         T ui = null;
-        try { ui = ὫὨὨὣὠὥὢὠὪὮὣ.ὦὭὪὪὢὨὠὩὢὬὥ<T>(); } catch { }
+        try { ui = ὬὮὣὮὧὩὧὯὠὬὪ.ὬὬὮὤὩὣὬὬὧὬὥ<T>(); } catch { }
         if (ui == null) return null;
-        return !activeOnly || ui.ὬὪὭὠὫὡὩὭὨὤὢ ? ui : null;
+        return !activeOnly || ui.ὧὥὯὣὫὣὩὫὦὮὠ ? ui : null;
     }
 
-    // 开着的确认窗 / 提示窗。游戏把 MessagePopupUI 用 "DefaultPopupUI"、"OutMessagePopupUI" 这些名字登记（ὫὨὨὣὠὥὢὠὪὮὣ.cs:3336 起），
+    // 开着的确认窗 / 提示窗。游戏把 MessagePopupUI 用 "DefaultPopupUI"、"OutMessagePopupUI" 这些名字登记（ὬὮὣὮὧὩὧὯὠὬὪ.cs:3336 起），
     // CraftUi<MessagePopupUI> 按类名找，永远找不到（12-22 查出，之前跑商、制作、魂之盘的「有确认窗就停」都没生效过），所以按类型找，取最后打开的。
     // 服务器错误窗（"ErrorMessagePopupUI"）不算
     static MessagePopupUI ConfirmPopup()
@@ -234,8 +234,8 @@ public sealed partial class GearAssistant
         MessagePopupUI found = null;
         try
         {
-            foreach (var ui in ὫὨὨὣὠὥὢὠὪὮὣ.ὪὢὧὤὬὢὢὡὢὬὠ<MessagePopupUI>())
-                if (ui.ὬὪὭὠὫὡὩὭὨὤὢ && ui.ὩὮὥὣὫὤὩὩὬὩὥ != "ErrorMessagePopupUI") found = ui as MessagePopupUI;
+            foreach (var ui in ὬὮὣὮὧὩὧὯὠὬὪ.ὧὦὠὡὩὡὤὤὩὥὡ<MessagePopupUI>())
+                if (ui.ὧὥὯὣὫὣὩὫὦὮὠ && ui.ὯὭὪὫὡὨὣὤὥὫὣ != "ErrorMessagePopupUI") found = ui as MessagePopupUI;
         }
         catch { }
         return found;
@@ -243,7 +243,7 @@ public sealed partial class GearAssistant
 
     static bool CraftBatchBusy()
     {
-        try { var state = ὮὤὥὭὫὮὨὢὥὨὡ.ὥὩὫὦὪὨὫὥὢὩὧ; return state != null && state.ὣὨὣὯὫὬὫὢὭὮὭ; } catch { return false; }
+        try { var state = ὦὤὯὣὩὫὭὯὨὩὧ.ὪὦὠὯὪὬὩὮὫὡὨ; return state != null && state.ὭὮὬὪὮὥὧὫὡὧὨ; } catch { return false; }
     }
 
     static bool CraftUiBusy(EquipmentMakingUI ui)
@@ -277,10 +277,10 @@ public sealed partial class GearAssistant
     {
         try
         {
-            var app = ὥὠὧὣὧὬὮὢὨὢὭ.ὦὠὣὤὠὤὣὠὨὫὨ;
+            var app = ὩὧὮὭὫὧὤὮὯὠὯ.ὥὭὪὨὥὡὭὬὫὪὪ;
             if (app == null) return;
-            if (!craftAnimSkipSaved) { craftAnimSkipPrev = app.ὥὠὢὨὨὪὨὪὯὠὭ; craftAnimSkipSaved = true; }
-            if (!app.ὥὠὢὨὨὪὨὪὯὠὭ) app.ὥὠὢὨὨὪὨὪὯὠὭ = true;
+            if (!craftAnimSkipSaved) { craftAnimSkipPrev = app.ὯὩὫὨὯὠὪὧὦὦὢ; craftAnimSkipSaved = true; }
+            if (!app.ὯὩὫὨὯὠὪὧὦὦὢ) app.ὯὩὫὨὯὠὪὧὦὦὢ = true;
         }
         catch { }
     }
@@ -291,15 +291,15 @@ public sealed partial class GearAssistant
         craftAnimSkipSaved = false;
         try
         {
-            var app = ὥὠὧὣὧὬὮὢὨὢὭ.ὦὠὣὤὠὤὣὠὨὫὨ;
-            if (app != null && app.ὥὠὢὨὨὪὨὪὯὠὭ != craftAnimSkipPrev) app.ὥὠὢὨὨὪὨὪὯὠὭ = craftAnimSkipPrev;
+            var app = ὩὧὮὭὫὧὤὮὯὠὯ.ὥὭὪὨὥὡὭὬὫὪὪ;
+            if (app != null && app.ὯὩὫὨὯὠὪὧὦὦὢ != craftAnimSkipPrev) app.ὯὩὫὨὯὠὪὧὦὦὢ = craftAnimSkipPrev;
         }
         catch { }
     }
 
     static int CraftUiRecipe(EquipmentMakingUI ui)
     {
-        try { var item = craftRecipeField == null || ui == null ? null : craftRecipeField.GetValue(ui) as ὡὤὧὣὭὠὢὫὠὥὩ; return item == null ? 0 : item.ὩὭὠὭὠὠὫὯὮὢὭ; } catch { return 0; }
+        try { var item = craftRecipeField == null || ui == null ? null : craftRecipeField.GetValue(ui) as ὯὮὥὡὩὯὦὯὭὡὤ; return item == null ? 0 : item.ὢὯὫὬὡὤὤὦὢὬὥ; } catch { return 0; }
     }
 
     // 不在能走动的地图（大厅 / 野外）就不能制作：两个制作界面都要用地图上的主角（SetUI / SetChar 里直接取 GameFieldManager 的玩家）
@@ -307,8 +307,8 @@ public sealed partial class GearAssistant
     {
         try
         {
-            var field = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ;
-            if (field == null || field.ὭὩὩὯὠὪὯὢὯὬὬ == null) return "不在大厅 / 野外地图上（制作界面要用地图上的主角）";
+            var field = GameFieldManager.ὮὢὬὢὡὠὯὠὬὥὧ;
+            if (field == null || field.ὥὥὬὫὪὫὫὭὮὭὤ == null) return "不在大厅 / 野外地图上（制作界面要用地图上的主角）";
         }
         catch { return "不在大厅 / 野外地图上"; }
         if (ConfirmPopup() != null) return "游戏里有提示窗，先看一眼关掉";
@@ -322,7 +322,7 @@ public sealed partial class GearAssistant
         CharDBInfo best = null;
         int bestLevel = -1, bestTalent = -1;
         IReadOnlyDictionary<long, CharDBInfo> all = null;
-        try { all = ὪὮὣὫὮὮὣὩὥὯὠ.ὫὭὨὥὭὭὮὤὬὯὪ(); } catch { }
+        try { all = ὡὦὥὮὣὦὦὢὥὠὣ.ὯὧὧὩὨὥὣὥὭὬὩ(); } catch { }
         if (all == null) return null;
         foreach (var pair in all)
         {
@@ -330,11 +330,11 @@ public sealed partial class GearAssistant
             {
                 var c = pair.Value;
                 if (c == null) continue;
-                var table = ὠὤὫὠὪὢὭὢὯὫὬ.ὦὬὣὢὤὥὯὣὬὦὪ(c.Id);
+                var table = ὡὡὠὠὤὡὧὭὧὨὮ.ὮὢὬὩὩὡὭὮὥὢὫ(c.Id);
                 if (table == null || table.TalentId == 0) continue;
-                var talent = ὭὦὯὡὫὭὩὨὡὧὨ.ὣὢὫὤὬὡὡὨὠὪὮ(table.TalentId);
+                var talent = ὮὤὢὡὫὠὪὢὤὣὡ.ὢὠὩὩὧὫὠὮὠὭὦ(table.TalentId);
                 if (talent == null) continue;
-                var s = ὭὦὯὡὫὭὩὨὡὧὨ.ὥὣὧὫὬὣὠὡὥὫὪ(talent.TalentSkillGroupId, c.TalentLevel);
+                var s = ὮὤὢὡὫὠὪὢὤὣὡ.ὩὣὫὤὮὦὩὬὨὮὧ(talent.TalentSkillGroupId, c.TalentLevel);
                 if (s == null || s.ClassType != CraftClassType) continue;
                 if (c.TalentLevel > bestLevel || (c.TalentLevel == bestLevel && talent.Id > bestTalent))
                 {
@@ -349,13 +349,13 @@ public sealed partial class GearAssistant
     static List<EquipmentMakingTable> CraftRecipes()
     {
         List<EquipmentMakingTable> list = null;
-        try { ὡὯὧὢὬὭὣὤὯὮὦ.ὡὤὬὧὬὦὮὩὯὫὣ(out list); } catch { }
+        try { ὪὮὤὪὩὠὠὣὨὯὩ.ὭὢὧὪὩὯὠὢὧὧὪ(out list); } catch { }
         return (list ?? new List<EquipmentMakingTable>()).Where(r => r != null).ToList();
     }
 
     static EquipmentMakingTable CraftRecipe(int id)
     {
-        try { return ὡὯὧὢὬὭὣὤὯὮὦ.ὢὩὠὩὡὫὥὧὣὯὠ(id); } catch { return null; }
+        try { return ὪὮὤὪὩὠὠὣὨὯὩ.ὪὧὥὫὥὦὬὪὠὠὠ(id); } catch { return null; }
     }
 
     // 配方出的装备品阶：与 SetRecipeList 同一取法（盒子 → 奖励组第一件 → 装备表）
@@ -367,11 +367,11 @@ public sealed partial class GearAssistant
         grade = 0;
         try
         {
-            var box = ὬὢὧὯὤὮὬὬὭὯὬ.ὫὨὮὡὨὤὯὮὦὮὤ(recipe.ResultItemId);
-            var group = box == null ? null : ὬὢὧὯὤὮὬὬὭὯὬ.ὯὪὪὢὤὦὨὮὩὩὥ(box.ὣὣὨὦὭὠὦὪὪὭὣ);
+            var box = ὯὦὫὡὫὨὢὨὬὧὨ.ὡὩὥὩὦὥὬὩὭὢὡ(recipe.ResultItemId);
+            var group = box == null ? null : ὯὦὫὡὫὨὢὨὬὧὨ.ὢὡὩὨὨὥὠὧὤὪὡ(box.ὪὡὤὨὢὠὢὣὧὥὩ);
             if (group != null && group.ItemId.Count > 0)
             {
-                var table = (EquipmentTable)AccountSnapshot.Call(GearData, "ὮὯὣὤὥὧὧὡὩὣὮ", group.ItemId[0]);
+                var table = (EquipmentTable)AccountSnapshot.Call(GearData, "ὤὬὬὨὧὨὦὯὣὦὫ", group.ItemId[0]);
                 if (table != null) grade = table.Grade;
             }
         }
@@ -388,7 +388,7 @@ public sealed partial class GearAssistant
 
     static long CraftHave(int type, int id)
     {
-        try { return ὪὮὣὫὮὮὣὩὥὯὠ.ὥὯὯὧὪὤὥὥὯὪὬ((ὬὢὩὮὠὫὨὨὦὦὥ)type, id, ὬὧὮὧὪὡὫὩὪὨὢ.Inven); } catch { return 0; }
+        try { return ὡὦὥὮὣὦὦὢὥὠὣ.ὬὧὮὭὨὩὩὨὪὫὩ((ὤὡὯὡὢὦὤὤὤὨὢ)type, id, ὢὨὡὥὫὡὪὣὮὮὫ.Inven); } catch { return 0; }
     }
 
     static string CraftItemName(int type, int id)
@@ -401,7 +401,7 @@ public sealed partial class GearAssistant
     static bool CraftPaid(EquipmentMakingTable recipe)
     {
         foreach (int type in recipe.MaterialItemType)
-            if (type == (int)ὬὢὩὮὠὫὨὨὦὦὥ.Cash || type == (int)ὬὢὩὮὠὫὨὨὦὦὥ.Jewelry || type == (int)ὬὢὩὮὠὫὨὨὦὦὥ.FreeJewelry) return true;
+            if (type == (int)ὤὡὯὡὢὦὤὤὤὨὢ.Cash || type == (int)ὤὡὯὡὢὦὤὤὤὨὢ.Jewelry || type == (int)ὤὡὯὡὢὦὤὤὤὨὢ.FreeJewelry) return true;
         return false;
     }
 
@@ -436,12 +436,12 @@ public sealed partial class GearAssistant
     // 做一次这个配方花多少天赋神药：按配方要的等级查（EquipmentMakingUI.cs:1337），不是角色现在的等级
     static int CraftCatalyst(TalentSkillTable skill, EquipmentMakingTable recipe)
     {
-        try { var row = skill == null ? null : ὭὦὯὡὫὭὩὨὡὧὨ.ὥὣὧὫὬὣὠὡὥὫὪ(skill.GroupId, recipe.TalentLevel); return row == null ? 0 : Math.Max(0, row.CatalystValue); } catch { return 0; }
+        try { var row = skill == null ? null : ὮὤὢὡὫὠὪὢὤὣὡ.ὩὣὫὤὮὦὩὬὨὮὧ(skill.GroupId, recipe.TalentLevel); return row == null ? 0 : Math.Max(0, row.CatalystValue); } catch { return 0; }
     }
 
     static string CraftCharName(int id)
     {
-        try { var table = ὠὤὫὠὪὢὭὢὯὫὬ.ὦὬὣὢὤὥὯὣὬὦὪ(id); return table == null ? "" : ὢὦὢὥὣὭὤὩὯὬὨ.ὤὢὮὨὠὧὦὣὡὠὬ(table.CharNameTextId) ?? ""; } catch { return ""; }
+        try { var table = ὡὡὠὠὤὡὧὭὧὨὮ.ὮὢὬὩὩὡὭὮὥὢὫ(id); return table == null ? "" : ὧὩὯὫὢὡὡὤὭὢὦ.ὧὮὥὩὧὣὠὣὪὡὣ(table.CharNameTextId) ?? ""; } catch { return ""; }
     }
 
     // 快照的 crafting.talent：锻造天赋等级、每级配方一次花多少天赋神药、每次最多几件
@@ -454,13 +454,13 @@ public sealed partial class GearAssistant
         for (int level = 1; level <= 5; level++)
         {
             int value = 0;
-            try { var row = ὭὦὯὡὫὭὩὨὡὧὨ.ὥὣὧὫὬὣὠὡὥὫὪ(skill.GroupId, level); if (row != null) value = row.CatalystValue; } catch { }
+            try { var row = ὮὤὢὡὫὠὪὢὤὣὡ.ὩὣὫὤὮὦὩὬὨὮὧ(skill.GroupId, level); if (row != null) value = row.CatalystValue; } catch { }
             cost.Add(value);
         }
         return new { level = who.TalentLevel, name = CraftCharName(who.Id), catalyst = cost.ToArray(), batch = CraftBatchLimit(skill) };
     }
 
-    // ---------- 补图鉴：制作回应一到，游戏就把新装备登记进图鉴字典（ὬὪὤὧὪὩὣὪὨὬὮ.cs:2937 AddEquipment），所以每批做完直接查它 ----------
+    // ---------- 补图鉴：制作回应一到，游戏就把新装备登记进图鉴字典（ὩὣὭὫὥὧὠὡὧὮὧ.cs:2937 AddEquipment），所以每批做完直接查它 ----------
     static HashSet<int> craftBook = new HashSet<int>();
     static float craftBookAt = -100f;
 
@@ -493,7 +493,7 @@ public sealed partial class GearAssistant
 
     static EquipmentTable CraftEquipTable(int id)
     {
-        try { return AccountSnapshot.Call(GearData, "ὮὯὣὤὥὧὧὡὩὣὮ", id) as EquipmentTable; }
+        try { return AccountSnapshot.Call(GearData, "ὤὬὬὨὧὨὦὯὣὦὫ", id) as EquipmentTable; }
         catch { return null; }
     }
 
@@ -515,8 +515,8 @@ public sealed partial class GearAssistant
     {
         try
         {
-            var user = ὪὮὣὫὮὮὣὩὥὯὠ.ὪὨὪὩὮὨὧὮὩὦὧ;
-            var gear = ὬὪὤὧὪὩὣὪὨὬὮ.ὯὩὧὩὢὬὬὣὫὬὤ;
+            var user = ὡὦὥὮὣὦὦὢὥὠὣ.ὮὨὤὩὫὩὨὤὡὥὮ;
+            var gear = ὩὣὭὫὥὧὠὡὧὮὧ.ὭὨὣὡὮὯὧὣὫὧὦ;
             if (user == null || gear == null) return 0;
             return Math.Max(0, user.EquipSlot - gear.Length);
         }
@@ -525,19 +525,19 @@ public sealed partial class GearAssistant
 
     static int CraftGearCount()
     {
-        try { var gear = ὬὪὤὧὪὩὣὪὨὬὮ.ὯὩὧὩὢὬὬὣὫὬὤ; return gear == null ? 0 : gear.Length; } catch { return 0; }
+        try { var gear = ὩὣὭὫὥὧὠὡὧὮὧ.ὭὨὣὡὮὯὧὣὫὧὦ; return gear == null ? 0 : gear.Length; } catch { return 0; }
     }
 
     // 每次点「制作」最多几件：每批上限（TalentSkillMakingDevideValue）和天赋一次上限（TalentSkillTable.ValueList[0]）取小
     static int CraftBatchLimit(TalentSkillTable skill)
     {
         int batch = 1, talent = int.MaxValue;
-        try { batch = Math.Max(1, ὮὤὥὭὫὮὨὢὥὨὡ.ὢὢὠὧὡὩὨὯὨὭὪ()); } catch { }
+        try { batch = Math.Max(1, ὦὤὯὣὩὫὭὯὨὩὧ.ὦὦὧὬὩὣὩὦὦὠὨ()); } catch { }
         try { if (skill != null && skill.ValueList.Count > 0 && skill.ValueList[0] >= 1f) talent = (int)skill.ValueList[0]; } catch { }
         return Math.Max(1, Math.Min(batch, talent));
     }
 
-    // 任务条件 20 的 ConditionSubType：与客户端上报任务时同一规则（ὣὬὭὧὯὨὤὫὮὤὤ.ὭὮὣὠὠὠὭὬὨὩὦ，ὣὬὭὧὯὨὤὫὮὤὤ.cs:2503-2511）——
+    // 任务条件 20 的 ConditionSubType：与客户端上报任务时同一规则（ὧὮὢὬὢὫὫὠὭὮὤ.ὪὡὡὨὮὭὭὠὣὦὢ，ὧὮὢὬὢὫὫὠὭὮὤ.cs:2503-2511）——
     // SubType = 0：任何值都算；IsConditionSubTypeMoreCheck = 1：值 ≥ SubType 就算；= 0：要等于 SubType。这里的「值」按品阶（推测：条件 20 的计数在服务器，客户端看不到）
     static bool CraftGradeFits(MissionTable mission, int grade)
     {
@@ -546,14 +546,14 @@ public sealed partial class GearAssistant
         return grade == mission.ConditionSubType;
     }
 
-    // 任务是否已解锁：与游戏任务列表 / 上报任务同一判定（ὫὤὬὮὡὣὯὮὮὩὮ.ὦὬὠὪὠὥὬὨὨὪὦ(UnlockPackId, UnlockQuestId)，ὣὬὭὧὯὨὤὫὮὤὤ.cs:2499、MissionLoopScrollItem.cs:585）
+    // 任务是否已解锁：与游戏任务列表 / 上报任务同一判定（ὠὬὣὮὡὩὬὡὭὧὩ.ὠὢὫὠὢὥὦὤὤὭὮ(UnlockPackId, UnlockQuestId)，ὧὮὢὬὢὫὫὠὭὮὤ.cs:2499、MissionLoopScrollItem.cs:585）
     static bool CraftMissionUnlocked(MissionTable mission)
     {
-        try { return ὫὤὬὮὡὣὯὮὮὩὮ.ὦὬὠὪὠὥὬὨὨὪὦ(mission.UnlockPackId, mission.UnlockQuestId); } catch { return false; }
+        try { return ὠὬὣὮὡὩὬὡὭὧὩ.ὠὢὫὠὢὥὦὤὤὭὮ(mission.UnlockPackId, mission.UnlockQuestId); } catch { return false; }
     }
 
     // 本周起始：游戏自己的周重置时间（TimerManager.GetWeeklyResetTime() 是下一次重置，减 7 天，TimerManager.cs:903）。
-    // 注意：游戏这个函数读 GameDefaultTable 出错时会走 AppManager.RecoveryCommonData（删补丁数据目录，ὠὠὫὫὤὭὡὦὧὮὯ.cs:775 起），
+    // 注意：游戏这个函数读 GameDefaultTable 出错时会走 AppManager.RecoveryCommonData（删补丁数据目录，ὧὠὪὢὦὮὦὫὠὧὮ.cs:775 起），
     // 所以只在 D5 执行中、gameReady（已登录、数据载入）时调；其余（状态写回、两周清理、启动读状态、D6）一律只用本机时间。
     // 取不到时退回本机时间本周一 0 点（与游戏重置时刻可能差几个小时，只用来给「本周为任务做过几件」分周）
     string CraftWeekStartForD5()
@@ -562,7 +562,7 @@ public sealed partial class GearAssistant
         {
             try
             {
-                var next = ὥὠὧὣὧὬὮὢὨὢὭ.ὡὡὫὣὢὯὣὬὭὭὤ.GetWeeklyResetTime();
+                var next = ὩὧὮὭὫὧὤὮὯὠὯ.ὢὥὫὦὡὭὪὦὯὥὬ.GetWeeklyResetTime();
                 if (next.Year > 2000) return next.AddDays(-7).ToString("yyyy-MM-dd HH:mm");
             }
             catch { }
@@ -712,17 +712,17 @@ public sealed partial class GearAssistant
                 }
             }
             var shown = CraftUi<EquipmentMakingUI>(false);
-            if (!CraftEffectOpen() && (shown == null || shown.ὬὪὭὠὫὡὩὭὨὤὢ)) break;
+            if (!CraftEffectOpen() && (shown == null || shown.ὧὥὯὣὫὣὩὫὦὮὠ)) break;
             yield return null;
         }
         if (CraftEffectOpen()) { ctx.Fail = "锻造结果动画 30 秒还没放完，没接着做（看游戏画面）"; yield break; }
         var ui = CraftUi<EquipmentMakingUI>(false);
-        if (ui != null && CraftUiRecipe(ui) == recipe.Id && ui.ὬὪὭὠὫὡὩὭὨὤὢ) yield break;
+        if (ui != null && CraftUiRecipe(ui) == recipe.Id && ui.ὧὥὯὣὫὣὩὫὦὮὠ) yield break;
         if (ui != null)
         {
             if (CraftBatchBusy() || CraftUiBusy(ui)) { ctx.Fail = "游戏还在制作上一批"; yield break; }
             // 制作界面在、但没显示又不忙：说不清游戏在做什么，不关掉重开，停下
-            if (!ui.ὬὪὭὠὫὡὩὭὨὤὢ) { ctx.Fail = "制作界面在但没显示（游戏也不在制作），助手没去关它重开：看游戏画面"; yield break; }
+            if (!ui.ὧὥὯὣὫὣὩὫὦὮὠ) { ctx.Fail = "制作界面在但没显示（游戏也不在制作），助手没去关它重开：看游戏画面"; yield break; }
             CraftCloseUi(ui);
             float wait = Time.realtimeSinceStartup;
             while (CraftUi<EquipmentMakingUI>(false) != null && Time.realtimeSinceStartup - wait < 5f) yield return null;
@@ -731,13 +731,13 @@ public sealed partial class GearAssistant
         if (select == null) { yield return CraftOpenSelect(ctx); if (ctx.Fail != "") yield break; select = CraftUi<EquipmentMakingSelectUI>(false); }
         if (select == null) { ctx.Fail = "制作选择界面没开着"; yield break; }
         // 配方项优先用游戏自己列出来的（SetRecipeList 建的，可能被筛选器滤掉），没有就照它的字段自己建一个
-        ὡὤὧὣὭὠὢὫὠὥὩ item = null;
-        try { item = select.EquipmentMakingDatas.FirstOrDefault(d => d != null && d.ὩὭὠὭὠὠὫὯὮὢὭ == recipe.Id); } catch { }
+        ὯὮὥὡὩὯὦὯὭὡὤ item = null;
+        try { item = select.EquipmentMakingDatas.FirstOrDefault(d => d != null && d.ὢὯὫὬὡὤὤὦὢὬὥ == recipe.Id); } catch { }
         if (item == null)
         {
             int level = ctx.Char == null ? 0 : ctx.Char.TalentLevel;
-            item = new ὡὤὧὣὭὠὢὫὠὥὩ { ὩὭὠὭὠὠὫὯὮὢὭ = recipe.Id, ὨὧὧὩὪὪὢὥὠὮὤ = CraftGrade(recipe) };
-            item.ὣὬὯὣὢὢὢὪὤὤὭ = level >= recipe.TalentLevel;
+            item = new ὯὮὥὡὩὯὦὯὭὡὤ { ὢὯὫὬὡὤὤὦὢὬὥ = recipe.Id, ὠὦὭὪὪὨὦὣὭὡὦ = CraftGrade(recipe) };
+            item.ὭὩὠὥὧὣὡὩὯὧὩ = level >= recipe.TalentLevel;
         }
         try { select.OnEquipmentMakingUI(item); }
         catch (Exception error) { ctx.Fail = "打开配方出错：" + error.Message; yield break; }
@@ -854,7 +854,7 @@ public sealed partial class GearAssistant
 
         try
         {
-            material.ὢὡὣὤὠὤὪὢὯὭὤ(count);
+            material.ὢὦὯὡὫὩὣὤὩὧὤ(count);
             craftSetCountMethod.Invoke(ui, new object[] { count, true });
         }
         catch (Exception error)
@@ -990,7 +990,7 @@ public sealed partial class GearAssistant
         // 与界面 +/- 按钮相同：先设数量再让界面自己刷新材料、按钮和天赋神药数
         try
         {
-            material.ὢὡὣὤὠὤὪὢὯὭὤ(count);
+            material.ὢὦὯὡὫὩὣὤὩὧὤ(count);
             craftSetCountMethod.Invoke(ui, new object[] { material.craftCount, false });
         }
         catch (Exception error) { res.Why = "设置制作数量出错：" + (error.InnerException ?? error).Message; yield break; }
@@ -1071,10 +1071,10 @@ public sealed partial class GearAssistant
         }
         craftWatch = false;
         int made = 0;
-        try { var got = ὮὤὥὭὫὮὨὢὥὨὡ.ὣὡὢὯὪὩὢὪὡὦὢ; if (got != null) made = got.Sum(g => g == null ? 0 : g.ὫὭὢὯὮὥὢὧὭὧὡ); } catch { }
+        try { var got = ὦὤὯὣὩὫὭὯὨὩὧ.ὯὨὨὯὩὥὦὣὢὭὧ; if (got != null) made = got.Sum(g => g == null ? 0 : g.ὩὡὣὧὠὧὯὩὯὯὤ); } catch { }
         int bagDelta = CraftGearCount() - gearBefore;
         if (made <= 0 && bagDelta > 0) made = bagDelta;
-        // 60 秒后标志仍没清：服务器拒绝（错误码非 3 时游戏不清这个标志，ὮὤὥὭὫὮὨὢὥὨὡ.cs:2184）或回应丢了，件数只能按背包差先记
+        // 60 秒后标志仍没清：服务器拒绝（错误码非 3 时游戏不清这个标志，ὦὤὯὣὩὫὭὯὨὩὧ.cs:2184）或回应丢了，件数只能按背包差先记
         bool stuckNow = (popup || timeout) && CraftBatchBusy();
         res.Made = stuckNow ? Math.Max(0, bagDelta) : made;
         // 先把件数记下并写盘（D5 周记录 / D6 已做数），再清在途，最后才去等动画、关获得窗
@@ -1124,7 +1124,7 @@ public sealed partial class GearAssistant
                 }
             }
             var again = CraftUi<EquipmentMakingUI>(false);
-            if (!CraftEffectOpen() && (again == null || (again.ὬὪὭὠὫὡὩὭὨὤὢ && !CraftUiBusy(again)))) break;
+            if (!CraftEffectOpen() && (again == null || (again.ὧὥὯὣὫὣὩὫὦὮὠ && !CraftUiBusy(again)))) break;
             yield return null;
         }
         yield return new WaitForSecondsRealtime(craftAnimSkipSaved || skipTries > 0 ? 0.15f : 0.5f);
@@ -1166,7 +1166,7 @@ public sealed partial class GearAssistant
     {
         into.Ok = false;
         into.Rows.Clear();
-        yield return DailySend(t, label, () => ὣὬὭὧὯὨὤὫὮὤὤ.ὪὧὥὧὠὡὫὮὮὭὧ(true, null, false), true);
+        yield return DailySend(t, label, () => ὧὮὢὬὢὫὫὠὭὮὤ.ὮὠὢὠὨὣὩὫὣὪὩ(true, null, false), true);
         if (!DailyOk()) yield break;
         into.Ok = true;
         into.Rows.AddRange(CraftMissionRows());
@@ -1219,7 +1219,7 @@ public sealed partial class GearAssistant
         var enterRows = todo.Where(row => row.Table.ConditionType == MissionCraftEnter).ToList();
         if (enterRows.Count > 0)
         {
-            // 条件 44：打开选择界面时游戏自己上报（EquipmentMakingSelectUI.Init → ὢὫὭὤὯὨὡὡὢὮὥ(McEquipMakingUiEnter, 1)，EquipmentMakingSelectUI.cs:273）
+            // 条件 44：打开选择界面时游戏自己上报（EquipmentMakingSelectUI.Init → ὡὥὠὦὡὯὨὠὮὨὣ(McEquipMakingUiEnter, 1)，EquipmentMakingSelectUI.cs:273）
             yield return CraftOpenSelect(ctx);
             if (ctx.Fail != "") { t.State = "fail"; t.Result = ctx.Fail; yield return CraftCloseAll(ctx); yield break; }
             yield return new WaitForSecondsRealtime(1.5f);
@@ -1760,7 +1760,7 @@ public sealed partial class GearAssistant
             try
             {
                 var mgr = AccountSnapshot.Client.GetType(GearMgr, true);
-                OpsMethod(mgr, "ὤὧὪὮὩὧὡὨὣὦὣ", 8).Invoke(null, new object[] { inst, goal, tries, false, 0, true, null, true });
+                OpsMethod(mgr, "ὯὣὯὯὤὡὬὠὦὦὬ", 8).Invoke(null, new object[] { inst, goal, tries, false, 0, true, null, true });
             }
             catch (Exception error)
             {
@@ -1871,7 +1871,7 @@ public sealed partial class GearAssistant
             try
             {
                 var mgr = AccountSnapshot.Client.GetType(GearMgr, true);
-                OpsMethod(mgr, "ὮὪὨὯὮὭὡὠὮὯὮ", 3).Invoke(null, new object[] { inst, clicks, target });
+                OpsMethod(mgr, "ὤὢὪὮὪὥὠὮὫὭὩ", 3).Invoke(null, new object[] { inst, clicks, target });
             }
             catch (Exception error)
             {
@@ -2042,7 +2042,7 @@ public sealed partial class GearAssistant
             {
                 var mgr = AccountSnapshot.Client.GetType(GearMgr, true);
                 meltSelfSend = true;
-                try { OpsMethod(mgr, "ὨὨὡὪὠὩὮὢὠὡὣ", 1).Invoke(null, new object[] { batch }); }
+                try { OpsMethod(mgr, "ὭὣὥὦὥὮὫὢὢὫὠ", 1).Invoke(null, new object[] { batch }); }
                 finally { meltSelfSend = false; }
             }
             catch (Exception error)

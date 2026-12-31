@@ -10,18 +10,18 @@ using UnityEngine;
 // 跑商（助手 0.1.21 起，trade-daily-plan.md §3）：操作游戏界面的一层。
 // 规矩：只调游戏界面自己的处理函数（玩家点按钮时游戏调的那个），不自造请求、不绕过按钮；花的只有金币、天赋神药（场景货币）和材料，
 // 路上弹出的确认窗由 TradePopupTick 处理掉（能取消的按「取消」、绝不替玩家付钱），不让它卡住整轮；任何一步找不到界面处理就停下写清原因。逆向依据（客户端 2.41.13）：
-// - 进卡带：PackManager.EnterPack(ὤὪὬὫὩὤὬὮὦὧὠ.ὧὥὯὨὯὫὯὠὥὣὤ(卡带))（和游戏「内容捷径」同一个函数，SoulAuto.cs 同样用）
+// - 进卡带：PackManager.EnterPack(ὥὫὥὧὣὮὭὠὤὢὮ.ὮὡὠὫὮὣὢὭὤὪὭ(卡带))（和游戏「内容捷径」同一个函数，SoulAuto.cs 同样用）
 // - 找商人：FieldNpcTable 里交互类型 Shop、InteractionValue 是这家店的 NPC，从卡带设计缓存查（PackCache.ShopNpc；游戏自己的查商人函数查别的卡带会弹错误窗，0.1.37 起不用）
 // - 走过去：GameFieldManager.MoveAutoMoveTarget(npcId, NPC, true)（GameFieldManager.cs:9795，小地图「自动移动」）：游戏自己判断这个 NPC
 //   能不能传送（MapUiObjectTable.QuikAutoMove == 1 才传送，否则寻路走过去，跨图自动走到门），不直接调传送函数（冷审 H3）
 // - 打开快捷菜单：NPCController.InteractionFieldObject()（玩家在 NPC 旁按交互键）→ QuickMenuUI
-// - 商店：快捷菜单「商店」按钮 QuickMenuCommonButton.OnClickUI（:1053 → :777 Shop 分支 → ὠὭὪὣὠὣὭὭὭὨὭ.ὦὧὮὨὡὨὫὯὧὪὩ 打开 ShopUI）
+// - 商店：快捷菜单「商店」按钮 QuickMenuCommonButton.OnClickUI（:1053 → :777 Shop 分支 → ὠὤὥὨὨὯὧὡὦὢὪ.ὮὧὦὯὯὬὬὡὤὠὡ 打开 ShopUI）
 // - 出售：ShopUI「出售」页签 OnClickUI(_sellButton.root)；单件出售照 ShopLoopScrollItem.OnClick（:423）打开 ShopPopupUI.SetShopPopup，
 //   数量滑条 SliderSelectCount.SetCountByMinMax，再 ShopPopupUI.OnClickUI(_objSellButton)（:1909，游戏自己校验后调出售函数并关弹窗）
 // - 砍价 / 偷窃 / 料理 / 吸收：快捷菜单天赋项 QuickMenuTalentSkillLoopScrollItem.OnClick()（:596，玩家点天赋图标），
 //   砍价 → DiscountPopupUI.OnClickUI(_objButtonOk)（:113）；偷窃 → StealInfoPopupUI.OnClickUI(_objButtonOk)（:190）；
 //   料理 → CookingSelectUI.OnCookingUI(配方) → CookingUI.OnClickUI(_craftButton.objButtonRoot)（:337）
-// - 一键买收藏：ShopUI.OnClickUI(_buttonFavorite)（:1779 → ὢὯὭὦὧὬὦὯὧὣὫ :1571）→ BuyFavoritePopupUI.OnClickUI(_buttonBuy)（:205）。
+// - 一键买收藏：ShopUI.OnClickUI(_buttonFavorite)（:1779 → ὧὤὡὠὣὪὪὧὥὦὮ :1571）→ BuyFavoritePopupUI.OnClickUI(_buttonBuy)（:205）。
 //   注意：游戏的一键购买买的是**所有卡带所有店**的收藏（ShopUI.cs:722 / :1503），一轮只按一次，按前核对店号（冷审 H2）
 // - 自己的天赋菜单：GameFieldDefaultUI.OnClickUI(_buttonFieldSkill)（:6023，游戏先查能不能用天赋、手里有没有场景道具）
 public sealed partial class GearAssistant
@@ -51,18 +51,18 @@ public sealed partial class GearAssistant
         catch (TargetInvocationException error) { throw new TradeFail("游戏界面函数出错：" + (error.InnerException ?? error).Message, 2); }
     }
 
-    static DateTime TradeServerNow() { return ὥὠὧὣὧὬὮὢὨὢὭ.ὡὡὫὣὢὯὣὬὭὭὤ.Now(); }
-    static long TradeCrystal() { try { return ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(ὬὢὩὮὠὫὨὨὦὦὥ.Catalyst); } catch { return -1; } }
-    static long TradeGold() { try { return ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(ὬὢὩὮὠὫὨὨὦὦὥ.Gold); } catch { return -1; } }
-    static int TradeBag(int type, int id) { try { return ὪὮὣὫὮὮὣὩὥὯὠ.ὥὯὯὧὪὤὥὥὯὪὬ((ὬὢὩὮὠὫὨὨὦὦὥ)type, id, ὬὧὮὧὪὡὫὩὪὨὢ.Inven); } catch { return -1; } }
+    static DateTime TradeServerNow() { return ὩὧὮὭὫὧὤὮὯὠὯ.ὢὥὫὦὡὭὪὦὯὥὬ.Now(); }
+    static long TradeCrystal() { try { return ὡὦὥὮὣὦὦὢὥὠὣ.ὬὭὭὮὭὠὭὠὡὫὩ(ὤὡὯὡὢὦὤὤὤὨὢ.Catalyst); } catch { return -1; } }
+    static long TradeGold() { try { return ὡὦὥὮὣὦὦὢὥὠὣ.ὬὭὭὮὭὠὭὠὡὫὩ(ὤὡὯὡὢὦὤὤὤὨὢ.Gold); } catch { return -1; } }
+    static int TradeBag(int type, int id) { try { return ὡὦὥὮὣὦὦὢὥὠὣ.ὬὧὮὭὨὩὩὨὪὫὩ((ὤὡὯὡὢὦὤὤὤὨὢ)type, id, ὢὨὡὥὫὡὪὣὮὮὫ.Inven); } catch { return -1; } }
 
     // 这张卡带能不能去：当前卡带，或账号已拥有的卡带。
-    // 不用游戏的 GetPackState（ὭὯὧὪὠὡὪὠὣὢὥ）：没拥有的卡带它会去查「能不能买」→ ContentOpen 检查断言 UserInfo，
+    // 不用游戏的 GetPackState（ὣὨὭὫὠὮὯὥὤὬὢ）：没拥有的卡带它会去查「能不能买」→ ContentOpen 检查断言 UserInfo，
     // 没登录（标题界面）时弹「Data not found exception. (UserInfo, id:0)」错误窗（12-19 实机）；当前卡带它还返回 CurPack 而不是 MovablePack
     static bool TradePackMovable(int pack)
     {
         if (pack <= 0) return false;
-        try { return pack == TradePackNow() || ὪὮὣὫὮὮὣὩὥὯὠ.ὫὡὬὥὮὪὤὮὮὡὪ(pack); } catch { return false; }
+        try { return pack == TradePackNow() || ὡὦὥὮὣὦὦὢὥὠὣ.ὤὦὧὮὧὩὫὪὤὪὩ(pack); } catch { return false; }
     }
 
     // 剧情打到哪：0 打完了 / 这张卡带没有剧情，1 打到一半，2 还没开始，3 正在重玩。
@@ -71,12 +71,12 @@ public sealed partial class GearAssistant
     {
         try
         {
-            var row = ὤὪὬὫὩὤὬὮὦὧὠ.ὧὥὯὨὯὫὯὠὥὣὤ(pack);
+            var row = ὥὫὥὧὣὮὭὠὤὢὮ.ὮὡὠὫὮὣὢὭὤὪὭ(pack);
             if (row == null) return 2;
             var type = (Define_PackType)row.PackType;
             if (type != Define_PackType.PackStory && type != Define_PackType.PackChar && type != Define_PackType.PackEvent && type != Define_PackType.PackTutorial
                 && type != Define_PackType.PackHidden && type != Define_PackType.PackMasterStory) return 0;
-            var info = ὪὮὣὫὮὮὣὩὥὯὠ.ὧὥὯὨὯὫὯὠὥὣὤ(pack);
+            var info = ὡὦὥὮὣὦὦὢὥὠὣ.ὮὡὠὫὮὣὢὭὤὪὭ(pack);
             if (info == null) return 2;
             if (info.IsPackComplete) return info.IsRetry ? 3 : 0;
             return info.ClearQuestCount > 0 ? 1 : 2;
@@ -95,27 +95,27 @@ public sealed partial class GearAssistant
 
     static int TradePackNow()
     {
-        try { var packs = gamfs.Singleton<PackManager>.ὯὥὣὭὮὡὯὠὨὭὦ; return packs == null ? 0 : packs.ὬὣὧὪὥὡὨὮὣὫὬ; } catch { return 0; }
+        try { var packs = gamfs.Singleton<PackManager>.ὮὢὬὢὡὠὯὠὬὥὧ; return packs == null ? 0 : packs.ὯὠὪὩὥὨὣὫὫὫὩ; } catch { return 0; }
     }
 
     static bool TradeSwitching()
     {
         try
         {
-            var packs = gamfs.Singleton<PackManager>.ὯὥὣὭὮὡὯὠὨὭὦ;
-            return packs == null || packs.ὫὫὨὯὪὭὧὩὠὪὠ || CraftUi<LoadingUI>(false) != null;
+            var packs = gamfs.Singleton<PackManager>.ὮὢὬὢὡὠὯὠὬὥὧ;
+            return packs == null || packs.ὮὨὨὧὭὣὯὡὭὡὫ || CraftUi<LoadingUI>(false) != null;
         }
         catch { return true; }
     }
 
     static PlayerController TradePlayer()
     {
-        try { var field = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ; return field == null ? null : field.ὭὩὩὯὠὪὯὢὯὬὬ; } catch { return null; }
+        try { var field = GameFieldManager.ὮὢὬὢὡὠὯὠὬὥὧ; return field == null ? null : field.ὥὥὬὫὪὫὫὭὮὭὤ; } catch { return null; }
     }
 
     static bool TradeStory()
     {
-        try { var play = ὥὠὧὣὧὬὮὢὨὢὭ.ὦὣὮὡὪὪὫὨὯὩὫ; return play != null && (play.ὯὠὫὪὩὯὥὧὩὤὤ || play.ὣὠὡὫὤὤὥὧὥὤὦ); } catch { return false; }
+        try { var play = ὩὧὮὭὫὧὤὮὯὠὯ.ὬὡὤὪὫὪὪὧὪὭὧ; return play != null && (play.ὤὡὬὦὭὩὧὪὫὣὬ || play.ὯὢὣὯὣὪὮὦὪὨὬ); } catch { return false; }
     }
 
     // 能走动的地图上、没有别的界面盖着（只允许场景默认界面）
@@ -123,7 +123,7 @@ public sealed partial class GearAssistant
     {
         if (TradeSwitching() || TradePlayer() == null || TradeStory()) return false;
         if (TradeConfirmUp()) return false;   // 确认窗属于弹窗层，「最上层界面」会跳过它（冷审 H1），单独看
-        var top = ὫὨὨὣὠὥὢὠὪὮὣ.ὢὢὡὪὯὨὢὦὭὫὯ;
+        var top = ὬὮὣὮὧὩὧὯὠὬὪ.ὯὢὣὤὥὮὨὪὯὮὪ;
         return top is GameFieldDefaultUI;
     }
 
@@ -199,7 +199,7 @@ public sealed partial class GearAssistant
                 return;
             }
             bool priced = TradeShown(TradeField(popup, "_currencyLayout")) || TradeShown(TradeField(popup, "_currencyInfo")) || TradeShown(TradeField(popup, "_largeCurrencyInfo"));
-            if (!priced && TradeField(popup, "ὧὤὯὤὨὨὣὫὥὢὤ") != null)
+            if (!priced && TradeField(popup, "ὢὯὧὥὦὡὫὫὯὨὬ") != null)
             {
                 tradePopupStop = "游戏弹了一个只能按「确定」的通知（" + text + "），按下去游戏会做别的事，助手没按";
                 TradeSay(tradePopupStop + "，整轮停下；请看游戏画面");
@@ -248,7 +248,7 @@ public sealed partial class GearAssistant
     {
         if (!tradeAutoMine) return;
         tradeAutoMine = false;
-        try { ὢὦὤὬὠὫὧὫὭὪὥ.ὨὨὫὡὮὫὫὮὬὦὦ = false; } catch { }
+        try { ὬὫὡὥὬὭὯὤὯὫὤ.ὮὡὯὫὤὪὪὯὫὧὪ = false; } catch { }
     }
 
     bool TradeBattleTick()
@@ -278,7 +278,7 @@ public sealed partial class GearAssistant
             var bpm = Bpm();
             if (bpm == null || bpm.IsAutoBattleMode()) return false;
             var ui = TradeField(bpm, "_battleUI") as BattleUIBase;
-            var hud = ui == null ? null : ui.ὦὡὣὭὣὪὣὧὩὨὥ;
+            var hud = ui == null ? null : ui.ὯὤὩὠὬὥὯὨὠὤὠ;
             var button = hud == null ? null : TradeField(hud, "_objAutoBattleBtn") as BattleUIButton;
             var area = button == null || !button.gameObject.activeInHierarchy ? null : TradeField(button, "_objClickArea") as GameObject;
             if (area == null) return false;
@@ -390,7 +390,7 @@ public sealed partial class GearAssistant
         for (int round = 0; round < 4 && CraftUi<QuickMenuUI>(false) != null; round++)
         {
             var menu = CraftUi<QuickMenuUI>(false);
-            yield return TradeUntil(4f, () => !menu.ὧὡὬὫὧὭὥὡὧὬὪ && menu.CanCloseUI());
+            yield return TradeUntil(4f, () => !menu.ὡὯὤὭὠὦὨὨὦὪὧ && menu.CanCloseUI());
             yield return TradePopupWait();
             if (TradeConfirmUp() || NetLost()) yield break;
             try { if (round >= 2) menu.CloseForce(); else menu.CloseQuickMenu(); } catch { CraftCloseUi(menu); }
@@ -443,7 +443,7 @@ public sealed partial class GearAssistant
         if (story == 2 && !tradeFinishing) throw new TradeFail("卡带 " + TradePackName(pack) + " 的剧情还没开始，进去会自动播，跳过", 1);
         if (!gameReady || NetLost()) throw new TradeFail("进卡带前" + NetWhy() + "，整轮停下", 2);   // 断线窗开着不切换（12-23 实机撞上过）
         TradeSay("进卡带 " + TradePackName(pack));
-        try { gamfs.Singleton<PackManager>.ὯὥὣὭὮὡὯὠὨὭὦ.EnterPack(ὤὪὬὫὩὤὬὮὦὧὠ.ὧὥὯὨὯὫὯὠὥὣὤ(pack)); }
+        try { gamfs.Singleton<PackManager>.ὮὢὬὢὡὠὯὠὬὥὧ.EnterPack(ὥὫὥὧὣὮὭὠὤὢὮ.ὮὡὠὫὮὣὢὭὤὪὭ(pack)); }
         catch (Exception error) { throw new TradeFail("进卡带出错：" + error.Message, 2); }
         tradeStoryStop = story != 0;
         try
@@ -456,14 +456,14 @@ public sealed partial class GearAssistant
 
     static string TradeTopName()
     {
-        try { var top = ὫὨὨὣὠὥὢὠὪὮὣ.ὢὢὡὪὯὨὢὦὭὫὯ; return top == null ? "无" : top.GetType().Name; } catch { return "?"; }
+        try { var top = ὬὮὣὮὧὩὧὯὠὬὪ.ὯὢὣὤὥὮὨὪὯὮὪ; return top == null ? "无" : top.GetType().Name; } catch { return "?"; }
     }
 
     static string TradePackName(int pack)
     {
         try
         {
-            var row = ὤὪὬὫὩὤὬὮὦὧὠ.ὧὥὯὨὯὫὯὠὥὣὤ(pack);
+            var row = ὥὫὥὧὣὮὭὠὤὢὮ.ὮὡὠὫὮὣὢὭὤὪὭ(pack);
             string name = row == null ? "" : AccountSnapshot.Label(row.PackNameTextId);
             return String.IsNullOrEmpty(name) ? "#" + pack : name + "（" + pack + "）";
         }
@@ -474,8 +474,8 @@ public sealed partial class GearAssistant
     {
         try
         {
-            var dto = ὬὥὧὠὫὥὦὯὤὠὩ.ὨὨὮὪὦὢὧὨὬὨὬ(pack, npc);
-            string name = dto == null ? "" : AccountSnapshot.Label(dto.ὣὫὢὤὬὡὪὢὯὯὠ);
+            var dto = ὦὩὮὣὦὧὧὭὮὩὤ.ὭὯὦὤὠὩὬὠὥὬὯ(pack, npc);
+            string name = dto == null ? "" : AccountSnapshot.Label(dto.ὪὫὭὣὩὣὡὦὥὡὮ);
             return String.IsNullOrEmpty(name) ? "NPC " + npc : name;
         }
         catch { return "NPC " + npc; }
@@ -491,7 +491,7 @@ public sealed partial class GearAssistant
         {
             var menu = CraftUi<QuickMenuUI>(true);
             var next = menu == null || menu.TalentSkills == null ? null
-                : TradeUpgradable(true).FirstOrDefault(h => menu.TalentSkills.Any(x => x != null && x.ὬὬὩὫὧὩὧὪὣὥὣ == h.InvenIndex));
+                : TradeUpgradable(true).FirstOrDefault(h => menu.TalentSkills.Any(x => x != null && x.ὭὫὤὥὤὮὣὦὯὧὣ == h.InvenIndex));
             if (next == null) break;
             yield return TradeTalentUpgradeSafe(next, true);
             if (CraftUi<QuickMenuUI>(true) == null) yield return TradeOpenNpcMenu(pack, npc);
@@ -503,18 +503,18 @@ public sealed partial class GearAssistant
         yield return TradeEnterPack(pack);
         string name = TradeNpcName(npc, pack);
         var menu = CraftUi<QuickMenuUI>(true);
-        if (menu != null && menu.ὦὬὮὭὬὧὥὤὥὫὮ != null && menu.ὦὬὮὭὬὧὥὤὥὫὮ.ὤὩὦὮὩὭὫὢὪὮὡ != null && menu.ὦὬὮὭὬὧὥὤὥὫὮ.ὤὩὦὮὩὭὫὢὪὮὡ.ὮὯὣὨὬὮὣὨὮὭὩ == npc) yield break;
+        if (menu != null && menu.ὯὫὧὡὤὦὢὯὪὮὬ != null && menu.ὯὫὧὡὤὦὢὯὪὮὬ.ὤὬὯὢὫὥὥὤὧὭὥ != null && menu.ὯὫὧὡὤὦὢὯὪὮὬ.ὤὬὯὢὫὥὥὤὧὭὥ.ὦὬὫὠὩὦὯὠὦὢὫ == npc) yield break;
         yield return TradeCloseAll();
         if (!TradeFieldIdle()) throw new TradeFail("去找" + name + "前游戏开着别的界面（" + TradeTopName() + "）", 1);
         if (!TradeNear(npc, 3.5f))
         {
             bool teleport = false;
-            try { teleport = ὢὣὬὢὫὦὮὬὡὨὯ.ὩὢὬὮὠὦὤὭὠὧὭ(npc); } catch { }
+            try { teleport = ὠὡὠὭὠὦὫὠὨὭὯ.ὨὮὫὤὫὯὡὦὧὮὨ(npc); } catch { }
             TradeSay((teleport ? "传送到 " : "走到 ") + name + " 旁边");
             lock (craftNotices) craftNotices.Clear();
             craftWatch = true;
             TradeGuard("去找" + name);
-            try { GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ.MoveAutoMoveTarget(npc, ὧὩὮὩὩὬὢὬὫὣὢ.NPC, true); }
+            try { GameFieldManager.ὮὢὬὢὡὠὯὠὬὥὧ.MoveAutoMoveTarget(npc, ὪὢὭὧὭὨὯὪὬὩὧ.NPC, true); }
             catch (Exception error) { throw new TradeFail("去" + name + "旁边出错：" + error.Message, 1); }
             float start = Time.realtimeSinceStartup;
             yield return TradeWait("去 " + name + " 旁边", 150f, () => Time.realtimeSinceStartup - start > 2f && TradeFieldIdle()
@@ -523,7 +523,7 @@ public sealed partial class GearAssistant
             yield return new WaitForSecondsRealtime(1f);
         }
         NPCController controller = null;
-        try { controller = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ.GetNPCController(npc); } catch { }
+        try { controller = GameFieldManager.ὮὢὬὢὡὠὯὠὬὥὧ.GetNPCController(npc); } catch { }
         if (controller == null) throw new TradeFail("地图上没找到 " + name + "，跳过", 1);
         lock (craftNotices) craftNotices.Clear();
         craftWatch = true;
@@ -533,7 +533,7 @@ public sealed partial class GearAssistant
         yield return TradeWait("打开 " + name + " 的菜单", 15f, () =>
         {
             var m = CraftUi<QuickMenuUI>(true);
-            return m != null && m.ὦὬὮὭὬὧὥὤὥὫὮ == controller && !m.ὧὡὬὫὧὭὥὡὧὬὪ;   // 镜头推近播完，游戏才把「商店」这些按钮显示出来（QuickMenuUI.cs:1091）
+            return m != null && m.ὯὫὧὡὤὦὢὯὪὮὬ == controller && !m.ὡὯὤὭὠὦὨὨὦὪὧ;   // 镜头推近播完，游戏才把「商店」这些按钮显示出来（QuickMenuUI.cs:1091）
         });
         yield return new WaitForSecondsRealtime(0.4f);
     }
@@ -541,7 +541,7 @@ public sealed partial class GearAssistant
     // 游戏的任务导航还在走（QuestNavigationManager 正在导航）
     static bool TradeMoving()
     {
-        try { var nav = gamfs.Singleton<QuestNavigationManager>.ὯὥὣὭὮὡὯὠὨὭὦ; return nav != null && nav.ὥὥὤὫὤὤὪὮὮὫὤ; } catch { return false; }
+        try { var nav = gamfs.Singleton<QuestNavigationManager>.ὮὢὬὢὡὠὯὠὬὥὧ; return nav != null && nav.ὤὠὡὬὤὫὧὮὮὨὮ; } catch { return false; }
     }
 
     static bool TradeNear(int npc, float distance)
@@ -549,7 +549,7 @@ public sealed partial class GearAssistant
         try
         {
             var player = TradePlayer();
-            var controller = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ.GetNPCController(npc);
+            var controller = GameFieldManager.ὮὢὬὢὡὠὯὠὬὥὧ.GetNPCController(npc);
             if (player == null || controller == null || !controller.gameObject.activeInHierarchy) return false;
             return Vector3.Distance(player.transform.position, controller.transform.position) <= distance;
         }
@@ -560,9 +560,9 @@ public sealed partial class GearAssistant
     IEnumerator TradeOpenShop(int shopId, bool discount)
     {
         var shop = CraftUi<ShopUI>(true);
-        if (shop != null && shop.ὪὤὦὪὡὭὬὯὡὠὮ == shopId) yield break;
+        if (shop != null && shop.ὪὥὮὣὧὮὪὡὥὠὩ == shopId) yield break;
         ShopTable table = null;
-        try { table = ὯὦὢὠὮὩὥὩὪὭὭ.ὭὢὩὩὮὫὭὬὦὮὭ(shopId); } catch { }
+        try { table = ὧὡὫὨὠὠὩὡὩὠὤ.ὩὯὯὮὡὤὡὩὫὢὪ(shopId); } catch { }
         if (table == null) throw new TradeFail("商店表里没有 " + shopId, 2);
         int npc = PackCache.ShopNpc(table.PackId, shopId);
         if (npc <= 0) throw new TradeFail("卡带 " + TradePackName(table.PackId) + " 里没找到开商店 " + shopId + " 的商人（或这张卡带还没扫完）", 1);
@@ -573,8 +573,8 @@ public sealed partial class GearAssistant
             yield return TradeDiscount(got);
             // 砍价成功游戏自己打开这个 NPC 交互列表里的第一家店（TalentSkillManager）；失败（有成功率）只播效果、不开店（冷审 M2）
             var opened = CraftUi<ShopUI>(true);
-            if (opened != null && opened.ὪὤὦὪὡὭὬὯὡὠὮ == shopId) { TradeData.SeedOpened(); yield return new WaitForSecondsRealtime(0.8f); yield break; }
-            if (opened != null) { TradeSay("砍价后游戏开的是商店 " + opened.ὪὤὦὪὡὭὬὯὡὠὮ + "，不是 " + shopId + "，关掉按原价进"); yield return TradeCloseAll(); }
+            if (opened != null && opened.ὪὥὮὣὧὮὪὡὥὠὩ == shopId) { TradeData.SeedOpened(); yield return new WaitForSecondsRealtime(0.8f); yield break; }
+            if (opened != null) { TradeSay("砍价后游戏开的是商店 " + opened.ὪὥὮὣὧὮὪὡὥὠὩ + "，不是 " + shopId + "，关掉按原价进"); yield return TradeCloseAll(); }
             if (CraftUi<QuickMenuUI>(true) == null) yield return TradeOpenNpc(table.PackId, npc);
         }
         QuickMenuCommonButton button = null;
@@ -587,10 +587,10 @@ public sealed partial class GearAssistant
             {
                 try
                 {
-                    var item = b.ὤὯὮὦὡὪὧὨὤὫὩ;
+                    var item = b.ὠὤὣὡὦὭὢὢὬὡὮ;
                     if (!b.gameObject.activeInHierarchy) continue;
-                    buttons += " " + item.ὡὫὧὯὤὣὧὭὫὨὩ + ":" + item.ὨὧὮὬὧὨὠὫὫὮὮ;
-                    if (item.ὡὫὧὯὤὣὧὭὫὨὩ == ὥὦὮὨὣὩὧὧὭὬὤ.Shop && item.ὨὧὮὬὧὨὠὫὫὮὮ == shopId) { button = b; break; }
+                    buttons += " " + item.ὢὤὪὫὬὬὪὥὤὤὤ + ":" + item.ὬὧὮὩὨὯὢὥὪὬὩ;
+                    if (item.ὢὤὪὫὬὬὪὥὤὤὤ == ὥὨὥὣὥὣὣὢὬὭὩ.Shop && item.ὬὧὮὩὨὯὢὥὪὬὩ == shopId) { button = b; break; }
                 }
                 catch { }
             }
@@ -602,9 +602,9 @@ public sealed partial class GearAssistant
         TradeGuard("点「商店」");
         try { button.OnClickUI(button.gameObject); }
         catch (Exception error) { throw new TradeFail("点「商店」出错：" + error.Message, 2); }
-        yield return TradeWait("打开商店 " + shopId, 20f, () => { var s = CraftUi<ShopUI>(true); return s != null && s.ὪὤὦὪὡὭὬὯὡὠὮ == shopId || CraftNoticeText() != ""; });
+        yield return TradeWait("打开商店 " + shopId, 20f, () => { var s = CraftUi<ShopUI>(true); return s != null && s.ὪὥὮὣὧὮὪὡὥὠὩ == shopId || CraftNoticeText() != ""; });
         var shown = CraftUi<ShopUI>(true);
-        if (shown == null || shown.ὪὤὦὪὡὭὬὯὡὠὮ != shopId) throw new TradeFail("商店 " + shopId + " 没打开（游戏提示：" + CraftNoticeText() + "，可能声望不够）", 1);   // QuickMenuCommonButton.cs:779 声望挡住
+        if (shown == null || shown.ὪὥὮὣὧὮὪὡὥὠὩ != shopId) throw new TradeFail("商店 " + shopId + " 没打开（游戏提示：" + CraftNoticeText() + "，可能声望不够）", 1);   // QuickMenuCommonButton.cs:779 声望挡住
         TradeData.SeedOpened();
         yield return new WaitForSecondsRealtime(0.8f);
     }
@@ -629,11 +629,11 @@ public sealed partial class GearAssistant
             try
             {
                 var row = menu.TalentSkills[i];
-                if (row == null || (int)row.ὧὥὦὥὠὫὫὦὯὡὬ != classType) continue;
-                var db = ὪὮὣὫὮὮὣὩὥὯὠ.ὦὬὣὢὤὥὯὣὬὦὪ(row.ὬὬὩὫὧὩὧὪὣὥὣ);
-                var talent = ὭὦὯὡὫὭὩὨὡὧὨ.ὣὢὫὤὬὡὡὨὠὪὮ(row.ὭὧὮὣὠὧὮὨὢὨὡ);
+                if (row == null || (int)row.ὪὨὥὪὣὪὥὨὡὫὣ != classType) continue;
+                var db = ὡὦὥὮὣὦὦὢὥὠὣ.ὮὢὬὩὩὡὭὮὥὢὫ(row.ὭὫὤὥὤὮὣὦὯὧὣ);
+                var talent = ὮὤὢὡὫὠὪὢὤὣὡ.ὢὠὩὩὧὫὠὮὠὭὦ(row.ὠὣὣὬὡὦὪὥὡὨὩ);
                 if (db == null || talent == null) continue;
-                var skill = ὭὦὯὡὫὭὩὨὡὧὨ.ὥὣὧὫὬὣὠὡὥὫὪ(talent.TalentSkillGroupId, Math.Max(1, db.TalentLevel));
+                var skill = ὮὤὢὡὫὠὪὢὤὣὡ.ὩὣὫὤὮὦὩὬὨὮὧ(talent.TalentSkillGroupId, Math.Max(1, db.TalentLevel));
                 if (skill == null) continue;
                 var pick = new TradeTalentPick { Inven = db.InvenIndex, Index = i, Level = classType == TalentSpeed ? TradeSpeedRank(skill) : classType == TalentStealth && skill.ValueList.Count > 1 ? skill.ValueList[1] : db.TalentLevel, TalentId = talent.Id, Skill = skill };
                 pick.Fit = db.Hp > 0 && !talent.BanPackId.Contains(pack) && TradeTalent.LeftOf(skill) != 0 && (fit == null || fit(skill));
@@ -654,9 +654,9 @@ public sealed partial class GearAssistant
             try
             {
                 if (!item.gameObject.activeInHierarchy) continue;
-                var table = TradeField(item, "ὢὪὠὡὩὦὨὦὪὮὠ") as TalentSkillTable;
+                var table = TradeField(item, "ὥὢὣὡὠὣὯὠὦὢὪ") as TalentSkillTable;
                 if (table == null || table.ClassType != classType) continue;
-                if (pick != null && (long)TradeField(item, "ὦὬὮὥὪὥὫὤὣὤὩ") != pick.Inven) continue;
+                if (pick != null && (long)TradeField(item, "ὣὥὩὩὧὬὮὫὫὬὢ") != pick.Inven) continue;
                 skill = table;
                 return item;
             }
@@ -688,7 +688,7 @@ public sealed partial class GearAssistant
     {
         TradeGuard("点" + what);
         var menu = CraftUi<QuickMenuUI>(true);
-        if (menu != null && menu.ὠὯὮὤὫὨὢὤὮὣὫ) throw new TradeFail("快捷菜单正处在「设置快捷栏」模式，点" + what + "会改快捷栏，没点", 2);
+        if (menu != null && menu.ὥὭὮὯὯὮὪὦὥὥὭ) throw new TradeFail("快捷菜单正处在「设置快捷栏」模式，点" + what + "会改快捷栏，没点", 2);
         try { item.OnClick(); } catch (Exception error) { throw new TradeFail("点" + what + "出错：" + error.Message, 2); }
     }
 
@@ -709,8 +709,8 @@ public sealed partial class GearAssistant
         yield return TradeWait("打开砍价窗", 6f, () => (popup = CraftUi<DiscountPopupUI>(true)) != null || CraftNoticeText() != "");
         if (popup == null) { got.Why = "没弹出砍价窗（" + CraftNoticeText() + "）"; TradeSay("没砍价：" + got.Why); yield break; }
         if (craftPaidPopup) { CraftCloseUi(popup); throw new TradeFail("砍价窗提到了钻石 / 付费货币，没按", 2); }
-        var table = TradeField(popup, "ὢὪὠὡὩὦὨὦὪὮὠ") as TalentSkillTable;
-        bool enough = (bool)TradeField(popup, "ὣὮὭὠὬὥὣὭὨὬὧ");
+        var table = TradeField(popup, "ὥὢὣὡὠὣὯὠὦὢὪ") as TalentSkillTable;
+        bool enough = (bool)TradeField(popup, "ὢὢὭὩὦὪὧὫὣὠὩ");
         if (table == null || table.ClassType != TalentDiscount || !enough) { CraftCloseUi(popup); got.Why = !enough ? "天赋神药不够" : "弹窗不是砍价"; TradeSay("没砍价：" + got.Why); yield break; }
         var ok = TradeField(popup, "_objButtonOk") as GameObject;
         long before = TradeCrystal();
@@ -738,15 +738,15 @@ public sealed partial class GearAssistant
     IEnumerator TradeSellOne(int shopId, SellItemTable row, int count, int expectRate, TradeBox got)
     {
         var shop = CraftUi<ShopUI>(true);
-        if (shop == null || shop.ὪὤὦὪὡὭὬὯὡὠὮ != shopId) throw new TradeFail("商店 " + shopId + " 没开着", 2);
-        if (shop.ὫὮὯὯὫὪὢὣὨὩὭ != ὤὯὯὢὥὡὣὪὣὦὯ.Sell)
+        if (shop == null || shop.ὪὥὮὣὧὮὪὡὥὠὩ != shopId) throw new TradeFail("商店 " + shopId + " 没开着", 2);
+        if (shop.ὤὩὥὪὥὣὬὣὨὬὭ != ὠὫὥὨὤὪὧὡὬὬὪ.Sell)
         {
             var sellButton = TradeField(shop, "_sellButton");
             var root = TradeField(sellButton, "root") as GameObject;
             if (root == null || !root.activeInHierarchy) throw new TradeFail("商店 " + shopId + " 没有「出售」页签（玩家点不到），不卖", 1);
             TradeGuard("切到「出售」页");
             try { shop.OnClickUI(root); } catch (Exception error) { throw new TradeFail("切到「出售」页出错：" + error.Message, 2); }
-            yield return TradeWait("切到出售页", 5f, () => shop.ὫὮὯὯὫὪὢὣὨὩὭ == ὤὯὯὢὥὡὣὪὣὦὯ.Sell);
+            yield return TradeWait("切到出售页", 5f, () => shop.ὤὩὥὪὥὣὬὣὨὬὭ == ὠὫὥὨὤὪὧὡὬὬὪ.Sell);
             yield return new WaitForSecondsRealtime(0.5f);
         }
         string name = TradeItemName(row.ElementType, row.ElementId);
@@ -756,19 +756,19 @@ public sealed partial class GearAssistant
         {
             if (++rounds > 40) throw new TradeFail(name + " 卖了 40 次还没卖完，停下看看", 1);
             if (TradeServerNow().Date != tradeDay) throw new TradeFail("服务器日期变了（开始时 " + tradeDay.ToString("MM-dd") + "，现在 " + TradeServerNow().ToString("MM-dd HH:mm") + "），出售日不对了，停下", 1);
-            List<ὩὦὦὥὠὤὭὢὦὠὧ> list;
+            List<ὮὤὦὠὭὮὥὡὥὧὬ> list;
             try { list = shop.GetProducts(); } catch (Exception error) { throw new TradeFail("读出售列表出错：" + error.Message, 2); }
-            var entry = list == null ? null : list.Where(p => p != null && p.ὯὭὡὨὪὨὣὥὨὪὤ == row.ElementType && p.ὢὨὠὯὪὨὯὣὧὫὦ == row.ElementId && p.ὮὣὥὡὬὪὫὣὥὪὣ != 0 && p.ὨὥὬὦὢὧὯὣὣὡὮ > 0)
-                .OrderByDescending(p => p.ὨὥὬὦὢὧὯὣὣὡὮ).FirstOrDefault();
+            var entry = list == null ? null : list.Where(p => p != null && p.ὢὮὣὠὮὨὪὦὦὤὫ == row.ElementType && p.ὯὦὩὨὢὯὫὩὩὫὠ == row.ElementId && p.ὩὦὯὧὣὤὢὡὠὫὨ != 0 && p.ὥὦὧὤὥὧὤὤὯὭὦ > 0)
+                .OrderByDescending(p => p.ὥὦὧὤὥὧὤὤὯὭὦ).FirstOrDefault();
             if (entry == null) { got.Why = "出售列表里没有 " + name; break; }
-            if (entry.ὤὤὡὧὢὨὥὮὯὥὤ != expectRate) throw new TradeFail(name + " 在这家店的倍率是 " + entry.ὤὤὡὧὢὨὥὮὯὥὤ + "%，不是出售日的 " + expectRate + "%，没卖", 1);
-            int n = Math.Min(left, entry.ὨὥὬὦὢὧὯὣὣὡὮ);
+            if (entry.ὬὯὣὠὤὤὯὣὫὦὩ != expectRate) throw new TradeFail(name + " 在这家店的倍率是 " + entry.ὬὯὣὠὤὤὯὣὫὦὩ + "%，不是出售日的 " + expectRate + "%，没卖", 1);
+            int n = Math.Min(left, entry.ὥὦὧὤὥὧὤὤὯὭὦ);
             int unit = Math.Max(1, row.ElementCount);
             n = n / unit * unit;
             if (n <= 0) break;
             yield return TradeNoPopup();
             ShopPopupUI popup = null;
-            ὩὦὦὥὠὤὭὢὦὠὧ chosen = entry;
+            ὮὤὦὠὭὮὥὡὥὧὬ chosen = entry;
             lock (craftNotices) craftNotices.Clear();
             craftWatch = true;
             craftPaidPopup = false;
@@ -776,13 +776,13 @@ public sealed partial class GearAssistant
             try
             {
                 // 照 ShopLoopScrollItem.OnClick：弹窗回调里设好再显示
-                ὫὨὨὣὠὥὢὠὪὮὣ.ὨὣὫὦὨὦὣὫὯὥὩ<ShopPopupUI>(ui =>
+                ὬὮὣὮὧὩὧὯὠὬὪ.ὨὡὭὣὧὩὬὫὮὧὥ<ShopPopupUI>(ui =>
                 {
                     try
                     {
-                        ui.ὭὠὪὧὧὠὡὭὢὯὪ = true;
-                        ui.SetActionButtonType(ὧὣὮὪὨὪὧὪὠὡὤ.BuyAndSell);
-                        ui.SetShopPopup(chosen, chosen.ὨὥὬὦὢὧὯὣὣὡὮ, shopId, ὤὯὯὢὥὡὣὪὣὦὯ.Sell, shop.ὤὡὨὣὠὡὩὦὣὥὧ);
+                        ui.ὪὭὣὦὣὩὢὬὫὡὬ = true;
+                        ui.SetActionButtonType(ὧὫὦὢὤὮὮὫὤὢὭ.BuyAndSell);
+                        ui.SetShopPopup(chosen, chosen.ὥὦὧὤὥὧὤὤὯὭὦ, shopId, ὠὫὥὨὤὪὧὡὬὬὪ.Sell, shop.ὡὭὭὩὯὬὭὭὮὢὦ);
                         ui.SetActiveSlideSelectCount(true);
                         ui.SetActiveCostumeSkillIcon(false);
                     }
@@ -793,18 +793,18 @@ public sealed partial class GearAssistant
             yield return TradeWait("打开 " + name + " 的出售窗", 6f, () => setup != "" || (popup = CraftUi<ShopPopupUI>(true)) != null);
             yield return new WaitForSecondsRealtime(0.3f);
             if (setup != "") { CraftCloseUi(CraftUi<ShopPopupUI>(false)); throw new TradeFail("设置出售窗出错：" + setup, 2); }
-            TradePopupCheck(popup, chosen, shopId, ὤὯὯὢὥὡὣὪὣὦὯ.Sell, name);
+            TradePopupCheck(popup, chosen, shopId, ὠὫὥὨὤὪὧὡὬὬὪ.Sell, name);
             var slider = TradeField(popup, "_sliderCount") as SliderSelectCount;
             if (slider == null) throw new TradeFail("出售窗的数量滑条没找到", 2);
             try { slider.SetCountByMinMax(n); } catch (Exception error) { throw new TradeFail("设数量出错：" + error.Message, 2); }
             yield return null;
-            if (slider.ὫὭὢὯὮὥὢὧὭὧὡ != n) { CraftCloseUi(popup); throw new TradeFail(name + " 数量没设上（想卖 " + n + "，窗口里是 " + slider.ὫὭὢὯὮὥὢὧὭὧὡ + "）", 2); }
+            if (slider.ὩὡὣὧὠὧὯὩὯὯὤ != n) { CraftCloseUi(popup); throw new TradeFail(name + " 数量没设上（想卖 " + n + "，窗口里是 " + slider.ὩὡὣὧὠὧὯὩὯὯὤ + "）", 2); }
             var sell = TradeField(popup, "_objSellButton") as GameObject;
             if (sell == null || !sell.activeInHierarchy) { CraftCloseUi(popup); throw new TradeFail(name + " 的出售按钮是灰的（声望不够或不能卖）", 1); }
             int bagBefore = TradeBag(row.ElementType, row.ElementId);
             long goldBefore = TradeGold();
-            TradeSay("卖 " + name + " ×" + n + "（倍率 " + entry.ὤὤὡὧὢὨὥὮὯὥὤ + "%，单价约 " + entry.ὨὯὮὡὭὫὭὢὧὫὥ + "）");
-            TradePopupCheck(popup, chosen, shopId, ὤὯὯὢὥὡὣὪὣὦὯ.Sell, name);
+            TradeSay("卖 " + name + " ×" + n + "（倍率 " + entry.ὬὯὣὠὤὤὯὣὫὦὩ + "%，单价约 " + entry.ὯὩὡὪὨὬὩὤὬὠὢ + "）");
+            TradePopupCheck(popup, chosen, shopId, ὠὫὥὨὤὪὧὡὬὬὪ.Sell, name);
             TradeGuard("点「出售」");
             try { popup.OnClickUI(sell); } catch (Exception error) { throw new TradeFail("点「出售」出错：" + error.Message, 2); }
             yield return TradeWait("等 " + name + " 卖完", 20f, () => TradeSettled(TradeBag(row.ElementType, row.ElementId) <= bagBefore - n));
@@ -833,22 +833,22 @@ public sealed partial class GearAssistant
     }
 
     // 弹窗核对：商品、UID（出售 ≠ 0，购买 = 0；这个按钮 UID 为 0 时走购买）、模式、店、倍率都对得上才按（ShopPopupUI.SetShopPopup :802 / OnClickUI :1907）
-    static void TradePopupCheck(ShopPopupUI popup, ὩὦὦὥὠὤὭὢὦὠὧ entry, int shopId, ὤὯὯὢὥὡὣὪὣὦὯ mode, string name)
+    static void TradePopupCheck(ShopPopupUI popup, ὮὤὦὠὭὮὥὡὥὧὬ entry, int shopId, ὠὫὥὨὤὪὧὡὬὬὪ mode, string name)
     {
         if (popup == null) throw new TradeFail(name + " 的商品窗不见了", 2);
-        long uid = Convert.ToInt64(TradeField(popup, "ὯὪὦὨὪὦὥὬὫὢὪ"));
-        int product = Convert.ToInt32(TradeField(popup, "ὦὯὠὯὮὮὨὡὨὢὢ"));
-        int itemType = Convert.ToInt32(TradeField(popup, "ὠὧὡὭὦὥὯὥὦὣὠ")), itemId = Convert.ToInt32(TradeField(popup, "ὦὬὧὪὧὯὭὠὯὡὩ"));
-        int shop = Convert.ToInt32(TradeField(popup, "ὤὨὯὫὮὠὯὩὭὬὨ")), rate = Convert.ToInt32(TradeField(popup, "ὦὩὠὦὨὭὩὣὡὤὠ"));
-        var kind = TradeField(popup, "ὯὯὨὧὨὠὥὭὨὤὪ");
-        var popupKind = TradeField(popup, "ὣὯὮὦὤὧὥὮὫὥὮ");
+        long uid = Convert.ToInt64(TradeField(popup, "ὠὩὮὭὦὥὢὫὧὨὭ"));
+        int product = Convert.ToInt32(TradeField(popup, "ὦὬὥὮὥὦὭὮὫὯὠ"));
+        int itemType = Convert.ToInt32(TradeField(popup, "ὠὡὤὡὪὪὩὫὠὦὫ")), itemId = Convert.ToInt32(TradeField(popup, "ὪὩὨὮὧὦὦὥὣὨὢ"));
+        int shop = Convert.ToInt32(TradeField(popup, "ὤὫὠὬὧὠὠὤὡὨὩ")), rate = Convert.ToInt32(TradeField(popup, "ὫὡὢὯὬὣὡὪὬὪὦ"));
+        var kind = TradeField(popup, "ὬὯὪὮὯὩὭὦὮὯὥ");
+        var popupKind = TradeField(popup, "ὠὣὭὨὬὤὢὯὢὫὡ");
         string bad = "";
         if (popupKind == null || popupKind.ToString() != "ShopPopup") bad = "不是商店商品窗";
-        else if (kind == null || !kind.Equals(mode)) bad = "模式不是" + (mode == ὤὯὯὢὥὡὣὪὣὦὯ.Sell ? "出售" : "购买");
+        else if (kind == null || !kind.Equals(mode)) bad = "模式不是" + (mode == ὠὫὥὨὤὪὧὡὬὬὪ.Sell ? "出售" : "购买");
         else if (shop != shopId) bad = "店号是 " + shop;
-        else if (product != entry.ὮὯὣὨὬὮὣὨὮὭὩ || itemType != entry.ὯὭὡὨὪὨὣὥὨὪὤ || itemId != entry.ὢὨὠὯὪὨὯὣὧὫὦ) bad = "商品对不上";
-        else if (uid != Convert.ToInt64(entry.ὮὣὥὡὬὪὫὣὥὪὣ) || (mode == ὤὯὯὢὥὡὣὪὣὦὯ.Sell) != (uid != 0)) bad = "商品 UID 对不上（" + uid + "）";
-        else if (rate != entry.ὤὤὡὧὢὨὥὮὯὥὤ) bad = "倍率是 " + rate + "%";
+        else if (product != entry.ὦὬὫὠὩὦὯὠὦὢὫ || itemType != entry.ὢὮὣὠὮὨὪὦὦὤὫ || itemId != entry.ὯὦὩὨὢὯὫὩὩὫὠ) bad = "商品对不上";
+        else if (uid != Convert.ToInt64(entry.ὩὦὯὧὣὤὢὡὠὫὨ) || (mode == ὠὫὥὨὤὪὧὡὬὬὪ.Sell) != (uid != 0)) bad = "商品 UID 对不上（" + uid + "）";
+        else if (rate != entry.ὬὯὣὠὤὤὯὣὫὦὩ) bad = "倍率是 " + rate + "%";
         if (bad != "") { CraftCloseUi(popup); throw new TradeFail(name + " 的商品窗核对不上：" + bad + "，没按", 2); }
     }
 
@@ -884,7 +884,7 @@ public sealed partial class GearAssistant
     }
 
     // 背包数量；天赋神药（类型 12 = Catalyst）是货币，按货币数
-    static long TradeOwned(int type, int id) { return type == (int)ὬὢὩὮὠὫὨὨὦὦὥ.Catalyst ? TradeCrystal() : TradeBag(type, id); }
+    static long TradeOwned(int type, int id) { return type == (int)ὤὡὯὡὢὦὤὤὤὨὢ.Catalyst ? TradeCrystal() : TradeBag(type, id); }
 
     static string TradeItemName(int type, int id)
     {
@@ -897,41 +897,41 @@ public sealed partial class GearAssistant
     IEnumerator TradeBuyOne(int shopId, ProductTable row, int times, long maxUnit, TradeBox got)
     {
         var shop = CraftUi<ShopUI>(true);
-        if (shop == null || shop.ὪὤὦὪὡὭὬὯὡὠὮ != shopId) throw new TradeFail("商店 " + shopId + " 没开着", 2);
-        if (shop.ὫὮὯὯὫὪὢὣὨὩὭ != ὤὯὯὢὥὡὣὪὣὦὯ.Buy)
+        if (shop == null || shop.ὪὥὮὣὧὮὪὡὥὠὩ != shopId) throw new TradeFail("商店 " + shopId + " 没开着", 2);
+        if (shop.ὤὩὥὪὥὣὬὣὨὬὭ != ὠὫὥὨὤὪὧὡὬὬὪ.Buy)
         {
             var root = TradeField(TradeField(shop, "_buyButton"), "root") as GameObject;
             if (root == null || !root.activeInHierarchy) throw new TradeFail("商店 " + shopId + " 没有「购买」页签，不买", 1);
             TradeGuard("切到「购买」页");
             try { shop.OnClickUI(root); } catch (Exception error) { throw new TradeFail("切到「购买」页出错：" + error.Message, 2); }
-            yield return TradeWait("切到购买页", 5f, () => shop.ὫὮὯὯὫὪὢὣὨὩὭ == ὤὯὯὢὥὡὣὪὣὦὯ.Buy);
+            yield return TradeWait("切到购买页", 5f, () => shop.ὤὩὥὪὥὣὬὣὨὬὭ == ὠὫὥὨὤὪὧὡὬὬὪ.Buy);
             yield return new WaitForSecondsRealtime(0.5f);
         }
         string name = TradeItemName(row.ElementType, row.ElementId);
-        List<ὩὦὦὥὠὤὭὢὦὠὧ> list;
+        List<ὮὤὦὠὭὮὥὡὥὧὬ> list;
         try { list = shop.GetProducts(); } catch (Exception error) { throw new TradeFail("读购买列表出错：" + error.Message, 2); }
-        var entry = list == null ? null : list.FirstOrDefault(p => p != null && p.ὮὯὣὨὬὮὣὨὮὭὩ == row.Id && p.ὮὣὥὡὬὪὫὣὥὪὣ == 0);
+        var entry = list == null ? null : list.FirstOrDefault(p => p != null && p.ὦὬὫὠὩὦὯὠὦὢὫ == row.Id && p.ὩὦὯὧὣὤὢὡὠὫὨ == 0);
         if (entry == null) { got.Why = "购买列表里没有 " + name; yield break; }
-        string paid = TradePaidWhy(entry.ὯὪὦὠὧὠὢὠὦὥὮ, entry.ὧὩὣὪὥὠὫὭὠὣὥ, entry.ὯὭὡὨὪὨὣὥὨὪὤ, entry.ὢὨὠὯὪὨὯὣὧὫὦ);
+        string paid = TradePaidWhy(entry.ὧὠὨὦὩὧὡὢὯὦὮ, entry.ὣὣὭὬὥὧὨὨὬὮὤ, entry.ὢὮὣὠὮὨὪὦὦὤὫ, entry.ὯὦὩὨὢὯὫὩὩὫὠ);
         if (paid != "") { got.Why = name + " " + paid + "，不买"; yield break; }
-        if (entry.ὯὪὦὠὧὠὢὠὦὥὮ != (int)ὬὢὩὮὠὫὨὨὦὦὥ.Gold) { got.Why = name + " 不是用金币买的，不买"; yield break; }
+        if (entry.ὧὠὨὦὩὧὡὢὯὦὮ != (int)ὤὡὯὡὢὦὤὤὤὨὢ.Gold) { got.Why = name + " 不是用金币买的，不买"; yield break; }
         int unit = Math.Max(1, row.ElementCount);
-        long unitPrice = (long)entry.ὨὯὮὡὭὫὭὢὧὫὥ / unit;
-        if (maxUnit > 0 && (long)entry.ὨὯὮὡὭὫὭὢὧὫὥ > maxUnit * unit) { got.Why = name + " 现价每个 " + unitPrice + "，超过划算上限 " + maxUnit + "，不买"; yield break; }
+        long unitPrice = (long)entry.ὯὩὡὪὨὬὩὤὬὠὢ / unit;
+        if (maxUnit > 0 && (long)entry.ὯὩὡὪὨὬὩὤὬὠὢ > maxUnit * unit) { got.Why = name + " 现价每个 " + unitPrice + "，超过划算上限 " + maxUnit + "，不买"; yield break; }
         int left;
-        if (entry.ὩὫὪὨὯὬὮὠὨὥὡ()) left = ὭὣὫὢὬὡὪὫὤὫὤ.ὦὢὬὩὧὭὥὥὢὥὣ;
+        if (entry.ὠὫὫὠὭὠὪὡὬὩὯ()) left = ὤὭὢὥὯὬὣὦὭὦὬ.ὦὭὭὦὮὪὣὩὢὥὭ;
         else
         {
             ProductDBInfo db = null;
-            try { db = ὠὭὪὣὠὣὭὭὭὨὭ.ὫὯὬὥὢὣὡὮὮὭὩ(shopId, row.Id); } catch { }
-            left = db == null ? entry.ὨὥὬὦὢὧὯὣὣὡὮ : entry.ὨὥὬὦὢὧὯὣὣὡὮ - db.BuyCount;
+            try { db = ὠὤὥὨὨὯὧὡὦὢὪ.ὤὫὤὯὦὤὤὮὤὫὣ(shopId, row.Id); } catch { }
+            left = db == null ? entry.ὥὦὧὤὥὧὤὤὯὭὦ : entry.ὥὦὧὤὥὧὤὤὯὭὦ - db.BuyCount;
         }
         int n = Math.Min(times, left);
         if (n <= 0) { got.Why = name + " 今天买完了"; yield break; }
         long gold = TradeGold();
-        if (entry.ὯὪὦὠὧὠὢὠὦὥὮ == (int)ὬὢὩὮὠὫὨὨὦὦὥ.Gold && entry.ὨὯὮὡὭὫὭὢὧὫὥ > 0)
+        if (entry.ὧὠὨὦὩὧὡὢὯὦὮ == (int)ὤὡὯὡὢὦὤὤὤὨὢ.Gold && entry.ὯὩὡὪὨὬὩὤὬὠὢ > 0)
         {
-            long afford = (gold - tradeGoldFloor) / entry.ὨὯὮὡὭὫὭὢὧὫὥ;
+            long afford = (gold - tradeGoldFloor) / entry.ὯὩὡὪὨὬὩὤὬὠὢ;
             n = (int)Math.Min(n, Math.Max(0, afford));
             if (n <= 0) { got.Why = "金币不够买 " + name + (tradeGoldFloor > 0 ? "（保留 " + tradeGoldFloor + "）" : ""); yield break; }
         }
@@ -945,13 +945,13 @@ public sealed partial class GearAssistant
         string setup = "";
         try
         {
-            ὫὨὨὣὠὥὢὠὪὮὣ.ὨὣὫὦὨὦὣὫὯὥὩ<ShopPopupUI>(ui =>
+            ὬὮὣὮὧὩὧὯὠὬὪ.ὨὡὭὣὧὩὬὫὮὧὥ<ShopPopupUI>(ui =>
             {
                 try
                 {
-                    ui.ὭὠὪὧὧὠὡὭὢὯὪ = true;
-                    ui.SetActionButtonType(ὧὣὮὪὨὪὧὪὠὡὤ.BuyAndSell);
-                    ui.SetShopPopup(chosen, max, shopId, ὤὯὯὢὥὡὣὪὣὦὯ.Buy, shop.ὤὡὨὣὠὡὩὦὣὥὧ);
+                    ui.ὪὭὣὦὣὩὢὬὫὡὬ = true;
+                    ui.SetActionButtonType(ὧὫὦὢὤὮὮὫὤὢὭ.BuyAndSell);
+                    ui.SetShopPopup(chosen, max, shopId, ὠὫὥὨὤὪὧὡὬὬὪ.Buy, shop.ὡὭὭὩὯὬὭὭὮὢὦ);
                     ui.SetActiveSlideSelectCount(true);
                     ui.SetActiveCostumeSkillIcon(false);
                 }
@@ -963,17 +963,17 @@ public sealed partial class GearAssistant
         yield return new WaitForSecondsRealtime(0.3f);
         if (setup != "") { CraftCloseUi(CraftUi<ShopPopupUI>(false)); throw new TradeFail("设置购买窗出错：" + setup, 2); }
         if (craftPaidPopup) { CraftCloseUi(popup); throw new TradeFail("购买窗提到了钻石 / 付费货币，没按", 2); }
-        TradePopupCheck(popup, chosen, shopId, ὤὯὯὢὥὡὣὪὣὦὯ.Buy, name);
+        TradePopupCheck(popup, chosen, shopId, ὠὫὥὨὤὪὧὡὬὬὪ.Buy, name);
         var slider = TradeField(popup, "_sliderCount") as SliderSelectCount;
         if (slider == null) throw new TradeFail("购买窗的数量滑条没找到", 2);
         try { slider.SetCountByMinMax(n); } catch (Exception error) { throw new TradeFail("设数量出错：" + error.Message, 2); }
         yield return null;
-        if (slider.ὫὭὢὯὮὥὢὧὭὧὡ != n) { CraftCloseUi(popup); throw new TradeFail(name + " 数量没设上（想买 " + n + "，窗口里是 " + slider.ὫὭὢὯὮὥὢὧὭὧὡ + "）", 2); }
+        if (slider.ὩὡὣὧὠὧὯὩὯὯὤ != n) { CraftCloseUi(popup); throw new TradeFail(name + " 数量没设上（想买 " + n + "，窗口里是 " + slider.ὩὡὣὧὠὧὯὩὯὯὤ + "）", 2); }
         var buy = TradeField(popup, "_objSellButton") as GameObject;
         if (buy == null || !buy.activeInHierarchy) { CraftCloseUi(popup); got.Why = name + " 的购买按钮是灰的（声望不够或钱不够）"; yield break; }
         long bagBefore = TradeOwned(row.ElementType, row.ElementId);
         TradeSay("买 " + name + " ×" + n * unit + "（每个约 " + unitPrice + "）");
-        TradePopupCheck(popup, chosen, shopId, ὤὯὯὢὥὡὣὪὣὦὯ.Buy, name);
+        TradePopupCheck(popup, chosen, shopId, ὠὫὥὨὤὪὧὡὬὬὪ.Buy, name);
         if (craftPaidPopup) { CraftCloseUi(popup); throw new TradeFail("购买窗提到了钻石 / 付费货币，没按", 2); }
         TradeGuard("点「购买」");
         try { popup.OnClickUI(buy); } catch (Exception error) { throw new TradeFail("点「购买」出错：" + error.Message, 2); }
@@ -995,14 +995,14 @@ public sealed partial class GearAssistant
     {
         var shop = CraftUi<ShopUI>(true);
         if (shop == null) throw new TradeFail("商店没开着", 2);
-        if (shop.ὫὮὯὯὫὪὢὣὨὩὭ != ὤὯὯὢὥὡὣὪὣὦὯ.Buy)
+        if (shop.ὤὩὥὪὥὣὬὣὨὬὭ != ὠὫὥὨὤὪὧὡὬὬὪ.Buy)
         {
             var buyButton = TradeField(shop, "_buyButton");
             var root = TradeField(buyButton, "root") as GameObject;
             if (root == null || !root.activeInHierarchy) throw new TradeFail("这家店没有「购买」页签", 1);
             TradeGuard("切到「购买」页");
             try { shop.OnClickUI(root); } catch (Exception error) { throw new TradeFail("切到「购买」页出错：" + error.Message, 2); }
-            yield return TradeWait("切到购买页", 5f, () => shop.ὫὮὯὯὫὪὢὣὨὩὭ == ὤὯὯὢὥὡὣὪὣὦὯ.Buy);
+            yield return TradeWait("切到购买页", 5f, () => shop.ὤὩὥὪὥὣὬὣὨὬὭ == ὠὫὥὨὤὪὧὡὬὬὪ.Buy);
             yield return new WaitForSecondsRealtime(0.5f);
         }
         lock (craftNotices) craftNotices.Clear();
@@ -1015,17 +1015,17 @@ public sealed partial class GearAssistant
         BuyFavoritePopupUI popup = null;
         yield return TradeWait("打开收藏购买窗", 6f, () => (popup = CraftUi<BuyFavoritePopupUI>(true)) != null || CraftNoticeText() != "");
         if (popup == null) { got.Why = "没有要买的收藏（" + CraftNoticeText() + "）"; TradeSay("没买：" + got.Why); yield break; }
-        var dict = TradeField(popup, "ὥὠὬὧὤὧὨὥὯὡὬ") as Dictionary<int, List<ὩὦὦὥὠὤὭὢὦὠὧ>>;
+        var dict = TradeField(popup, "ὮὦὯὫὣὤὥὢὪὭὧ") as Dictionary<int, List<ὮὤὦὠὭὮὥὡὥὧὬ>>;
         if (dict == null || dict.Count == 0) { CraftCloseUi(popup); got.Why = "收藏购买窗是空的"; yield break; }
         if (expect != null)
             foreach (var pair in dict)
                 foreach (var p in pair.Value)
                 {
                     HashSet<int> want;
-                    if (!expect.TryGetValue(pair.Key, out want) || !want.Contains(p.ὮὯὣὨὬὮὣὨὮὭὩ))
+                    if (!expect.TryGetValue(pair.Key, out want) || !want.Contains(p.ὦὬὫὠὩὦὯὠὦὢὫ))
                     {
                         CraftCloseUi(popup);
-                        throw new TradeFail("收藏购买窗里有助手没挑的商品（商店 " + pair.Key + " 的 " + TradeItemName(p.ὯὭὡὨὪὨὣὥὨὪὤ, p.ὢὨὠὯὪὨὯὣὧὫὦ) + "），没按", 2);
+                        throw new TradeFail("收藏购买窗里有助手没挑的商品（商店 " + pair.Key + " 的 " + TradeItemName(p.ὢὮὣὠὮὨὪὦὦὤὫ, p.ὯὦὩὨὢὯὫὩὩὫὠ) + "），没按", 2);
                     }
                 }
         var products = TradeData.Products();
@@ -1035,32 +1035,32 @@ public sealed partial class GearAssistant
         foreach (var pair in dict)
             foreach (var p in pair.Value)
             {
-                int priceType = p.ὯὪὦὠὧὠὢὠὦὥὮ;
-                string paid = TradePaidWhy(priceType, p.ὧὩὣὪὥὠὫὭὠὣὥ, p.ὯὭὡὨὪὨὣὥὨὪὤ, p.ὢὨὠὯὪὨὯὣὧὫὦ);
+                int priceType = p.ὧὠὨὦὩὧὡὢὯὦὮ;
+                string paid = TradePaidWhy(priceType, p.ὣὣὭὬὥὧὨὨὬὮὤ, p.ὢὮὣὠὮὨὪὦὦὤὫ, p.ὯὦὩὨὢὯὫὩὩὫὠ);
                 if (paid != "")
                 {
                     CraftCloseUi(popup);
-                    throw new TradeFail("收藏里的 " + TradeItemName(p.ὯὭὡὨὪὨὣὥὨὪὤ, p.ὢὨὠὯὪὨὯὣὧὫὦ) + " " + paid + "，助手不买，请在游戏里取消收藏或手动买", 1);
+                    throw new TradeFail("收藏里的 " + TradeItemName(p.ὢὮὣὠὮὨὪὦὦὤὫ, p.ὯὦὩὨὢὯὫὩὩὫὠ) + " " + paid + "，助手不买，请在游戏里取消收藏或手动买", 1);
                 }
                 // 一键购买按剩余库存全买：不是金币的、不限购的（会买到上限）都不按
-                string why = priceType != (int)ὬὢὩὮὠὫὨὨὦὦὥ.Gold ? "不是用金币买的" : p.ὯὭὡὨὪὨὣὥὨὪὤ == 12 || p.ὩὫὪὨὯὬὮὠὨὥὡ() ? "不限购，一键购买会买到上限" : "";
+                string why = priceType != (int)ὤὡὯὡὢὦὤὤὤὨὢ.Gold ? "不是用金币买的" : p.ὢὮὣὠὮὨὪὦὦὤὫ == 12 || p.ὠὫὫὠὭὠὪὡὬὩὯ() ? "不限购，一键购买会买到上限" : "";
                 if (why != "")
                 {
                     CraftCloseUi(popup);
-                    throw new TradeFail("收藏里的 " + TradeItemName(p.ὯὭὡὨὪὨὣὥὨὪὤ, p.ὢὨὠὯὪὨὯὣὧὫὦ) + " " + why + "，助手没按", 1);
+                    throw new TradeFail("收藏里的 " + TradeItemName(p.ὢὮὣὠὮὨὪὦὦὤὫ, p.ὯὦὩὨὢὯὫὩὩὫὠ) + " " + why + "，助手没按", 1);
                 }
                 ProductDBInfo db = null;
-                try { db = ὠὭὪὣὠὣὭὭὭὨὭ.ὫὯὬὥὢὣὡὮὮὭὩ(pair.Key, p.ὮὯὣὨὬὮὣὨὮὭὩ); } catch { }
-                int n = db == null || p.ὯὭὡὨὪὨὣὥὨὪὤ == 12 ? p.ὨὥὬὦὢὧὯὣὣὡὮ : p.ὨὥὬὦὢὧὯὣὣὡὮ - db.BuyCount;   // 类型 12 游戏按全量买（BuyFavoritePopupUI.cs:68）
+                try { db = ὠὤὥὨὨὯὧὡὦὢὪ.ὤὫὤὯὦὤὤὮὤὫὣ(pair.Key, p.ὦὬὫὠὩὦὯὠὦὢὫ); } catch { }
+                int n = db == null || p.ὢὮὣὠὮὨὪὦὦὤὫ == 12 ? p.ὥὦὧὤὥὧὤὤὯὭὦ : p.ὥὦὧὤὥὧὤὤὯὭὦ - db.BuyCount;   // 类型 12 游戏按全量买（BuyFavoritePopupUI.cs:68）
                 // 花费按「显示价」和「原价 × 最高上浮」里大的算：砍价后别家店也显示折扣价，服务器按哪个收没核实（冷审 H2）
-                long unitCost = p.ὨὯὮὡὭὫὭὢὧὫὥ;
+                long unitCost = p.ὯὩὡὪὨὬὩὤὬὠὢ;
                 ProductTable baseRow;
-                if (products.TryGetValue(TradeData.ProductKey(pair.Key, p.ὮὯὣὨὬὮὣὨὮὭὩ), out baseRow)) unitCost = Math.Max(unitCost, (long)Math.Ceiling(baseRow.PriceCount * (100 + baseRow.PremiumRate) / 100.0));
+                if (products.TryGetValue(TradeData.ProductKey(pair.Key, p.ὦὬὫὠὩὦὯὠὦὢὫ), out baseRow)) unitCost = Math.Max(unitCost, (long)Math.Ceiling(baseRow.PriceCount * (100 + baseRow.PremiumRate) / 100.0));
                 cost += (long)n * unitCost;
                 lines++;
-                if (names.Count < 8) names.Add(TradeItemName(p.ὯὭὡὨὪὨὣὥὨὪὤ, p.ὢὨὠὯὪὨὯὣὧὫὦ) + "×" + n);
+                if (names.Count < 8) names.Add(TradeItemName(p.ὢὮὣὠὮὨὪὦὦὤὫ, p.ὯὦὩὨὢὯὫὩὩὫὠ) + "×" + n);
             }
-        bool affordable = (bool)TradeField(popup, "ὭὨὬὦὮὫὯὦὮὮὯ");
+        bool affordable = (bool)TradeField(popup, "ὩὧὥὡὥὣὭὦὤὫὢ");
         long gold = TradeGold();
         if (!affordable || gold - cost < tradeGoldFloor)
         {
@@ -1101,38 +1101,38 @@ public sealed partial class GearAssistant
     {
         var shop = CraftUi<ShopUI>(true);
         if (shop == null) throw new TradeFail("商店没开着", 2);
-        if (shop.ὪὤὦὪὡὭὬὯὡὠὮ != shopId)
+        if (shop.ὪὥὮὣὧὮὪὡὥὠὩ != shopId)
         {
-            var list = TradeMember(shop, "ὮὦὠὧὩὡὭὧὠὧὧ") as List<ShopTable>;
+            var list = TradeMember(shop, "ὠὢὧὦὣὣὢὭὦὨὠ") as List<ShopTable>;
             int index = list == null ? -1 : list.FindIndex(t => t != null && t.Id == shopId);
             if (index < 0) throw new TradeFail("商店 " + shopId + " 不在商店界面的卡带列表里", 1);
             var packScroll = TradeField(shop, "_loopScrollPack") as UnityEngine.UI.LoopScrollRect;
             if (packScroll == null) throw new TradeFail("商店界面的卡带列表没找到", 2);
             try { packScroll.FocusToIndex(index); } catch (Exception error) { throw new TradeFail("滚动卡带列表出错：" + error.Message, 2); }
             ShopPackLoopScrollItem cell = null;
-            yield return TradeWait("找商店 " + shopId + " 的卡带格", 6f, () => (cell = UnityEngine.Object.FindObjectsOfType<ShopPackLoopScrollItem>().FirstOrDefault(c => c.gameObject.activeInHierarchy && Convert.ToInt32(TradeField(c, "ὤὨὯὫὮὠὯὩὭὬὨ")) == shopId)) != null);
-            if (!(bool)TradeField(cell, "ὪὮὣὢὭὠὪὥὧὬὡ")) throw new TradeFail("商店 " + shopId + " 的卡带还没解锁", 1);
+            yield return TradeWait("找商店 " + shopId + " 的卡带格", 6f, () => (cell = UnityEngine.Object.FindObjectsOfType<ShopPackLoopScrollItem>().FirstOrDefault(c => c.gameObject.activeInHierarchy && Convert.ToInt32(TradeField(c, "ὤὫὠὬὧὠὠὤὡὨὩ")) == shopId)) != null);
+            if (!(bool)TradeField(cell, "ὠὧὩὠὡὤὬὥὫὮὠ")) throw new TradeFail("商店 " + shopId + " 的卡带还没解锁", 1);
             lock (craftNotices) craftNotices.Clear();
             TradeGuard("切到商店 " + shopId);
             try { cell.OnClickItem(cell.gameObject); } catch (Exception error) { throw new TradeFail("切店出错：" + error.Message, 2); }
-            yield return TradeWait("切到商店 " + shopId, 15f, () => { var s = CraftUi<ShopUI>(true); return s != null && s.ὪὤὦὪὡὭὬὯὡὠὮ == shopId; });
+            yield return TradeWait("切到商店 " + shopId, 15f, () => { var s = CraftUi<ShopUI>(true); return s != null && s.ὪὥὮὣὧὮὪὡὥὠὩ == shopId; });
             yield return new WaitForSecondsRealtime(0.8f);
             shop = CraftUi<ShopUI>(true);
         }
-        if (shop.ὫὮὯὯὫὪὢὣὨὩὭ != ὤὯὯὢὥὡὣὪὣὦὯ.Buy)
+        if (shop.ὤὩὥὪὥὣὬὣὨὬὭ != ὠὫὥὨὤὪὧὡὬὬὪ.Buy)
         {
             var root = TradeField(TradeField(shop, "_buyButton"), "root") as GameObject;
             if (root == null || !root.activeInHierarchy) throw new TradeFail("商店 " + shopId + " 没有「购买」页签", 1);
             TradeGuard("切到「购买」页");
             try { shop.OnClickUI(root); } catch (Exception error) { throw new TradeFail("切到「购买」页出错：" + error.Message, 2); }
-            yield return TradeWait("切到购买页", 5f, () => shop.ὫὮὯὯὫὪὢὣὨὩὭ == ὤὯὯὢὥὡὣὪὣὦὯ.Buy);
+            yield return TradeWait("切到购买页", 5f, () => shop.ὤὩὥὪὥὣὬὣὨὬὭ == ὠὫὥὨὤὪὧὡὬὬὪ.Buy);
             yield return new WaitForSecondsRealtime(0.5f);
         }
     }
 
     static bool TradeIsFavorite(int shopId, int productId)
     {
-        try { return ὠὭὪὣὠὣὭὭὭὨὭ.ὮὢὥὫὥὣὯὡὢὧὬ(shopId, productId); } catch { return false; }
+        try { return ὠὤὥὨὨὯὧὡὦὢὪ.ὥὭὩὨὮὬὯὭὡὮὫ(shopId, productId); } catch { return false; }
     }
 
     // 收藏 / 取消收藏一件商品：切到那家店的购买页，商品列表滚到它，点商品格上的星标（ShopLoopScrollItem.OnClickItem :252，游戏自己同步给服务器）
@@ -1142,7 +1142,7 @@ public sealed partial class GearAssistant
         yield return TradeShopTab(shopId);
         var shop = CraftUi<ShopUI>(true);
         var products = shop.GetProducts();
-        int index = products == null ? -1 : products.FindIndex(p => p != null && p.ὮὯὣὨὬὮὣὨὮὭὩ == productId && Convert.ToInt64(p.ὮὣὥὡὬὪὫὣὥὪὣ) == 0);
+        int index = products == null ? -1 : products.FindIndex(p => p != null && p.ὦὬὫὠὩὦὯὠὦὢὫ == productId && Convert.ToInt64(p.ὩὦὯὧὣὤὢὡὠὫὨ) == 0);
         if (index < 0)
         {
             // 列表里没有（例如砍过价时游戏把「不可砍价」的剔掉了，ShopUI.cs:1103）：取消收藏跳过，要收藏的报错
@@ -1153,10 +1153,10 @@ public sealed partial class GearAssistant
         if (scroll == null) throw new TradeFail("商品列表没找到", 2);
         try { scroll.FocusToIndex(index); } catch (Exception error) { throw new TradeFail("滚动商品列表出错：" + error.Message, 2); }
         ShopLoopScrollItem cell = null;
-        yield return TradeWait("找商品格", 6f, () => (cell = UnityEngine.Object.FindObjectsOfType<ShopLoopScrollItem>().FirstOrDefault(c => c.gameObject.activeInHierarchy && c.ὩὦὦὥὠὤὭὢὦὠὧ != null && c.ὩὦὦὥὠὤὭὢὦὠὧ.ὮὯὣὨὬὮὣὨὮὭὩ == productId)) != null);
+        yield return TradeWait("找商品格", 6f, () => (cell = UnityEngine.Object.FindObjectsOfType<ShopLoopScrollItem>().FirstOrDefault(c => c.gameObject.activeInHierarchy && c.ὮὤὦὠὭὮὥὡὥὧὬ != null && c.ὮὤὦὠὭὮὥὡὥὧὬ.ὦὬὫὠὩὦὯὠὦὢὫ == productId)) != null);
         var star = TradeField(cell, "_buttonFavorite") as ButtonOnOffComponent;
         if (star == null || !star.IsActiveRootObj()) throw new TradeFail("商品格上没有收藏星标", 1);
-        string name = TradeItemName(cell.ὩὦὦὥὠὤὭὢὦὠὧ.ὯὭὡὨὪὨὣὥὨὪὤ, cell.ὩὦὦὥὠὤὭὢὦὠὧ.ὢὨὠὯὪὨὯὣὧὫὦ);
+        string name = TradeItemName(cell.ὮὤὦὠὭὮὥὡὥὧὬ.ὢὮὣὠὮὨὪὦὦὤὫ, cell.ὮὤὦὠὭὮὥὡὥὧὬ.ὯὦὩὨὢὯὫὩὩὫὠ);
         TradeGuard("点收藏星标");
         try { cell.OnClickItem(star.gameObject); } catch (Exception error) { throw new TradeFail("点收藏星标出错：" + error.Message, 2); }   // = 玩家点星标
         yield return TradeWait((on ? "收藏 " : "取消收藏 ") + name, 10f, () => TradeIsFavorite(shopId, productId) == on);
@@ -1167,7 +1167,7 @@ public sealed partial class GearAssistant
     IEnumerator TradeOpenSelfMenu()
     {
         var menu = CraftUi<QuickMenuUI>(true);
-        if (menu != null && menu.ὦὬὮὭὬὧὥὤὥὫὮ == null) yield break;
+        if (menu != null && menu.ὯὫὧὡὤὦὢὯὪὮὬ == null) yield break;
         // 12-22 实机：吸收 / 压制的获得物品弹窗会晚几秒才出来，盖住刚打开的菜单；刚过门时天赋按钮还没亮。所以等一等、关掉弹窗再试，最多 3 次
         string why = "";
         for (int attempt = 0; attempt < 3; attempt++)
@@ -1179,7 +1179,7 @@ public sealed partial class GearAssistant
             Component skillButton = null;
             yield return TradeUntil(5f, () =>
             {
-                field = ὫὨὨὣὠὥὢὠὪὮὣ.ὩὧὤὦὣὮὬὥὮὯὦ;
+                field = ὬὮὣὮὧὩὧὯὠὬὪ.ὨὩὩὦὤὠὬὮὠὢὤ;
                 skillButton = field == null ? null : TradeField(field, "_buttonFieldSkill") as Component;
                 return skillButton != null && skillButton.gameObject.activeInHierarchy;
             });
@@ -1194,12 +1194,12 @@ public sealed partial class GearAssistant
             yield return TradeRunStack(TradeWait("打开天赋菜单", 10f, () =>
             {
                 var m = CraftUi<QuickMenuUI>(true);
-                if (m != null && !m.ὧὡὬὫὧὭὥὡὧὬὪ) return true;
+                if (m != null && !m.ὡὯὤὭὠὦὨὨὦὪὧ) return true;
                 return m == null && (CraftNoticeText() != "" || CraftUi<ItemGetPopupUI>(true) != null);
             }, 1), box);
             if (box.Why != "" && box.Value != 1) throw new TradeFail(box.Why, (int)box.Value);
             var opened = CraftUi<QuickMenuUI>(true);
-            if (opened != null && !opened.ὧὡὬὫὧὭὥὡὧὬὪ) { yield return new WaitForSecondsRealtime(0.8f); yield break; }
+            if (opened != null && !opened.ὡὯὤὭὠὦὨὨὦὪὧ) { yield return new WaitForSecondsRealtime(0.8f); yield break; }
             why = box.Why != "" ? box.Why + "（最上层：" + TradeTopName() + "）" : "天赋菜单没打开（游戏提示：" + CraftNoticeText() + "）";
         }
         throw new TradeFail(why, 1);
@@ -1214,7 +1214,7 @@ public sealed partial class GearAssistant
         yield return TradeShowTalent(TalentAbsorb);
         var item = TradeTalentItem(TalentAbsorb, out skill);
         if (item == null) { got.Stop = true; got.Why = "天赋菜单里没有吸收（队里没有吸收角色）"; yield break; }
-        int used = ὮὪὯὧὬὠὠὣὠὧὠ.ὧὩὬὥὠὭὫὤὫὣὢ(skill.GroupId);
+        int used = ὯὨὡὨὪὢὥὠὪὪὣ.ὪὫὨὦὣὫὢὯὦὦὯ(skill.GroupId);
         int limit = skill.ValueList.Count > 0 ? (int)skill.ValueList[0] : 0;
         if (limit > 0 && used >= limit) { got.Stop = true; got.Why = "今天吸收次数用完了（" + used + " / " + limit + "）"; yield break; }
         long crystal = TradeCrystal();
@@ -1222,8 +1222,8 @@ public sealed partial class GearAssistant
         lock (craftNotices) craftNotices.Clear();
         craftWatch = true;
         TradeClickTalent(item, "吸收");
-        yield return TradeWait("等吸收", 30f, () => ὮὪὯὧὬὠὠὣὠὧὠ.ὧὩὬὥὠὭὫὤὫὣὢ(skill.GroupId) > used || CraftNoticeText() != "", 1);
-        int now = ὮὪὯὧὬὠὠὣὠὧὠ.ὧὩὬὥὠὭὫὤὫὣὢ(skill.GroupId);
+        yield return TradeWait("等吸收", 30f, () => ὯὨὡὨὪὢὥὠὪὪὣ.ὪὫὨὦὣὫὢὯὦὦὯ(skill.GroupId) > used || CraftNoticeText() != "", 1);
+        int now = ὯὨὡὨὪὢὥὠὪὪὣ.ὪὫὨὦὣὫὢὯὦὦὯ(skill.GroupId);
         if (now <= used) { got.Why = "没吸收（游戏提示：" + CraftNoticeText() + "）"; yield break; }
         got.Ok = true;
         got.Count = now - used;
@@ -1245,8 +1245,8 @@ public sealed partial class GearAssistant
         var item = TradeTalentItem(TalentSteal, out skill, fit);
         string name = TradeNpcName(npc, pack);
         if (item == null) { got.Why = name + " 的菜单里没有偷窃（队里没有偷窃角色或这个 NPC 不能偷）"; yield break; }
-        long end = ὮὪὯὧὬὠὠὣὠὧὠ.ὥὨὢὦὯὠὢὥὠὥὦ(npc, skill.GroupId);
-        if (end > 0 && ὥὠὧὣὧὬὮὢὨὢὭ.ὡὡὫὣὢὯὣὬὭὭὤ.UnixTimeStampToDateTime(end) > TradeServerNow()) { got.Why = name + " 本周偷过了"; yield break; }
+        long end = ὯὨὡὨὪὢὥὠὪὪὣ.ὮὫὢὢὫὥὦὨὬὥὥ(npc, skill.GroupId);
+        if (end > 0 && ὩὧὮὭὫὧὤὮὯὠὯ.ὢὥὫὦὡὭὪὦὯὥὬ.UnixTimeStampToDateTime(end) > TradeServerNow()) { got.Why = name + " 本周偷过了"; yield break; }
         long crystal = TradeCrystal();
         if (crystal - skill.CatalystValue < tradeCrystalFloor) { got.Stop = true; got.Why = "天赋神药 " + crystal + "，偷窃要 " + skill.CatalystValue + "，低于保留下限 " + tradeCrystalFloor; yield break; }
         lock (craftNotices) craftNotices.Clear();
@@ -1257,14 +1257,14 @@ public sealed partial class GearAssistant
         yield return TradeWait("打开偷窃窗", 6f, () => (popup = CraftUi<StealInfoPopupUI>(true)) != null || CraftNoticeText() != "");
         if (popup == null) { got.Why = name + "：没弹出偷窃窗（" + CraftNoticeText() + "）"; yield break; }
         if (craftPaidPopup) { CraftCloseUi(popup); throw new TradeFail("偷窃窗提到了钻石 / 付费货币，没按", 2); }
-        bool enough = (bool)TradeField(popup, "ὣὮὭὠὬὥὣὭὨὬὧ");
+        bool enough = (bool)TradeField(popup, "ὢὢὭὩὦὪὧὫὣὠὩ");
         if (!enough) { CraftCloseUi(popup); got.Stop = true; got.Why = "天赋神药不够"; yield break; }
         var ok = TradeField(popup, "_objButtonOk") as GameObject;
         long gold = TradeGold(), before = TradeCrystal();
         TradeSay("偷窃 " + name + "：花 " + skill.CatalystValue + " 个天赋神药");
         TradeGuard("点偷窃「确定」");
         try { popup.OnClickUI(ok); } catch (Exception error) { throw new TradeFail("点偷窃「确定」出错：" + error.Message, 2); }
-        yield return TradeWait("等偷窃结果", 25f, () => ὮὪὯὧὬὠὠὣὠὧὠ.ὥὨὢὦὯὠὢὥὠὥὦ(npc, skill.GroupId) != end || TradeCrystal() < before);
+        yield return TradeWait("等偷窃结果", 25f, () => ὯὨὡὨὪὢὥὠὪὪὣ.ὮὫὢὢὫὥὦὨὬὥὥ(npc, skill.GroupId) != end || TradeCrystal() < before);
         yield return TradeUntil(6f, () => CraftUi<ItemGetPopupUI>(true) != null);
         yield return new WaitForSecondsRealtime(0.8f);
         CraftCloseUi(CraftUi<ItemGetPopupUI>(true));
@@ -1299,7 +1299,7 @@ public sealed partial class GearAssistant
         var ids = new HashSet<int>();
         if (select == null) return ids;
         foreach (var d in select.CookingRecipeDatas)
-            try { if (d != null && d.ὣὬὯὣὢὢὢὪὤὤὭ) ids.Add(d.ὢὭὥὡὩὢὣὨὭὡὧ); } catch { }
+            try { if (d != null && d.ὭὩὠὥὧὣὡὩὯὧὩ) ids.Add(d.ὯὯὡὬὢὡὬὡὢὢὣ); } catch { }
         return ids;
     }
 
@@ -1319,17 +1319,17 @@ public sealed partial class GearAssistant
             foreach (var d in select.CookingRecipeDatas) if (CookDataRecipe(d) == recipeId) { data = d; break; }
             if (data == null) { got.Why = "料理界面里没有这个配方（没学会或天赋等级不够）"; yield break; }
             TradeGuard("打开配方");
-            try { select.OnCookingUI((ὤὬὡὭὯὬὪὤὣὯὥ)data); } catch (Exception error) { throw new TradeFail("打开配方出错：" + error.Message, 2); }
+            try { select.OnCookingUI((ὤὤὭὠὧὫὭὬὧὫὯ)data); } catch (Exception error) { throw new TradeFail("打开配方出错：" + error.Message, 2); }
             yield return TradeWait("打开配方", 8f, () => (cook = CraftUi<CookingUI>(true)) != null && CookRecipeOf(cook) == recipeId);
             yield return new WaitForSecondsRealtime(0.5f);
         }
         var material = TradeField(cook, "_craftMaterial");
         var button = TradeField(cook, "_craftButton") as CraftButton;
-        int talentMax = (int)TradeField(cook, "ὯὭὯὫὣὬὣὡὡὮὥ");
+        int talentMax = (int)TradeField(cook, "ὠὤὦὩὧὧὣὡὠὠὤ");
         if (talentMax > 0) count = Math.Min(count, talentMax);
-        TradeCall(material, "ὢὡὣὤὠὤὪὢὯὭὤ", count);
+        TradeCall(material, "ὢὦὯὡὫὩὣὤὩὧὤ", count);
         int set = (int)TradeField(material, "craftCount");
-        TradeCall(cook, "ὢὭὩὣὡὥὥὫὭὬὠ", set, false);
+        TradeCall(cook, "ὮὥὧὫὮὠὪὧὦὯὪ", set, false);
         yield return null;
         set = (int)TradeField(material, "craftCount");
         if (set != count) throw new TradeFail("料理数量没设上（想做 " + count + "，界面是 " + set + "）", 2);
@@ -1343,8 +1343,8 @@ public sealed partial class GearAssistant
         TradeSay("料理 " + TradeItemName(5, result) + " ×" + count + (button.UseResourceCount > 0 ? "（天赋神药 " + button.UseResourceCount + "）" : ""));
         TradeGuard("点「料理」");
         try { cook.OnClickUI(button.objButtonRoot); } catch (Exception error) { throw new TradeFail("点「料理」出错：" + error.Message, 2); }
-        // 游戏把一次料理按 TalentSkillMakingDevideValue 拆成几次请求依次发（ὮὤὥὭὫὮὨὢὥὨὡ.cs:1104），份数多要等久一点；超时只跳过这道菜（冷审中 4）
-        yield return TradeWait("等料理做完", 90f + count * 0.03f, () => TradeBag(5, result) > before && !(bool)TradeField(cook, "ὮὡὭὧὠὪὡὠὬὭὨ") || TradeErrorSeen() || (TradeAsked() && TradeBag(5, result) <= before && TradeSettled(false)), 1);
+        // 游戏把一次料理按 TalentSkillMakingDevideValue 拆成几次请求依次发（ὦὤὯὣὩὫὭὯὨὩὧ.cs:1104），份数多要等久一点；超时只跳过这道菜（冷审中 4）
+        yield return TradeWait("等料理做完", 90f + count * 0.03f, () => TradeBag(5, result) > before && !(bool)TradeField(cook, "ὨὫὥὭὪὢὢὡὡὪὮ") || TradeErrorSeen() || (TradeAsked() && TradeBag(5, result) <= before && TradeSettled(false)), 1);
         if (TradeBag(5, result) <= before && TradeAsked()) throw new TradeFail("没做成：游戏弹了确认窗，助手按了取消", 1);
         if (TradeErrorSeen()) throw new TradeFail("料理时游戏弹了错误窗：" + CraftNoticeText(), 2);
         yield return new WaitForSecondsRealtime(1f);
@@ -1356,12 +1356,12 @@ public sealed partial class GearAssistant
 
     static int CookRecipeOf(CookingUI ui)
     {
-        try { var data = TradeField(ui, "ὭὧὤὩὢὥὬὫὩὧὤ"); return data == null ? 0 : CookDataRecipe(data); } catch { return 0; }
+        try { var data = TradeField(ui, "ὤὫὢὠὣὦὤὯὠὯὧ"); return data == null ? 0 : CookDataRecipe(data); } catch { return 0; }
     }
 
     static int CookDataRecipe(object data)
     {
-        try { return ((ὤὬὡὭὯὬὪὤὣὯὥ)data).ὢὭὥὡὩὢὣὨὭὡὧ; } catch { return 0; }
+        try { return ((ὤὤὭὠὧὫὭὬὧὫὯ)data).ὯὯὡὬὢὡὬὡὢὢὣ; } catch { return 0; }
     }
 
     static int CookResult(int recipeId)

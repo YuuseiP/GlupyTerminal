@@ -1,5 +1,18 @@
 # 更新记录 / Changelog
 
+## 0.4.0 · 2026-12-31
+
+适配《棕色尘埃 2》PC 客户端 **2.42.10**，内含游戏内助手 **0.1.39**。更新时请先退出游戏，更新终端和插件后再进游戏，按 F10 检查连接。
+
+- **装备分析 → 装备制作** 独立成页。可按清单制作，也可自选配方，设置目标数量、保留品质和批次。开启自动分解后，仅处理本次新制作且低于保留品质的装备。
+- 基础材料和催化剂足够时，可通过游戏内炼金补齐中间材料（#10）。
+- 修复部分奖励对象为空时日常领取中断的问题（#11），修正跑商循环砍价的商店可达性判断（#12）。
+- 魂之盘大厅进度继续读取 PVE，PVP 进度单独存放，不计入 PVE。
+
+本版已通过构建和自动检查，尚未在 2.42.10 游戏内实测。
+
+Supports PC client **2.42.10** with assistant **0.1.39**. Close the game before updating and check F10 after restarting. Gear crafting now has a dedicated page under Gear Analysis with custom recipes, quality thresholds and quantity targets. This release also fixes alchemy, daily reward collection and trade shop selection (#10–#12). Soul Wager reads PVE progress separately from PVP. In-game verification on 2.42.10 is pending.
+
 ## 0.3.0 · 2026-12-23
 
 跑商和跑图开放测试；游戏断线时所有自动流程当场停下，把窗口留给你按；珍藏集新增「补装备图鉴」（#6）。Trade and map runs open for testing; every automated routine stops at once when the game disconnects and leaves the window to you; new "fill gear collection" page (#6).

@@ -80,7 +80,7 @@ public sealed partial class GearAssistant
     }
 
     // 游戏发每个请求都经过这里：只在一键日常执行 / 录制时把回调包一层，记下请求名、错误码和回应数据，然后原样交还游戏处理
-    static void OnNetSend(IMessage __0, ref ὡὡὮὫὠὦὦὢὨὦὧ __1)
+    static void OnNetSend(IMessage __0, ref ὥὭὤὣὥὣὤὮὢὥὫ __1)
     {
         try
         {

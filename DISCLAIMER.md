@@ -1,5 +1,7 @@
 # 免责声明 / Disclaimer
 
+适用版本 / Applies to GlupyTerminal 0.4.0 · BD2 PC 2.42.10
+
 **使用格鲁菲终端（GlupyTerminal，下称「本软件」）即表示你已阅读并同意以下内容。不同意请不要下载、安装或使用。**
 **By downloading, installing or using GlupyTerminal ("the Software") you confirm that you have read and agree to the following. If you do not agree, do not use it.**
 

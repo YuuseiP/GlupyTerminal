@@ -118,7 +118,7 @@ public sealed partial class GearAssistant
     void TradeBookWrite(string step, long got, long cost, JObject act)
     {
         string file = Path.Combine(Path.GetDirectoryName(tradeStatusPath), "trade-income.json");
-        var chars = ὪὮὣὫὮὮὣὩὥὯὠ.ὣὥὫὤὦὡὨὢὮὩὧ;
+        var chars = ὡὦὥὮὣὦὦὢὥὠὣ.ὪὦὬὢὥὧὤὣὨὡὢ;
         string account = chars == null || chars.Count == 0 ? "" : chars.Min(c => c.InvenIndex).ToString();
         JObject book = null;
         try { if (File.Exists(file)) book = JObject.Parse(File.ReadAllText(file)); } catch { }
@@ -240,9 +240,9 @@ public sealed partial class GearAssistant
             var enter = TradeField(intro, "_objEnter") as GameObject;
             if (enter == null || !enter.activeInHierarchy) return;
             // 上次停在剧情还没开始的卡带（12-22 首测误入火晶片）：登录会直接播它的开场剧情，改成进镜中之战
-            var user = ὪὮὣὫὮὮὣὩὥὯὠ.ὪὨὪὩὮὨὧὮὩὦὧ;
-            var last = user == null ? null : ὪὮὣὫὮὮὣὩὥὯὠ.ὧὥὯὨὯὫὯὠὥὣὤ(user.LastPlayPackId);
-            if (last != null && TradePackStory(last.Id) == 2 && ὪὮὣὫὮὮὣὩὥὯὠ.ὧὥὯὨὯὫὯὠὥὣὤ(3001) != null)
+            var user = ὡὦὥὮὣὦὦὢὥὠὣ.ὮὨὤὩὫὩὨὤὡὥὮ;
+            var last = user == null ? null : ὡὦὥὮὣὦὦὢὥὠὣ.ὮὡὠὫὮὣὢὭὤὪὭ(user.LastPlayPackId);
+            if (last != null && TradePackStory(last.Id) == 2 && ὡὦὥὮὣὦὦὢὥὠὣ.ὮὡὠὫὮὣὢὭὤὪὭ(3001) != null)
             {
                 log.LogInfo("跑商测试：上次停在剧情没开始的卡带 " + last.Id + "，改进 3001");
                 user.LastPlayPackId = 3001;
@@ -756,21 +756,21 @@ public sealed partial class GearAssistant
 
     IEnumerator TradeTalentUpgrade(TradeTalent.Holder h, bool npc)
     {
-        var db = ὪὮὣὫὮὮὣὩὥὯὠ.ὦὬὣὢὤὥὯὣὬὦὪ(h.InvenIndex);
+        var db = ὡὦὥὮὣὦὦὢὥὠὣ.ὮὢὬὩὩὡὭὮὥὢὫ(h.InvenIndex);
         if (db == null) throw new TradeFail("读不到这个角色", 1);
         int from = db.TalentLevel;
-        var growth = ὭὦὯὡὫὭὩὨὡὧὨ.ὯὨὢὮὯὨὨὦὫὬὣ(h.TalentId, from);
+        var growth = ὮὤὢὡὫὠὪὢὤὣὡ.ὠὤὥὥὫὮὤὯὣὢὪ(h.TalentId, from);
         if (growth == null) throw new TradeFail("读不到升级要什么材料", 1);
         long gold = 0;
         var cost = new List<string>();
         for (int i = 0; i < growth.GrowthItemType.Count; i++)
         {
-            var type = (ὬὢὩὮὠὫὨὨὦὦὥ)growth.GrowthItemType[i];
-            if (type != ὬὢὩὮὠὫὨὨὦὦὥ.Gold && type != ὬὢὩὮὠὫὨὨὦὦὥ.Resource) throw new TradeFail("升级要金币和技能书以外的东西（" + type + "），不自动升", 1);
-            if (type == ὬὢὩὮὠὫὨὨὦὦὥ.Gold) gold += growth.GrowthItemCount[i];
+            var type = (ὤὡὯὡὢὦὤὤὤὨὢ)growth.GrowthItemType[i];
+            if (type != ὤὡὯὡὢὦὤὤὤὨὢ.Gold && type != ὤὡὯὡὢὦὤὤὤὨὢ.Resource) throw new TradeFail("升级要金币和技能书以外的东西（" + type + "），不自动升", 1);
+            if (type == ὤὡὯὡὢὦὤὤὤὨὢ.Gold) gold += growth.GrowthItemCount[i];
             string name = "";
             try { name = AccountSnapshot.ItemName(growth.GrowthItemType[i], growth.GrowthItemId[i]); } catch { }
-            cost.Add((type == ὬὢὩὮὠὫὨὨὦὦὥ.Gold ? "金币" : String.IsNullOrEmpty(name) ? "资源 " + growth.GrowthItemId[i] : name) + " " + growth.GrowthItemCount[i]);
+            cost.Add((type == ὤὡὯὡὢὦὤὤὤὨὢ.Gold ? "金币" : String.IsNullOrEmpty(name) ? "资源 " + growth.GrowthItemId[i] : name) + " " + growth.GrowthItemCount[i]);
         }
         if (TradeGold() - gold < tradeGoldFloor) throw new TradeFail("金币会低于保留的 " + tradeGoldFloor, 1);
         if (!npc) yield return TradeOpenSelfMenu();   // npc：NPC 菜单已经开着
@@ -778,7 +778,7 @@ public sealed partial class GearAssistant
         if (item == null)
         {
             var menu = CraftUi<QuickMenuUI>(true);
-            int index = menu == null || menu.TalentSkills == null ? -1 : menu.TalentSkills.FindIndex(x => x != null && x.ὬὬὩὫὧὩὧὪὣὥὣ == h.InvenIndex);
+            int index = menu == null || menu.TalentSkills == null ? -1 : menu.TalentSkills.FindIndex(x => x != null && x.ὭὫὤὥὤὮὣὦὯὧὣ == h.InvenIndex);
             var list = menu == null ? null : TradeField(menu, "_talentSkillScroll") as TheraBytes.BetterUi.gamfs.BetterLoopScrollRect;
             if (index < 0 || list == null) throw new TradeFail("天赋菜单里没有这个角色", 1);
             list.FocusToIndex(index);
@@ -793,7 +793,7 @@ public sealed partial class GearAssistant
         yield return TradeWait("打开天赋升级窗口", 10f, () => CraftUi<TalentUpgradeUI>(true) != null, 1);
         yield return new WaitForSecondsRealtime(0.8f);
         var ui = CraftUi<TalentUpgradeUI>(true);
-        var shown = TradeField(ui, "ὨὨὩὯὣὧὩὪὥὧὫ") as CharDBInfo;
+        var shown = TradeField(ui, "ὠὫὮὮὦὨὩὮὯὪὪ") as CharDBInfo;
         var ok = TradeField(ui, "_objUpgradeEnable") as GameObject;
         var up = TradeField(ui, "_objUpgradeButton") as GameObject;
         if (shown == null || shown.InvenIndex != h.InvenIndex) throw new TradeFail("升级窗口显示的不是这个角色", 1);
@@ -825,7 +825,7 @@ public sealed partial class GearAssistant
     static QuickMenuTalentSkillLoopScrollItem TradeTalentItemOf(long inven)
     {
         foreach (var item in UnityEngine.Object.FindObjectsOfType<QuickMenuTalentSkillLoopScrollItem>())
-            try { if (item.gameObject.activeInHierarchy && (long)TradeField(item, "ὦὬὮὥὪὥὫὤὣὤὩ") == inven) return item; } catch { }
+            try { if (item.gameObject.activeInHierarchy && (long)TradeField(item, "ὣὥὩὩὧὬὮὫὫὬὢ") == inven) return item; } catch { }
         return null;
     }
 
@@ -1022,13 +1022,13 @@ public sealed partial class GearAssistant
         var shops = TradeData.Table<ShopTable>("ShopTable", r => r.Id);
         foreach (var p in TradeData.Products().Values)
         {
-            if (p.ElementType != 5 || p.PriceType != (int)ὬὢὩὮὠὫὨὨὦὦὥ.Gold || p.PriceCount <= 0 || !shops.ContainsKey(p.GroupId) || !TradeShopReachable(shops[p.GroupId])) continue;
+            if (p.ElementType != 5 || p.PriceType != (int)ὤὡὯὡὢὦὤὤὤὨὢ.Gold || p.PriceCount <= 0 || !shops.ContainsKey(p.GroupId) || !TradeShopReachable(shops[p.GroupId])) continue;
             long n;
             if (p.BuyMaxCount <= 0) n = TradeUnlimited;
             else
             {
                 long bought = 0;
-                try { var db = ὠὭὪὣὠὣὭὭὭὨὭ.ὫὯὬὥὢὣὡὮὮὭὩ(p.GroupId, p.Id); if (db != null) bought = db.BuyCount; } catch { }
+                try { var db = ὠὤὥὨὨὯὧὡὦὢὪ.ὤὫὤὯὦὤὤὮὤὫὣ(p.GroupId, p.Id); if (db != null) bought = db.BuyCount; } catch { }
                 n = Math.Max(0, p.BuyMaxCount - bought) * (long)Math.Max(1, p.ElementCount);
             }
             if (n <= 0) continue;
@@ -1414,7 +1414,7 @@ public sealed partial class GearAssistant
         var shops = TradeData.Table<ShopTable>("ShopTable", r => r.Id);
         foreach (var p in TradeData.Products().Values)
         {
-            if (p.ElementType != 5 || p.PriceType != (int)ὬὢὩὮὠὫὨὨὦὦὥ.Gold || p.PriceCount <= 0) continue;
+            if (p.ElementType != 5 || p.PriceType != (int)ὤὡὯὡὢὦὤὤὤὨὢ.Gold || p.PriceCount <= 0) continue;
             ShopTable shop;
             if (!shops.TryGetValue(p.GroupId, out shop) || !TradeShopInUi(shop)) continue;
             if (TradePaidWhy(p.PriceType, p.PriceId, p.ElementType, p.ElementId) != "") continue;
@@ -1424,7 +1424,7 @@ public sealed partial class GearAssistant
             if (!unlimited)
             {
                 ProductDBInfo db = null;
-                try { db = ὠὭὪὣὠὣὭὭὭὨὭ.ὫὯὬὥὢὣὡὮὮὭὩ(p.GroupId, p.Id); } catch { }
+                try { db = ὠὤὥὨὨὯὧὡὦὢὪ.ὤὫὤὯὦὤὤὮὤὫὣ(p.GroupId, p.Id); } catch { }
                 left = p.BuyMaxCount - (db == null ? 0 : db.BuyCount);
             }
             result.Add(new TradeOffer { Row = p, Shop = p.GroupId, Unit = Math.Max(1, p.ElementCount), Left = left, Unlimited = unlimited, Rate = TradeData.BuyRate(p, seed) });
@@ -1436,8 +1436,8 @@ public sealed partial class GearAssistant
     {
         try
         {
-            int mapGroupId = GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ.ὮὮὧὧὩὤὯὥὢὦὤ.MapGroupId;
-            return ὮὨὢὥὤὫὯὮὭὤὣ.ὯὥὣὭὮὡὯὠὨὭὦ.ὩὥὩὯὧὤὩὯὨὨὪ(mapGroupId, packId) == Define_ReputationState.ReputationStateGood;
+            int mapGroupId = GameFieldManager.ὮὢὬὢὡὠὯὠὬὥὧ.ὧὠὡὣὤὯὤὯὧὨὭ.MapGroupId;
+            return ὢὤὧὨὦὨὭὥὥὠὣ.ὮὢὬὢὡὠὯὠὬὥὧ.ὪὨὤὠὬὭὬὫὭὧὢ(mapGroupId, packId) == Define_ReputationState.ReputationStateGood;
         }
         catch { return false; }
     }
@@ -1457,7 +1457,7 @@ public sealed partial class GearAssistant
         return rows.Count == 0 ? 0 : rows.Min();
     }
 
-    static bool TradeShopDiscounted() { try { return ὠὭὪὣὠὣὭὭὭὨὭ.ὥὣὪὢὤὣὨὨὯὭὬ; } catch { return false; } }
+    static bool TradeShopDiscounted() { try { return ὠὤὥὨὨὯὧὡὦὢὪ.ὨὤὠὪὦὦὩὠὠὠὧ; } catch { return false; } }
 
     void TradeSayPlan(TradeSheet sheet)
     {
@@ -1474,7 +1474,7 @@ public sealed partial class GearAssistant
     {
         bool takeover = TradeNum("buy.takeover", 1) != 0, discount = TradeNum("buy.discount", 0) != 0 && !tradeNoBargain;
         Dictionary<int, HashSet<int>> mine = null;
-        try { mine = ὠὭὪὣὠὣὭὭὭὨὭ.ὯὯὮὭὪὠὩὠὪὣὨ(); } catch { }
+        try { mine = ὠὤὥὨὨὯὧὡὦὢὪ.ὠὫὫὠὦὤὫὢὢὡὣ(); } catch { }
         var original = new Dictionary<int, HashSet<int>>();
         if (mine != null) foreach (var pair in mine) if (pair.Value != null && pair.Value.Count > 0) original[pair.Key] = new HashSet<int>(pair.Value);
         // 上一轮接管后没恢复成（停止、出错）：玩家原来的收藏以备份为准，不拿现在这份覆盖它
@@ -1535,7 +1535,7 @@ public sealed partial class GearAssistant
             // 砍价结果：没砍成就按不砍价重算；砍成了按游戏里的实际折扣重算
             var shopUi = CraftUi<ShopUI>(true);
             int real = 0;
-            if (TradeShopDiscounted()) try { real = Convert.ToInt32(TradeField(shopUi, "ὧὡὥὡὬὤὪὬὡὣὮ")); } catch { }
+            if (TradeShopDiscounted()) try { real = Convert.ToInt32(TradeField(shopUi, "ὠὡὭὡὢὨὫὠὭὥὩ")); } catch { }
             if (real > 0) tradeDiscountPct = real;
             if (real != sheet.Pct)
             {
@@ -1585,7 +1585,7 @@ public sealed partial class GearAssistant
                     foreach (var l in sheet == null ? new List<TradeLot>() : sheet.Lots.Where(l => l.Whole))
                     {
                         ProductDBInfo db = null;
-                        try { db = ὠὭὪὣὠὣὭὭὭὨὭ.ὫὯὬὥὢὣὡὮὮὭὩ(l.Offer.Shop, l.Offer.Row.Id); } catch { }
+                        try { db = ὠὤὥὨὨὯὧὡὦὢὪ.ὤὫὤὯὦὤὤὮὤὫὣ(l.Offer.Shop, l.Offer.Row.Id); } catch { }
                         if (db == null || db.BuyCount < l.Offer.Row.BuyMaxCount) TradeSay("核对：" + l.Name + "（店 " + l.Offer.Shop + "）已买 " + (db == null ? 0 : db.BuyCount) + "/" + l.Offer.Row.BuyMaxCount + "，没买满");
                     }
             }
@@ -1669,7 +1669,7 @@ public sealed partial class GearAssistant
         var result = new Dictionary<int, HashSet<int>>();
         try
         {
-            var now = ὠὭὪὣὠὣὭὭὭὨὭ.ὯὯὮὭὪὠὩὠὪὣὨ();
+            var now = ὠὤὥὨὨὯὧὡὦὢὪ.ὠὫὫὠὦὤὫὢὢὡὣ();
             if (now != null) foreach (var pair in now) if (pair.Value != null && pair.Value.Count > 0) result[pair.Key] = new HashSet<int>(pair.Value);
         }
         catch { }
@@ -1736,8 +1736,8 @@ public sealed partial class GearAssistant
         try
         {
             PackTable pack;
-            if (!ὯὦὢὠὮὩὥὩὪὭὭ.ὦὯὦὫὦὨὠὪὩὦὥ(shop, out pack) || pack == null) return false;
-            return pack.PackType != 5 && pack.PackType != 11 && !ὤὪὬὫὩὤὬὮὦὧὠ.ὤὢὡὪὪὮὢὥὨὠὮ(pack.PackType);
+            if (!ὧὡὫὨὠὠὩὡὩὠὤ.ὣὯὧὬὮὬὣὫὯὥὦ(shop, out pack) || pack == null) return false;
+            return pack.PackType != 5 && pack.PackType != 11 && !ὥὫὥὧὣὮὭὠὤὢὮ.ὡὥὤὬὦὣὨὥὦὡὯ(pack.PackType);
         }
         catch { return false; }
     }
@@ -1763,7 +1763,7 @@ public sealed partial class GearAssistant
             var rows = skills.Where(r => r.ClassType == TalentAbsorb).ToList();
             int limit = rows.Select(r => r.ValueList.Count > 0 ? (int)r.ValueList[0] : 0).DefaultIfEmpty(0).Max();
             int used = 0;
-            foreach (int g in rows.Select(r => r.GroupId).Distinct()) try { used = Math.Max(used, ὮὪὯὧὬὠὠὣὠὧὠ.ὧὩὬὥὠὭὫὤὫὣὢ(g)); } catch { }
+            foreach (int g in rows.Select(r => r.GroupId).Distinct()) try { used = Math.Max(used, ὯὨὡὨὪὢὥὠὪὪὣ.ὪὫὨὦὣὫὢὯὦὦὯ(g)); } catch { }
             need += Math.Max(0, limit - used) * cost(TalentAbsorb);
         }
         if (TradeOn("steal")) need += Math.Min(Math.Max(0, TradeNum("steal.max", 50)), TradeStealLeft()) * cost(TalentSteal);
@@ -1794,7 +1794,7 @@ public sealed partial class GearAssistant
     {
         var shops = TradeData.Table<ShopTable>("ShopTable", r => r.Id);
         return TradeData.Products().Values
-            .Where(p => p.ElementType == (int)ὬὢὩὮὠὫὨὨὦὦὥ.Catalyst && p.PriceType == (int)ὬὢὩὮὠὫὨὨὦὦὥ.Gold && shops.ContainsKey(p.GroupId) && TradeShopInUi(shops[p.GroupId]))
+            .Where(p => p.ElementType == (int)ὤὡὯὡὢὦὤὤὤὨὢ.Catalyst && p.PriceType == (int)ὤὡὯὡὢὦὤὤὤὨὢ.Gold && shops.ContainsKey(p.GroupId) && TradeShopInUi(shops[p.GroupId]))
             .OrderBy(p => (double)p.PriceCount / Math.Max(1, p.ElementCount)).FirstOrDefault();
     }
 
@@ -1811,10 +1811,10 @@ public sealed partial class GearAssistant
                 if (!products.TryGetValue(TradeData.ProductKey(pair.Key, id), out row)) return "收藏的商品 " + id + " 在商品表里找不到";
                 string paid = TradePaidWhy(row.PriceType, row.PriceId, row.ElementType, row.ElementId);
                 if (paid != "") return "收藏里的 " + TradeItemName(row.ElementType, row.ElementId) + " " + paid;
-                if (row.PriceType != (int)ὬὢὩὮὠὫὨὨὦὦὥ.Gold) return "收藏里的 " + TradeItemName(row.ElementType, row.ElementId) + " 不是用金币买的";
-                if (row.BuyMaxCount <= 0 || row.ElementType == (int)ὬὢὩὮὠὫὨὨὦὦὥ.Catalyst) return "收藏里的 " + TradeItemName(row.ElementType, row.ElementId) + " 不限购，一键购买会买到上限";
+                if (row.PriceType != (int)ὤὡὯὡὢὦὤὤὤὨὢ.Gold) return "收藏里的 " + TradeItemName(row.ElementType, row.ElementId) + " 不是用金币买的";
+                if (row.BuyMaxCount <= 0 || row.ElementType == (int)ὤὡὯὡὢὦὤὤὤὨὢ.Catalyst) return "收藏里的 " + TradeItemName(row.ElementType, row.ElementId) + " 不限购，一键购买会买到上限";
                 ProductDBInfo db = null;
-                try { db = ὠὭὪὣὠὣὭὭὭὨὭ.ὫὯὬὥὢὣὡὮὮὭὩ(pair.Key, id); } catch { }
+                try { db = ὠὤὥὨὨὯὧὡὦὢὪ.ὤὫὤὯὦὤὤὮὤὫὣ(pair.Key, id); } catch { }
                 if (db == null || db.BuyCount < row.BuyMaxCount) left++;
             }
         return left == 0 ? "收藏的今天都买完了" : "";
@@ -1827,7 +1827,7 @@ public sealed partial class GearAssistant
         int times = (int)Math.Min(200, Math.Max(0, TradeNum("loop.count", 0)));
         if (shop <= 0 || times <= 0) throw new TradeFail("循环砍价没设商店或次数", 1);
         ShopTable table = null;
-        try { table = ὯὦὢὠὮὩὥὩὪὭὭ.ὭὢὩὩὮὫὭὬὦὮὭ(shop); } catch { }
+        try { table = ὧὡὫὨὠὠὩὡὩὠὤ.ὩὯὯὮὡὤὡὩὫὢὪ(shop); } catch { }
         if (table == null) throw new TradeFail("商店表里没有 " + shop, 1);
         int npc = PackCache.ShopNpc(table.PackId, shop);
         if (npc <= 0) throw new TradeFail("没找到开商店 " + shop + " 的商人（或这张卡带还没扫完）", 1);
@@ -1950,7 +1950,7 @@ public sealed partial class GearAssistant
         var shops = TradeData.Table<ShopTable>("ShopTable", r => r.Id);
         foreach (var p in TradeData.Products().Values)
         {
-            if (p.ElementType != 5 || p.PriceType != (int)ὬὢὩὮὠὫὨὨὦὦὥ.Gold || !shops.ContainsKey(p.GroupId)) continue;
+            if (p.ElementType != 5 || p.PriceType != (int)ὤὡὯὡὢὦὤὤὤὨὢ.Gold || !shops.ContainsKey(p.GroupId)) continue;
             if (!TradeShopReachable(shops[p.GroupId])) continue;   // 只挑地图上有商人、卡带开放的店（冷审第三轮）
             long unitMax = (long)Math.Ceiling(p.PriceCount * (100 + p.PremiumRate) / 100.0 / Math.Max(1, p.ElementCount));
             TradeMatBuy cur;
@@ -2178,7 +2178,7 @@ public sealed partial class GearAssistant
                 foreach (var x in npcs)
                     foreach (int g in x.Value.Where(mine.Contains))
                     {
-                        long end = StealEnd(x.Key, g, ὮὪὯὧὬὠὠὣὠὧὠ.ὥὨὢὦὯὠὢὥὠὥὦ(x.Key, g));
+                        long end = StealEnd(x.Key, g, ὯὨὡὨὪὢὥὠὪὪὣ.ὮὫὢὢὫὥὦὨὬὥὥ(x.Key, g));
                         if (end > 0 && (first == 0 || end < first)) first = end;
                     }
             }
@@ -2219,7 +2219,7 @@ public sealed partial class GearAssistant
     {
         try
         {
-            var chars = ὪὮὣὫὮὮὣὩὥὯὠ.ὣὥὫὤὦὡὨὢὮὩὧ;
+            var chars = ὡὦὥὮὣὦὦὢὥὠὣ.ὪὦὬὢὥὧὤὣὨὡὢ;
             if (chars == null || chars.Count == 0 || String.IsNullOrEmpty(PackCache.Dir)) return end;
             string account = chars.Min(c => c.InvenIndex).ToString(), file = Path.Combine(Path.GetDirectoryName(PackCache.Dir), "steal-log.json");
             if (stealLog == null || stealLogAccount != account)
@@ -2249,9 +2249,9 @@ public sealed partial class GearAssistant
     {
         try
         {
-            long end = ὮὪὯὧὬὠὠὣὠὧὠ.ὥὨὢὦὯὠὢὥὠὥὦ(npc, group);
+            long end = ὯὨὡὨὪὢὥὠὪὪὣ.ὮὫὢὢὫὥὦὨὬὥὥ(npc, group);
             end = StealEnd(npc, group, end);
-            return end > 0 && ὥὠὧὣὧὬὮὢὨὢὭ.ὡὡὫὣὢὯὣὬὭὭὤ.UnixTimeStampToDateTime(end) > TradeServerNow();
+            return end > 0 && ὩὧὮὭὫὧὤὮὯὠὯ.ὢὥὫὦὡὭὪὦὯὥὬ.UnixTimeStampToDateTime(end) > TradeServerNow();
         }
         catch { return false; }
     }
@@ -2279,7 +2279,7 @@ public sealed partial class GearAssistant
         tradeStealAt = PackCache.Changes;
         var result = new Dictionary<int, Dictionary<int, List<int>>>();
         bool skipped = false;
-        foreach (var pack in ὤὪὬὫὩὤὬὮὦὧὠ.ὫὫὭὥὧὢὧὫὩὭὫ)
+        foreach (var pack in ὥὫὥὧὣὮὭὠὤὢὮ.ὥὩὭὥὫὫὧὭὩὢὮ)
         {
             if (pack == null || result.ContainsKey(pack.Id)) continue;
             int pid = pack.Id;

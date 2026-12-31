@@ -13,11 +13,11 @@ using UnityEngine;
 // 由 AccountSnapshot.Capture 每轮调用 Poll（3 秒一轮），这里自己限流：种子 / 服务器日期 / 背包里食物和材料 / 收藏变了才重写，最多 10 分钟强制刷新一次。
 // 逆向依据（客户端 2.41.13，详见 docs/planner/trade-daily-plan.md §3「A 阶段结论」）：
 //   出售价目表 = SellItemTable 中 elementType != 10 且 premiumPriceType = 1 的行（RawDataManager.GetSaleMarketItemList 的 SQL）；
-//   倍率 ὠὭὪὣὠὣὭὭὭὨὭ.ὣὥὧὯὧὯὬὮὪὫὮ：PremiumPriceType == 1 且 HighPremiumshopId == 店 且 HighPremiumDay == 服务器 Now().Day → 100 + HighPremiumRate；
+//   倍率 ὠὤὥὨὨὯὧὡὦὢὪ.ὮὣὩὬὩὭὡὨὯὢὠ：PremiumPriceType == 1 且 HighPremiumshopId == 店 且 HighPremiumDay == 服务器 Now().Day → 100 + HighPremiumRate；
 //     否则 随机(种子 = (long)买卖类型 + 店编号 + ElementType + ElementId + ShopRandSeed) 落在 [100 - DiscountRate, 100 + PremiumRate]（买 = 1，卖 = 2）；
-//   价格 = PriceCount × 倍率 / 100（取整）；ShopRandSeed 是 ὠὭὪὣὠὣὭὭὭὨὭ.ὣὥὩὡὢὣὨὮὦὠὦ，只有开过一次商店（ShopInfoResponse）才不为 0；
-//   某店的商品 = ProductTable.GroupId == 店编号；价目表参与比较的店 = ὪὦὡὣὪὡὫὡὬὢὮ.ὠὧὡὥὠὮὬὠὮὯὡ()（按卡带类型过滤）；
-//   史莱姆 = SellItemTable.Id 4000～4999，招募契约书 = 5000～5999（ὦὯὭὢὢὡὪὠὯὩὥ）。
+//   价格 = PriceCount × 倍率 / 100（取整）；ShopRandSeed 是 ὠὤὥὨὨὯὧὡὦὢὪ.ὢὫὬὠὪὥὭὮὩὧὨ，只有开过一次商店（ShopInfoResponse）才不为 0；
+//   某店的商品 = ProductTable.GroupId == 店编号；价目表参与比较的店 = ὯὬὨὦὫὭὧὭὩὬὡ.ὧὩὣὭὦὤὬὫὤὤὨ()（按卡带类型过滤）；
+//   史莱姆 = SellItemTable.Id 4000～4999，招募契约书 = 5000～5999（ὦὨὩὯὩὩὨὨὦὥὫ）。
 static class TradeData
 {
     const int Schema = 3;   // 3：加 talents（天赋体检，助手 0.1.23）   // 2：加 absorbRewards（吸收物件）、stealNpcs（能偷的 NPC），助手 0.1.21
@@ -73,11 +73,11 @@ static class TradeData
     // 刚开过一次店（服务器刚给过种子）：哪怕数值没变也算今天的
     internal static void SeedOpened()
     {
-        try { liveSeed = ὠὭὪὣὠὣὭὭὭὨὭ.ὣὥὩὡὢὣὨὮὦὠὦ; liveSeedDay = ServerNow().ToString("yyyy-MM-dd"); } catch { }
+        try { liveSeed = ὠὤὥὨὨὯὧὡὦὢὪ.ὢὫὬὠὪὥὭὮὩὧὨ; liveSeedDay = ServerNow().ToString("yyyy-MM-dd"); } catch { }
     }
     internal static int ShopSeed()
     {
-        int live = ὠὭὪὣὠὣὭὭὭὨὭ.ὣὥὩὡὢὣὨὮὦὠὦ;
+        int live = ὠὤὥὨὨὯὧὡὦὢὪ.ὢὫὬὠὪὥὭὮὩὧὨ;
         string day = ServerNow().ToString("yyyy-MM-dd");
         if (live != liveSeed) { liveSeed = live; liveSeedDay = day; }
         if (live != 0 && liveSeedDay == day)
@@ -107,7 +107,7 @@ static class TradeData
         SeedSource = "";
         return 0;
     }
-    static DateTime ServerNow() { return ὥὠὧὣὧὬὮὢὨὢὭ.ὡὡὫὣὢὯὣὬὭὭὤ.Now(); }
+    static DateTime ServerNow() { return ὩὧὮὭὫὧὤὮὯὠὯ.ὢὥὫὦὡὭὪὦὯὥὬ.Now(); }
 
     static string Key(List<ItemDBInfo> items)
     {
@@ -117,7 +117,7 @@ static class TradeData
             if (items != null)
                 foreach (var item in items)
                     if (item != null && (item.Type == 5 || item.Type == 8)) hash = hash * 31 + item.Id * 131 + item.Type * 7 + item.Count;
-            var favorites = ὠὭὪὣὠὣὭὭὭὨὭ.ὯὯὮὭὪὠὩὠὪὣὨ();
+            var favorites = ὠὤὥὨὨὯὧὡὦὢὪ.ὠὫὫὠὦὤὫὢὢὡὣ();
             if (favorites != null) foreach (var pair in favorites) hash = hash * 31 + pair.Key * 17 + (pair.Value == null ? 0 : pair.Value.Count);
         }
         return ShopSeed() + "|" + ServerNow().ToString("yyyy-MM-dd") + "|" + hash + "|" + TradeTalent.Signature() + "|" + PackCache.Changes + "|" + BoughtSign();
@@ -135,7 +135,7 @@ static class TradeData
         {
             try
             {
-                var info = ὠὭὪὣὠὣὭὭὭὨὭ.ὤὮὡὠὣὪὫὡὪὪὦ(shop);
+                var info = ὠὤὥὨὨὯὧὡὦὢὪ.ὯὡὭὩὫὭὡὧὤὠὨ(shop);
                 if (info == null) continue;
                 cached++;
                 foreach (var p in info.ProductInfo) if (p != null) sum += p.BuyCount * (long)(p.Id % 97 + 1);
@@ -149,7 +149,7 @@ static class TradeData
     static JObject BoughtToday()
     {
         string account = "", day = ServerNow().ToString("yyyy-MM-dd");
-        try { var chars = ὪὮὣὫὮὮὣὩὥὯὠ.ὣὥὫὤὦὡὨὢὮὩὧ; if (chars != null && chars.Count > 0) account = chars.Min(c => c.InvenIndex).ToString(); } catch { }
+        try { var chars = ὡὦὥὮὣὦὦὢὥὠὣ.ὪὦὬὢὥὧὤὣὨὡὢ; if (chars != null && chars.Count > 0) account = chars.Min(c => c.InvenIndex).ToString(); } catch { }
         if (boughtLog == null)
             try { if (boughtFile != null && File.Exists(boughtFile)) boughtLog = JObject.Parse(File.ReadAllText(boughtFile)); } catch { }
         if (boughtLog == null || (string)boughtLog["account"] != account || (string)boughtLog["day"] != day || !(boughtLog["shops"] is JObject))
@@ -161,7 +161,7 @@ static class TradeData
     static int Bought(JObject log, HashSet<int> cachedShops, int shop, int product)
     {
         ProductDBInfo db = null;
-        try { db = ὠὭὪὣὠὣὭὭὭὨὭ.ὫὯὬὥὢὣὡὮὮὭὩ(shop, product); } catch { }
+        try { db = ὠὤὥὨὨὯὧὡὦὢὪ.ὤὫὤὯὦὤὤὮὤὫὣ(shop, product); } catch { }
         if (db != null) return db.BuyCount;
         if (cachedShops.Contains(shop)) return 0;   // 店的信息在、没有这件的记录 = 今天没买过
         var saved = log[shop.ToString()] as JObject;
@@ -178,7 +178,7 @@ static class TradeData
             foreach (int shop in cachedShops)
             {
                 var row = new JObject();
-                foreach (var p in ὠὭὪὣὠὣὭὭὭὨὭ.ὤὮὡὠὣὪὫὡὪὪὦ(shop).ProductInfo) if (p != null && p.BuyCount > 0) row[p.Id.ToString()] = p.BuyCount;
+                foreach (var p in ὠὤὥὨὨὯὧὡὦὢὪ.ὯὡὭὩὫὭὡὧὤὠὨ(shop).ProductInfo) if (p != null && p.BuyCount > 0) row[p.Id.ToString()] = p.BuyCount;
                 log[shop.ToString()] = row;
             }
             Publish(boughtFile, boughtLog.ToString(Formatting.None));
@@ -186,12 +186,12 @@ static class TradeData
         catch { }
     }
 
-    // 整张表的全部行（SQLite「Select * From 表」，ὪὯὥὤὭὧὭὢὦὭὥ.cs:1390）。
+    // 整张表的全部行（SQLite「Select * From 表」，ὨὬὬὤὧὫὩὤὯὦὢ.cs:1390）。
     // 不用游戏的 GetTableDictionary：它拿查询结果第 0 列当键（:1463），第 0 列不是唯一 id 的表（商品表的 groupId 等）会撞键整张抛错（12-19 实机）。
     internal static List<T> Rows<T>(string name) where T : Google.Protobuf.IMessage<T>, new()
     {
         if (!DbLoaded("common")) throw new InvalidOperationException("公共表库还没加载");
-        var list = ὪὯὥὤὭὧὭὢὦὭὥ.ὤὬὬὦὫὮὠὤὦὥὬ<T>(ὩὠὪὧὦὤὣὯὩὨὠ.DB_COMMON, name);
+        var list = ὨὬὬὤὧὫὩὤὯὦὢ.ὭὤὨὧὧὠὠὮὧὥὧ<T>(ὤὪὬὫὤὤὤὧὢὣὭ.DB_COMMON, name);
         return list == null ? new List<T>() : list.Where(r => r != null).ToList();   // 复制一份（游戏的列表来自对象池）
     }
 
@@ -229,9 +229,9 @@ static class TradeData
 
     internal static long ProductKey(int shop, int product) { return (long)shop * 100000000L + product; }
 
-    static long CrystalNow() { try { return ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(ὬὢὩὮὠὫὨὨὦὦὥ.Catalyst); } catch { return -1; } }   // 天赋神药现有数量，终端算料理做满用
+    static long CrystalNow() { try { return ὡὦὥὮὣὦὦὢὥὠὣ.ὬὭὭὮὭὠὭὠὡὫὩ(ὤὡὯὡὢὦὤὤὤὨὢ.Catalyst); } catch { return -1; } }   // 天赋神药现有数量，终端算料理做满用
 
-    static long GoldNow() { try { return ὪὮὣὫὮὮὣὩὥὯὠ.ὩὤὫὯὫὩὣὢὠὪὥ(ὬὢὩὮὠὫὨὨὦὦὥ.Gold); } catch { return -1; } }
+    static long GoldNow() { try { return ὡὦὥὮὣὦὦὢὥὠὣ.ὬὭὭὮὭὠὭὠὡὫὩ(ὤὡὯὡὢὦὤὤὤὨὢ.Gold); } catch { return -1; } }
 
     static Dictionary<string, int> TableDupes() { lock (Dupes) return new Dictionary<string, int>(Dupes); }
 
@@ -251,7 +251,7 @@ static class TradeData
     static int Roll(int kind, int shopId, int elementType, int elementId, int seed, int discount, int premium)
     {
         long total = (long)kind + shopId + elementType + elementId + seed;
-        return ὠὠὫὫὤὭὡὦὧὮὯ.ὢὫὡὤὠὨὪὦὡὢὤ(total, 100 - discount, 100 + premium);
+        return ὧὠὪὢὦὮὦὫὠὧὮ.ὮὨὬὭὠὩὯὬὬὡὤ(total, 100 - discount, 100 + premium);
     }
 
     // 当天买价倍率（ShopUI.cs:1132：买 = 1，店 = 商品的 GroupId）；种子为 0 时按表价（100）
@@ -274,19 +274,19 @@ static class TradeData
         {
             if (row.ElementType == 5)
             {
-                var food = ὩὬὪὢὪὢὭὡὯὨὡ.ὮὤὭὥὥὤὢὦὤὮὯ(row.ElementId);
+                var food = ὣὥὯὠὣὦὫὩὣὨὦ.ὠὦὤὮὠὯὡὧὡὢὭ(row.ElementId);
                 if (food == null) return "food-other";
-                var kind = (ὬὫὪὥὤὣὧὬὯὬὥ)food.ὨὭὧὩὩὤὤὧὨὦὯ;
-                return kind == ὬὫὪὥὤὣὧὬὯὬὥ.FT_MATERIAL ? "ingredient" : kind == ὬὫὪὥὤὣὧὬὯὬὥ.FT_COMMON ? "dish" : "food-other";
+                var kind = (ὧὡὥὠὥὧὧὬὩὮὢ)food.ὦὢὡὭὤὮὤὧὧὩὬ;
+                return kind == ὧὡὥὠὥὧὧὬὩὮὢ.FT_MATERIAL ? "ingredient" : kind == ὧὡὥὠὥὧὧὬὩὮὢ.FT_COMMON ? "dish" : "food-other";
             }
             if (row.ElementType == 8)
             {
-                if (ὦὯὭὢὢὡὪὠὯὩὥ.ὠὫὮὮὨὡὠὮὦὩὣ(row.Id)) return "slime";
-                if (ὦὯὭὢὢὡὪὠὯὩὥ.ὢὣὫὪὧὩὮὡὧὮὦ(row.Id)) return "contract";
-                var res = ὮὮὮὭὨὬὣὫὮὠὬ.ὠὠὠὣὥὬὥὢὤὬὨ(row.ElementId);
+                if (ὦὨὩὯὩὩὨὨὦὥὫ.ὨὣὨὯὩὭὪὭὩὪὧ(row.Id)) return "slime";
+                if (ὦὨὩὯὩὩὨὨὦὥὫ.ὢὦὧὭὦὡὮὡὥὬὮ(row.Id)) return "contract";
+                var res = ὭὠὨὠὠὩὫὧὠὮὬ.ὡὥὨὤὦὣὪὣὢὭὢ(row.ElementId);
                 if (res == null) return "resource";
-                var kind = (ὪὬὧὤὣὫὧὭὠὣὤ)res.ὫὯὩὯὭὡὦὡὣὪὪ;
-                return kind == ὪὬὧὤὣὫὧὭὠὣὤ.EquipmentMat ? "gear-mat" : kind == ὪὬὧὤὣὫὧὭὠὣὤ.AlchemyMat ? "crystal" : "resource";
+                var kind = (ὯὫὦὧὥὡὫὡὥὣὭ)res.ὪὤὡὢὤὦὧὮὯὫὬ;
+                return kind == ὯὫὦὧὥὡὫὡὥὣὭ.EquipmentMat ? "gear-mat" : kind == ὯὫὦὧὥὡὫὡὥὣὭ.AlchemyMat ? "crystal" : "resource";
             }
         }
         catch { }
@@ -297,7 +297,7 @@ static class TradeData
     {
         try
         {
-            var method = typeof(ὪὦὡὣὪὡὫὡὬὢὮ).GetMethod("ὠὧὡὥὠὮὬὠὮὯὡ", BindingFlags.NonPublic | BindingFlags.Static);
+            var method = typeof(ὯὬὨὦὫὭὧὭὩὬὡ).GetMethod("ὧὩὣὭὦὤὬὫὤὤὨ", BindingFlags.NonPublic | BindingFlags.Static);
             var list = method == null ? null : method.Invoke(null, null) as ShopTable[];
             if (list != null) return new HashSet<int>(list.Select(shop => shop.Id));
             errors.Add("价目表商店清单函数没找到，按全部商店算");
@@ -313,14 +313,14 @@ static class TradeData
     {
         try
         {
-            var manager = gamfs.Singleton<RawDataManager>.ὯὥὣὭὮὡὯὠὨὭὦ;
+            var manager = gamfs.Singleton<RawDataManager>.ὮὢὬὢὡὠὯὠὬὥὧ;
             if (manager == null) return false;
-            if (dbField == null) dbField = typeof(RawDataManager).GetField("ὭὥὠὦὧὯὣὢὦὬὮ", BindingFlags.NonPublic | BindingFlags.Instance);
+            if (dbField == null) dbField = typeof(RawDataManager).GetField("ὢὤὥὥὥὥὦὯὢὪὠ", BindingFlags.NonPublic | BindingFlags.Instance);
             var dict = dbField == null ? null : dbField.GetValue(manager) as System.Collections.IDictionary;
             if (dict == null || !dict.Contains(name)) return false;
             object connection = dict[name];
             if (connection == null) return false;
-            var state = connection.GetType().GetProperty("ὫὯὭὬὮὡὠὯὩὩὮ", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            var state = connection.GetType().GetProperty("ὡὨὩὧὣὠὥὠὯὫὭ", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
             if (state == null) return true;
             object value = state.GetValue(connection, null);
             return value != null && value.ToString() == "Open";
@@ -332,7 +332,7 @@ static class TradeData
 
     // ---------- 没进过的卡带：临时打开它的库读完再关上（12-19，助手 0.1.31） ----------
     // 卡带库 = 游戏补丁目录（persistentDataPath/Data/t，NetworkManager.GetPachedGameDataPath）里的加密 SQLite，文件名是「pack编号_v版本」的哈希
-    // （ὪὯὥὤὭὧὭὢὦὭὥ.ὤὧὧὤὤὪὤὪὥὣὬ）。游戏进卡带时用 ὪὩὦὬὦὭὯὫὥὦὭ.ὣὪὫὩὦὮὠὭὪὩὯ(卡带, 回调)：库没开就 RawDataManager.DBLoad 同步打开；
+    // （ὨὬὬὤὧὫὩὤὯὦὢ.ὢὪὠὪὬὦὨὯὨὤὮ）。游戏进卡带时用 ὨὬὤὠὨὮὢὢὣὭὫ.ὣὠὨὢὣὨὪὥὡὡὠ(卡带, 回调)：库没开就 RawDataManager.DBLoad 同步打开；
     // 排行榜界面（TotalRankContentLoopItem.cs:337）也是不进卡带直接打开别的卡带库。这里照用同一个函数，不改当前卡带（PackManager 不动）。
     // 打开前先确认文件在（文件不在时 SQLite 会新建空库，不能碰）；读完在同一帧里关掉并从连接表删掉（名字表多一条、旧版本文件被删，同玩家进卡带）。
     internal static string PackFile(int packId)
@@ -340,13 +340,13 @@ static class TradeData
         string name = "pack" + packId, hashed = null;
         try
         {
-            var names = gamfs.Singleton<RawDataManager>.ὯὥὣὭὮὡὯὠὨὭὦ.ὦὡὧὨὭὪὯὪὡὠὯ;
+            var names = gamfs.Singleton<RawDataManager>.ὮὢὬὢὡὠὯὠὬὥὧ.ὠὦὧὯὪὫὬὪὡὫὨ;
             if (names == null || !names.TryGetValue(name, out hashed)) hashed = null;
         }
         catch { hashed = null; }
-        // 和游戏算法一样；这里只为确认文件在，不调 ὤὧὧὤὤὪὤὪὥὣὬ。之后真打开时游戏的 DBLoad 内部会调它（往名字表加一条、删上一版本的旧文件），和玩家自己进卡带时一样
-        if (hashed == null) hashed = ὠὠὫὫὤὭὡὦὧὮὯ.ὮὩὭὧὦὮὧὤὮὤὣ(name + "_v" + ὠὢὠὥὠὭὨὥὡὫὭ.ὮὩὡὧὨὨὭὨὪὢὬ);
-        return ὠὠὫὫὤὭὡὦὧὮὯ.ὬὣὭὫὨὥὮὣὣὥὦ(gamfs.Singleton<BDNetwork.NetworkManager>.ὯὥὣὭὮὡὯὠὨὭὦ.GetPachedGameDataPath(), hashed);
+        // 和游戏算法一样；这里只为确认文件在，不调 ὢὪὠὪὬὦὨὯὨὤὮ。之后真打开时游戏的 DBLoad 内部会调它（往名字表加一条、删上一版本的旧文件），和玩家自己进卡带时一样
+        if (hashed == null) hashed = ὧὠὪὢὦὮὦὫὠὧὮ.ὩὪὨὡὣὪὥὩὢὨὧ(name + "_v" + ὪὩὬὬὠὣὣὭὬὥὤ.ὫὧὧὡὣὣὧὡὬὭὦ);
+        return ὧὠὪὢὦὮὦὫὠὧὮ.ὤὫὯὮὠὠὥὦὬὧὨ(gamfs.Singleton<BDNetwork.NetworkManager>.ὮὢὬὢὡὠὯὠὬὥὧ.GetPachedGameDataPath(), hashed);
     }
 
     // 读卡带 packId 的库：已开着直接读；没开就临时打开、读、关上。返回 "" = 读了，否则是没读的原因
@@ -355,20 +355,20 @@ static class TradeData
         if (packId <= 0) return "卡带编号不对";
         if (PackLoaded(packId)) { read(); return ""; }
         if (!GameReady()) return "不在大厅 / 野外";
-        var net = gamfs.Singleton<BDNetwork.NetworkManager>.ὯὥὣὭὮὡὯὠὨὭὦ;
-        if (net == null || net.GetGameDataMode(true) != BDNetwork.NetworkManager.ὣὠὮὢὢὠὦὥὫὬὮ.ServerGameData) return "游戏不是从补丁目录读数据（开发模式），不打开";
+        var net = gamfs.Singleton<BDNetwork.NetworkManager>.ὮὢὬὢὡὠὯὠὬὥὧ;
+        if (net == null || net.GetGameDataMode(true) != BDNetwork.NetworkManager.ὡὩὦὦὨὠὬὤὮὥὧ.ServerGameData) return "游戏不是从补丁目录读数据（开发模式），不打开";
         string file;
         try { file = PackFile(packId); } catch (Exception error) { return "算不出库文件名：" + error.Message; }
         if (!File.Exists(file)) return "库文件还没下载（" + Path.GetFileName(file) + "）";
         string name = "pack" + packId;
-        var manager = gamfs.Singleton<RawDataManager>.ὯὥὣὭὮὡὯὠὨὭὦ;
-        if (dbField == null) dbField = typeof(RawDataManager).GetField("ὭὥὠὦὧὯὣὢὦὬὮ", BindingFlags.NonPublic | BindingFlags.Instance);
+        var manager = gamfs.Singleton<RawDataManager>.ὮὢὬὢὡὠὯὠὬὥὧ;
+        if (dbField == null) dbField = typeof(RawDataManager).GetField("ὢὤὥὥὥὥὦὯὢὪὠ", BindingFlags.NonPublic | BindingFlags.Instance);
         var dict = dbField == null ? null : dbField.GetValue(manager) as System.Collections.IDictionary;
         if (dict == null) return "读不到游戏的库连接表";
         bool hadKey = dict.Contains(name);
         try
         {
-            ὪὩὦὬὦὭὯὫὥὦὭ.ὣὪὫὩὦὮὠὭὪὩὯ(packId, null);   // 游戏进卡带时的「库没开就打开」（同步）
+            ὨὬὤὠὨὮὢὢὣὭὫ.ὣὠὨὢὣὨὪὥὡὡὠ(packId, null);   // 游戏进卡带时的「库没开就打开」（同步）
             if (!PackLoaded(packId)) return "游戏没打开这张卡带的库";
             read();
             return "";
@@ -388,7 +388,7 @@ static class TradeData
     // 进了大厅 / 野外、公共库开着才采集（标题界面、加载中整段不跑）
     internal static bool GameReady()
     {
-        try { return GameFieldManager.ὯὥὣὭὮὡὯὠὨὭὦ != null && DbLoaded("common"); }
+        try { return GameFieldManager.ὮὢὬὢὡὠὯὠὬὥὧ != null && DbLoaded("common"); }
         catch { return false; }
     }
 
@@ -416,11 +416,11 @@ static class TradeData
         var packNames = new Dictionary<int, string>();
         try
         {
-            foreach (var pack in ὤὪὬὫὩὤὬὮὦὧὠ.ὫὫὭὥὧὢὧὫὩὭὫ)
+            foreach (var pack in ὥὫὥὧὣὮὭὠὤὢὮ.ὥὩὭὥὫὫὧὭὩὢὮ)
             {
                 if (pack == null || packNames.ContainsKey(pack.Id)) continue;
                 string tag = "";
-                try { tag = ὯὦὢὠὮὩὥὩὪὭὭ.ὠὡὨὧὫὢὤὯὨὦὡ(pack) ?? ""; } catch { }
+                try { tag = ὧὡὫὨὠὠὩὡὩὠὤ.ὧὬὣὤὪὪὭὮὤὩὭ(pack) ?? ""; } catch { }
                 packNames[pack.Id] = Text(pack.PackNameTextId);
                 packs[pack.Id] = new { id = pack.Id, name = packNames[pack.Id], tag, type = pack.PackType, number = pack.PackDisplayNumber, hide = pack.PackHide, shopMap = pack.ShopMapId };
             }
@@ -434,10 +434,10 @@ static class TradeData
         var listed = PriceListShops(shops, errors);
         boughtShops = shops.Keys.ToArray();
         var cachedShops = new HashSet<int>();
-        foreach (int id in boughtShops) try { if (ὠὭὪὣὠὣὭὭὭὨὭ.ὤὮὡὠὣὪὫὡὪὪὦ(id) != null) cachedShops.Add(id); } catch { }
+        foreach (int id in boughtShops) try { if (ὠὤὥὨὨὯὧὡὦὢὪ.ὯὡὭὩὫὭὡὧὤὠὨ(id) != null) cachedShops.Add(id); } catch { }
         var shopOut = shops.Values.OrderBy(shop => shop.Id).Select(shop => {
             ShopDBInfo cache = null;
-            try { cache = ὠὭὪὣὠὣὭὭὭὨὭ.ὤὮὡὠὣὪὫὡὪὪὦ(shop.Id); } catch { }
+            try { cache = ὠὤὥὨὨὯὧὡὦὢὪ.ὯὡὭὩὫὭὡὧὤὠὨ(shop.Id); } catch { }
             string pack;
             packNames.TryGetValue(shop.PackId, out pack);
             return (object)new { id = shop.Id, packId = shop.PackId, pack = pack ?? "", npc = Text(shop.NpcLocalTextId), map = Text(shop.MapNameTextId), shopType = shop.ShopType,
@@ -474,7 +474,7 @@ static class TradeData
         var productOut = new List<object>();
         try
         {
-            var favorites = ὠὭὪὣὠὣὭὭὭὨὭ.ὯὯὮὭὪὠὩὠὪὣὨ() ?? new Dictionary<int, HashSet<int>>();
+            var favorites = ὠὤὥὨὨὯὧὡὦὢὪ.ὠὫὫὠὦὤὫὢὢὡὣ() ?? new Dictionary<int, HashSet<int>>();
             var boughtLogDay = BoughtToday();
             foreach (var row in Products().Values.Where(r => shops.ContainsKey(r.GroupId)).OrderBy(r => r.GroupId).ThenBy(r => r.Id))
             {
@@ -585,7 +585,7 @@ static class TradeData
         var favoriteOut = new List<object>();
         try
         {
-            var favorites = ὠὭὪὣὠὣὭὭὭὨὭ.ὯὯὮὭὪὠὩὠὪὣὨ();
+            var favorites = ὠὤὥὨὨὯὧὡὦὢὪ.ὠὫὫὠὦὤὫὢὢὡὣ();
             if (favorites != null) foreach (var pair in favorites.OrderBy(p => p.Key)) favoriteOut.Add(new { shop = pair.Key, products = pair.Value == null ? new int[0] : pair.Value.OrderBy(x => x).ToArray() });
         }
         catch (Exception error) { errors.Add("收藏读取失败：" + error.Message); }
@@ -608,7 +608,7 @@ static class TradeData
     {
         try
         {
-            var list = ὮὤὥὭὫὮὨὢὥὨὡ.ὤὤὫὧὪὭὢὧὧὡὠ;
+            var list = ὦὤὯὣὩὫὭὯὨὩὧ.ὮὫὤὢὣὧὪὪὧὢὥ;
             return list == null || list.Count == 0 ? (bool?)null : list.Contains(recipeId);
         }
         catch { return null; }
@@ -620,8 +620,8 @@ static class TradeData
         var result = new Dictionary<int, object>();
         try
         {
-            int need = ὭὢὣὮὣὬὠὧὠὠὮ.ὯὢὯὩὪὭὬὣὧὥὡ.CafeteriaNoteConditionValue;
-            bool loaded = ὧὪὩὢὯὧὯὢὣὨὥ.ὥὣὫὡὬὬὫὡὤὩὢ != null;
+            int need = ὬὡὦὧὪὨὣὯὤὮὥ.ὤὫὠὬὨὡὥὤὯὩὡ.CafeteriaNoteConditionValue;
+            bool loaded = ὩὢὦὡὠὪὭὯὠὯὩ.ὡὪὫὬὭὫὥὩὢὤὩ != null;
             var costumes = Table<CostumeTable>("CostumeTable", r => r.Id);
             foreach (var row in Rows<CafeteriaCostumeTable>("CafeteriaCostumeTable"))
             {
@@ -630,8 +630,8 @@ static class TradeData
                 costumes.TryGetValue(row.CostumeId, out costume);
                 int have = 0;
                 bool full, got = false;
-                if (loaded) ὧὪὩὢὯὧὯὢὣὨὥ.ὣὨὦὪὣὡὫὩὪὫὩ(row.CostumeId, out have, out full, out got);
-                result[row.RewardId] = new { costumeId = row.CostumeId, who = costume == null ? "" : ὠὤὫὠὪὢὭὢὯὫὬ.ὥὨὨὠὢὯὬὧὡὮὩ(costume.UseUniqueCharId) == null ? "" : Text(ὠὤὫὠὪὢὭὢὯὫὬ.ὥὨὨὠὢὯὬὧὡὮὩ(costume.UseUniqueCharId).CharNameTextId),
+                if (loaded) ὩὢὦὡὠὪὭὯὠὯὩ.ὯὡὫὥὧὨὦὥὦὮὣ(row.CostumeId, out have, out full, out got);
+                result[row.RewardId] = new { costumeId = row.CostumeId, who = costume == null ? "" : ὡὡὠὠὤὡὧὭὧὨὮ.ὧὤὤὠὭὡὬὨὮὥὣ(costume.UseUniqueCharId) == null ? "" : Text(ὡὡὠὠὤὡὧὭὧὨὮ.ὧὤὤὠὭὡὬὨὮὥὣ(costume.UseUniqueCharId).CharNameTextId),
                     costume = costume == null ? "" : Text(costume.CostumeNameTextId), have = loaded ? have : -1, need, got };
             }
         }
@@ -648,16 +648,16 @@ static class TradeData
         string first = "";
         try
         {
-            foreach (var row in gamfs.Singleton<RawDataManager>.ὯὥὣὭὮὡὯὠὨὭὦ.GetSaleMarketItemList().Take(20))
+            foreach (var row in gamfs.Singleton<RawDataManager>.ὮὢὬὢὡὠὯὠὬὥὧ.GetSaleMarketItemList().Take(20))
             {
                 int shop = shops[total % shops.Length];
-                var sellRow = new SellItemTable { Id = row.ὮὯὣὨὬὮὣὨὮὭὩ, ElementType = row.ὯὭὡὨὪὨὣὥὨὪὤ, ElementId = row.ὢὨὠὯὪὨὯὣὧὫὦ, PremiumRate = row.ὮὬὨὩὥὤὮὤὡὧὨ,
-                    DiscountRate = row.ὢὪὩὦὫὤὯὬὨὮὮ, PremiumPriceType = row.ὠὠὭὧὧὩὮὭὥὠὬ, HighPremiumRate = row.ὧὨὬὯὥὯὬὫὦὣὨ, HighPremiumDay = row.ὣὥὦὥὧὬὮὡὯὯὣ, HighPremiumshopId = row.ὧὫὬὣὠὡὪὮὤὤὤ };
+                var sellRow = new SellItemTable { Id = row.ὦὬὫὠὩὦὯὠὦὢὫ, ElementType = row.ὢὮὣὠὮὨὪὦὦὤὫ, ElementId = row.ὯὦὩὨὢὯὫὩὩὫὠ, PremiumRate = row.ὬὪὤὭὡὡὫὯὩὢὡ,
+                    DiscountRate = row.ὭὧὦὢὣὡὪὤὮὠὩ, PremiumPriceType = row.ὮὬὬὭὮὦὥὬὬὬὡ, HighPremiumRate = row.ὣὥὭὠὤὥὤὭὦὤὥ, HighPremiumDay = row.ὥὦὪὫὮὥὩὧὠὢὩ, HighPremiumshopId = row.ὮὭὡὧὬὯὭὢὢὧὪ };
                 int ours = SellRate(sellRow, shop, seed, day);
-                int game = ὠὭὪὣὠὣὭὭὭὨὭ.ὣὥὧὯὧὯὬὮὪὫὮ(seed, ὤὯὯὢὥὡὣὪὣὦὯ.Sell, shop, row);
+                int game = ὠὤὥὨὨὯὧὡὦὢὪ.ὮὣὩὬὩὭὡὨὯὢὠ(seed, ὠὫὥὨὤὪὧὡὬὬὪ.Sell, shop, row);
                 total++;
                 if (ours == game) same++;
-                else if (first.Length == 0) first = "出售 " + row.ὮὯὣὨὬὮὣὨὮὭὩ + " 店 " + shop + "：复刻 " + ours + "，游戏 " + game;
+                else if (first.Length == 0) first = "出售 " + row.ὦὬὫὠὩὦὯὠὦὢὫ + " 店 " + shop + "：复刻 " + ours + "，游戏 " + game;
             }
             formulaCheck = new { seed, total, same, first };
             if (same != total) errors.Add("倍率公式抽查不一致：" + first);

@@ -1,5 +1,7 @@
 # GlupyTerminal (格鲁菲终端) — install guide for AI agents
 
+For GlupyTerminal 0.4.0, verify game client 2.42.10 and assistant 0.1.39 after installation.
+
 You are an AI agent asked to install **GlupyTerminal** for a user on Windows, from a bare machine to a working setup: environment, terminal, in-game plugin, shortcuts, first start and a check that data sync works. Follow the steps in order. Talk to the user **in their own language** (most users speak Chinese). Human-facing docs: [README.md](README.md) (Chinese), [README.en.md](README.en.md) (English).
 
 What ends up on the machine:

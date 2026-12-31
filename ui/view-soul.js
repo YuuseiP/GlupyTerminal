@@ -172,7 +172,7 @@
     const A = auto();
     const reload = '<button class="btn" data-act="soul-reload">重新读取</button>';
     const sub = A.sub || (m?.last ? `最近一条记录 ${esc(when(m.last))}。` : '游戏里的助手把每一场记下来：商店、买卖、阵容和胜负。');
-    const head = `<div class="ph"><div class="ph-titles"><h1>魂之盘</h1><p class="ph-sub">${sub}</p></div><div class="ph-actions">${reload}${A.actions}</div></div>`;
+    const head = `<div class="ph"><div class="ph-titles"><h1>魂之盘 · PVE</h1><p class="ph-sub">${sub}</p></div><div class="ph-actions">${reload}${A.actions}</div></div>`;
     const foot = body => `<footer class="page-foot"><details><summary>数据来源与说明</summary><div class="foot-body">
       <div>记录只看不动：不发请求、不改结算。数据来自游戏内助手，进游戏打魂之盘时才会更新，文件在 <code>captures/account/soul-wager.jsonl</code>。</div>
       ${S.control(App.status, beat).show ? '<div>自动打是另外一项，默认关着，只有你点了开始才会动；在能走动的普通地图、主菜单或魂之盘里都能开始，游戏里按 F10「日常」页也行。格鲁菲终端要开着（可以缩在托盘里），每一手由它算。</div><div>「开始自动打」按顺序打当前赛季还没通关的大关，命用完或追不上就放弃这一局重开；你手动打到一半的局不会动，会先问你接着打还是放弃。买卖、强化、刷新只花这一局里发的魂之盘金币，不动账号里的货币、体力和装备；战斗由游戏真实打完。服务器拒绝、金币对不上、弹窗或有人手动点过都会停手，不重试。每一步写在 <code>captures/account/soul-auto.log</code>。</div>' : ''}

@@ -1,5 +1,7 @@
 # 第三方声明 / Third-Party Notices
 
+适用版本 / Applies to GlupyTerminal 0.4.0
+
 本项目自己的源代码按 [MIT 许可证](LICENSE) 发布。下面列出的第三方组件、数据和内容**不属于**本项目作者，也**不受** MIT 许可覆盖，各自遵循其权利人的条款。
 
 The project's own source code is released under the [MIT License](LICENSE). The third-party components, data and content listed below are **not** owned by the project author and are **not** covered by the MIT License; each remains under its owner's terms.

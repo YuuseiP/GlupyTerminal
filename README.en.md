@@ -38,10 +38,10 @@ The name comes from Glupy (格鲁菲), as in the in-game Glupy Diner.
 | Daily (日常) | Toggles, order and options for the one-click daily routine (PvP modes use free tickets only), plus today's report (results and logs kept for 7 days) |
 | Teams (配队) | Picks team setups from community guides (judged by SP / CD), one-click gear for a setup, turn-by-turn tactics guide, PvP attack / defense / gear |
 | Growth (养成) | One-click upgrade / refine / dismantle lists (dismantling is confirmed again in game), lock suggestions, sub-stat rerolls |
-| Book of Doom (末日之书) | Gear sets with one-click equip, crafting list (can sync to the F10 assistant to craft), lineup suggestions |
+| Book of Doom (末日之书) | Gear sets with one-click equip, lineup suggestions |
 | Trade runs (跑商, in testing) | Sell-day calendar, what to sell today, dish profits, recipes, today's income; automated trade runs (haggle and buy ingredients, absorb, cook, sell, steal) and map runs. Mostly off by default, see [Trade and map runs](#trade-and-map-runs-in-testing) |
 | Soul Wager (魂之盘) | Auto play: clears the current season's remaining gates in order, plays one chosen gate, or replays the whole season, including shopping, upgrades, placement and starting battles; off by default and only runs after you press start, see [Soul Wager auto play](#soul-wager-auto-play). Battle log: result, remaining HP and shop statistics of every battle (the ones you play yourself too) |
-| Gear analysis (装备分析) | Scores gear against the community wiki's "graduation" panels |
+| Gear analysis (装备分析) | Scores gear against the community wiki's "graduation" panels. Open 装备制作 to craft from a list or selected recipes, set quality and quantity targets, and sync with F10 |
 | Costumes (服装) | Upgrade levels: each costume's SP / CD per level, cost-cut levels and potential, with your current +N from the game snapshot next to the wiki's recommended minimum / graduation level; pull plan: how many copies are still missing, ordered by the wiki's pull tags and tiers; C settings: mark which costumes count as damage dealers, team and gear logic follow it |
 | Collection / Pull history | Collection progress, filling gear collection gaps (missing gear that can be crafted is synced to the F10 assistant, which stops once collected); rainbow-pull timeline and current banner analysis |
 | Mod settings (MOD 设置) | Edits BepInEx plugin configs with Chinese labels (applied on next game start) |

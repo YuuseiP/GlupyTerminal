@@ -90,8 +90,8 @@ public sealed partial class GearAssistant
                     if (!gameReady) { TestSay("不在游戏里，不弹断线窗"); return; }
                     TestSay("直接弹出断线窗");
                     typeof(BDNetwork.NetworkManager).GetMethods(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-                        .First(m => m.GetParameters().Length == 3 && m.GetParameters()[0].ParameterType == typeof(ὪὠὩὢὨὨὧὬὭὪὯ) && m.GetParameters()[2].ParameterType == typeof(bool))
-                        .Invoke(ὥὠὧὣὧὬὮὢὨὢὭ.ὪὪὭὪὪὭὨὫὬὨὮ, new object[] { ὪὠὩὢὨὨὧὬὭὪὯ.SESSION_DST, ὢὦὢὥὣὭὤὩὯὬὨ.ὭὭὨὢὩὤὩὭὮὯὨ((int)ὪὠὩὢὨὨὧὬὭὪὯ.SESSION_DST), true });
+                        .First(m => m.GetParameters().Length == 3 && m.GetParameters()[0].ParameterType == typeof(ὨὬὬὯὠὯὬὪὦὬὢ) && m.GetParameters()[2].ParameterType == typeof(bool))
+                        .Invoke(ὩὧὮὭὫὧὤὮὯὠὯ.ὢὪὣὫὦὧὪὢὧὤὯ, new object[] { ὨὬὬὯὠὯὬὪὦὬὢ.SESSION_DST, ὧὩὯὫὢὡὡὤὭὢὦ.ὪὤὦὨὬὤὤὯὢὩὥ((int)ὨὬὬὯὠὯὬὪὦὬὢ.SESSION_DST), true });
                     return;
                 case "restore": TestRestore("测试命令"); return;
                 case "back":
@@ -107,19 +107,19 @@ public sealed partial class GearAssistant
                     return;
                 case "cancel":
                     TestSay("弹出有「取消」的确认窗");
-                    ὫὨὨὣὠὥὢὠὪὮὣ.ὥὢὠὠὨὨὡὭὪὧὧ("测试：要继续吗？", "测试", "", pressed, true, MessagePopupUI.ὣὢὩὫὩὯὠὡὮὪὮ.OK_CANCEL);
+                    ὬὮὣὮὧὩὧὯὠὬὪ.ὣὪὭὯὥὥὯὯὢὥὤ("测试：要继续吗？", "测试", "", pressed, true, MessagePopupUI.ὥὣὩὩὠὠὧὬὫὡὯ.OK_CANCEL);
                     return;
                 case "price":
                     TestSay("弹出标着钻石价格的确认窗（按钮不连任何购买）");
-                    ὫὨὨὣὠὥὢὠὪὮὣ.ὥὢὠὠὨὨὡὭὪὧὧ("测试：要花钻石吗？", ὬὢὩὮὠὫὨὨὦὦὥ.Cash, 100, "测试", "", pressed, true);
+                    ὬὮὣὮὧὩὧὯὠὬὪ.ὣὪὭὯὥὥὯὯὢὥὤ("测试：要花钻石吗？", ὤὡὯὡὢὦὤὤὤὨὢ.Cash, 100, "测试", "", pressed, true);
                     return;
                 case "tip":
                     TestSay("弹出只有「确定」的提示");
-                    ὫὨὨὣὠὥὢὠὪὮὣ.ὧὣὮὦὤὦὦὭὩὠὯ("测试：只是提示一声。", "测试", "", null, true, null);
+                    ὬὮὣὮὧὩὧὯὠὬὪ.ὧὭὠὨὢὨὥὬὭὭὫ("测试：只是提示一声。", "测试", "", null, true, null);
                     return;
                 case "act":
                     TestSay("弹出只有「确定」、按下去还有后续的通知");
-                    ὫὨὨὣὠὥὢὠὪὮὣ.ὧὣὮὦὤὦὦὭὩὠὯ("测试：按下去游戏会做别的事。", "测试", "", pressed, true, null);
+                    ὬὮὣὮὧὩὧὯὠὬὪ.ὧὭὠὨὢὨὥὬὭὭὫ("测试：按下去游戏会做别的事。", "测试", "", pressed, true, null);
                     return;
                 default: TestSay("不认识的动作 " + what); return;
             }

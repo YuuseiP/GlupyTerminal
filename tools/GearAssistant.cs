@@ -20,9 +20,9 @@ using UnityEngine.EventSystems;
 // 窗口（「格鲁菲终端」F10 面板）：分标签、按场景自动切页、深色主题，见 AssistantUI.cs；本文件只放各功能区块的内容。
 public sealed partial class GearAssistant : MonoBehaviour
 {
-    const string GearMgr = "ὬὪὤὧὪὩὣὪὨὬὮ";
-    const string GearData = "ὭὭὡὥὠὭὬὥὫὪὥ";
-    const string AccountMgr = "ὪὮὣὫὮὮὣὩὥὯὠ";
+    const string GearMgr = "ὩὣὭὫὥὧὠὡὧὮὧ";
+    const string GearData = "ὠὦὣὭὧὯὦὮὭὩὣ";
+    const string AccountMgr = "ὡὦὥὮὣὦὦὢὥὠὣ";
     static readonly string[] SlotNames = { "武器", "盔甲", "头盔", "饰品", "手部" };
     const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
 
@@ -81,13 +81,13 @@ public sealed partial class GearAssistant : MonoBehaviour
 
     // 末日之书一键穿戴（规划器「装备 → 末日之书」同步的 doom-plan.json）
     // 末日之书的装备和外面的配装互相独立：客户端缓存在 DoomMgr 的静态字典里（进过一次末日之书界面才有），
-    // 每个角色固定 5 条，第 i 条的 EquipType = i，装备按装备表里的类型放进对应那条（游戏 ὢὢὡὦὨὪὯὫὣὨὨ 的格式）。
+    // 每个角色固定 5 条，第 i 条的 EquipType = i，装备按装备表里的类型放进对应那条（游戏 ὯὯὩὩὭὤὤὧὬὨὨ 的格式）。
     // 保存走游戏自己的 TotalWarEquipSave（游戏在装备界面批量清除时也用它，整份字典分批发）。
     // 2026-12-01 第一次实机：第一批就被服务器拒收（QUERY_ERROR），游戏随即断线回标题。所以现在：
     // 每人都按游戏格式重建、清掉背包里已不存在的装备，整体核对通过才发；第一批只发 1 人试探；每批内容写日志；
     // 全部成功后像游戏一样把结果提交回原始列表（否则重开末日界面会显示旧状态）
     // 助手 0.2.3：发完（或中途停下）后用游戏的 TotalWarDeckInfoRequest 向服务器回读、逐人逐格核对，对上了面板才说「穿好了」（GearVerify.cs）
-    const string DoomMgr = "ὭὭὣὬὯὯὯὫὠὪὨ";
+    const string DoomMgr = "ὧὠὢὥὫὡὢὡὮὯὨ";
     string doomPath;
     DateTime doomStamp;
     JObject doomPlan;
@@ -126,9 +126,9 @@ public sealed partial class GearAssistant : MonoBehaviour
         {
             var harmony = new Harmony("local.browndust.gearassist");
             var mgr = AccountSnapshot.Client.GetType(GearMgr, true);
-            var request = mgr.GetMethods(Any).Single(m => m.Name == "ὦὬὫὮὫὩὭὠὫὠὣ" && m.GetParameters().Length == 5);
-            var response = mgr.GetMethod("ὩὣὢὢὠὩὭὧὠὣὨ", Any, null, new[] { typeof(byte[]), typeof(int), typeof(int) }, null);
-            var confirm = mgr.GetMethods(Any).Single(m => m.Name == "ὢὬὭὣὨὦὡὭὮὥὥ" && m.GetParameters().Length == 2);
+            var request = mgr.GetMethods(Any).Single(m => m.Name == "ὥὪὤὥὡὥὪὡὩὪὦ" && m.GetParameters().Length == 5);
+            var response = mgr.GetMethod("ὧὡὦὬὮὭὫὮὫὦὩ", Any, null, new[] { typeof(byte[]), typeof(int), typeof(int) }, null);
+            var confirm = mgr.GetMethods(Any).Single(m => m.Name == "ὮὧὣὥὥὩὡὣὥὭὢ" && m.GetParameters().Length == 2);
             harmony.Patch(request, new HarmonyMethod(typeof(GearAssistant).GetMethod("OnRerollRequest", Any)));
             harmony.Patch(response, null, new HarmonyMethod(typeof(GearAssistant).GetMethod("OnRerollResponse", Any)));
             harmony.Patch(confirm, new HarmonyMethod(typeof(GearAssistant).GetMethod("OnRerollConfirm", Any)));
@@ -223,7 +223,7 @@ public sealed partial class GearAssistant : MonoBehaviour
     // ---------- 客户端数据 ----------
     static EquipDBInfo[] AllGear()
     {
-        return (EquipDBInfo[])AccountSnapshot.Prop(GearMgr, "ὯὩὧὩὢὬὬὣὫὬὤ") ?? new EquipDBInfo[0];
+        return (EquipDBInfo[])AccountSnapshot.Prop(GearMgr, "ὭὨὣὡὮὯὧὣὫὧὦ") ?? new EquipDBInfo[0];
     }
 
     static EquipDBInfo FindEquip(long index)
@@ -237,7 +237,7 @@ public sealed partial class GearAssistant : MonoBehaviour
     {
         int slot;
         if (slotCache.TryGetValue(item.BaseInfo.Id, out slot)) return slot;
-        var table = (EquipmentTable)AccountSnapshot.Call(GearData, "ὮὯὣὤὥὧὧὡὩὣὮ", item.BaseInfo.Id);
+        var table = (EquipmentTable)AccountSnapshot.Call(GearData, "ὤὬὬὨὧὨὦὯὣὦὫ", item.BaseInfo.Id);
         slot = table == null ? -1 : table.SlotType;
         slotCache[item.BaseInfo.Id] = slot;
         return slot;
@@ -247,7 +247,7 @@ public sealed partial class GearAssistant : MonoBehaviour
     {
         try
         {
-            var table = (EquipmentTable)AccountSnapshot.Call(GearData, "ὮὯὣὤὥὧὧὡὩὣὮ", item.BaseInfo.Id);
+            var table = (EquipmentTable)AccountSnapshot.Call(GearData, "ὤὬὬὨὧὨὦὯὣὦὫ", item.BaseInfo.Id);
             return AccountSnapshot.Label(table.ItemNameTextId);
         }
         catch { return "#" + item.BaseInfo.Id; }
@@ -255,7 +255,7 @@ public sealed partial class GearAssistant : MonoBehaviour
 
     static Dictionary<long, CharDBInfo> Roster()
     {
-        return (Dictionary<long, CharDBInfo>)AccountSnapshot.Client.GetType(AccountMgr).GetField("ὢὠὫὠὥὣὩὡὨὮὦ", Any).GetValue(null);
+        return (Dictionary<long, CharDBInfo>)AccountSnapshot.Client.GetType(AccountMgr).GetField("ὯὢὧὭὠὮὭὨὩὯὪ", Any).GetValue(null);
     }
 
     static string CharName(long index)
@@ -264,7 +264,7 @@ public sealed partial class GearAssistant : MonoBehaviour
         {
             CharDBInfo character;
             if (!Roster().TryGetValue(index, out character)) return "#" + index;
-            var table = (CharTable)AccountSnapshot.Call("ὠὤὫὠὪὢὭὢὯὫὬ", "ὦὬὣὢὤὥὯὣὬὦὪ", character.Id);
+            var table = (CharTable)AccountSnapshot.Call("ὡὡὠὠὤὡὧὭὧὨὮ", "ὮὢὬὩὩὡὭὮὥὢὫ", character.Id);
             return AccountSnapshot.Label(table.CharNameTextId);
         }
         catch { return "#" + index; }
@@ -321,10 +321,10 @@ public sealed partial class GearAssistant : MonoBehaviour
         if (dbProbeBroken) return true;
         try
         {
-            if (!gamfs.Singleton<RawDataManager>.ὪὡὩὨὪὠὬὬὮὪὣ) return false;
-            var manager = gamfs.Singleton<RawDataManager>.ὯὥὣὭὮὡὯὠὨὭὦ;
+            if (!gamfs.Singleton<RawDataManager>.ὤὯὡὡὤὠὪὬὭὯὭ) return false;
+            var manager = gamfs.Singleton<RawDataManager>.ὮὢὬὢὡὠὯὠὬὥὧ;
             if (manager == null) return false;
-            if (dbTableField == null) dbTableField = typeof(RawDataManager).GetField("ὭὥὠὦὧὯὣὢὦὬὮ", BindingFlags.NonPublic | BindingFlags.Instance);
+            if (dbTableField == null) dbTableField = typeof(RawDataManager).GetField("ὢὤὥὥὥὥὦὯὢὪὠ", BindingFlags.NonPublic | BindingFlags.Instance);
             var map = dbTableField == null ? null : dbTableField.GetValue(manager) as System.Collections.IDictionary;
             if (map == null) { dbProbeBroken = true; return true; }
             return map.Contains("common") && map["common"] != null;
@@ -336,7 +336,7 @@ public sealed partial class GearAssistant : MonoBehaviour
     // 定时自己跑的功能要先过这一关：登录前去查账号数据，游戏会弹 Data not found 错误窗（不是异常，try/catch 拦不住）
     static bool LoggedIn()
     {
-        try { var user = ὪὮὣὫὮὮὣὩὥὯὠ.ὪὨὪὩὮὨὧὮὩὦὧ; return user != null && user.OwnerIndex > 0; }
+        try { var user = ὡὦὥὮὣὦὦὢὥὠὣ.ὮὨὤὩὫὩὨὤὡὥὮ; return user != null && user.OwnerIndex > 0; }
         catch { return false; }
     }
 
@@ -576,10 +576,10 @@ public sealed partial class GearAssistant : MonoBehaviour
     TeamManageUI FindTeamUI()
     {
         TeamManageUI ui = null;
-        try { ui = ὫὨὨὣὠὥὢὠὪὮὣ.ὦὭὪὪὢὨὠὩὢὬὥ<TeamManageUI>(); } catch (Exception error) { log.LogWarning("界面管理器查找失败：" + error.Message); }
+        try { ui = ὬὮὣὮὧὩὧὯὠὬὪ.ὬὬὮὤὩὣὬὬὧὬὥ<TeamManageUI>(); } catch (Exception error) { log.LogWarning("界面管理器查找失败：" + error.Message); }
         if (ui == null || !ui.gameObject.activeInHierarchy) ui = UnityEngine.Object.FindObjectOfType<TeamManageUI>();
         bool found = ui != null && ui.gameObject.activeInHierarchy;
-        if (found != loggedTeamUI) { loggedTeamUI = found; log.LogInfo(found ? "检测到编辑队伍界面（编辑模式：" + ui.ὠὬὫὬὢὡὧὡὭὦὥ + "）" : "编辑队伍界面已关闭"); }
+        if (found != loggedTeamUI) { loggedTeamUI = found; log.LogInfo(found ? "检测到编辑队伍界面（编辑模式：" + ui.ὡὠὪὡὣὯὦὣὥὭὦ + "）" : "编辑队伍界面已关闭"); }
         return found ? ui : null;
     }
 
@@ -589,7 +589,7 @@ public sealed partial class GearAssistant : MonoBehaviour
     {
         guildUI = FindGuildUI();
         teamUI = guildUI != null ? null : FindTeamUI();
-        teamEditing = guildUI != null ? guildUI.ὨὤὡὩὣὨὤὡὦὡὦ : teamUI != null && teamUI.ὠὬὫὬὢὡὧὡὭὦὥ;
+        teamEditing = guildUI != null ? guildUI.ὣὣὣὯὧὪὥὭὭὨὩ : teamUI != null && teamUI.ὡὠὪὡὣὯὦὣὥὭὦ;
     }
 
     JArray Lineups() { return plan == null ? new JArray() : (plan["lineups"] as JArray ?? new JArray()); }
@@ -617,7 +617,7 @@ public sealed partial class GearAssistant : MonoBehaviour
 
     static List<long> Members(TeamManageDeck deck)
     {
-        return deck.ὫὨὮὮὢὪὦὪὥὦὯ.Where(index => index > 0).ToList();
+        return deck.ὤὧὥὥὡὫὭὬὥὧὮ.Where(index => index > 0).ToList();
     }
 
     static string Names(IEnumerable<long> list)
@@ -628,16 +628,16 @@ public sealed partial class GearAssistant : MonoBehaviour
 
     int LineupDiff(TeamManageUI ui, List<string> lines)
     {
-        var decks = ui.ὩὢὣὮὭὤὯὩὠὦὤ;
+        var decks = ui.ὪὫὦὦὦὤὬὠὮὬὣ;
         int changes = 0;
         foreach (var pair in PlannedLineups(lines).OrderBy(entry => entry.Key))
         {
             if (pair.Key < 1 || pair.Key > decks.Length) { lines.Add("队伍 " + pair.Key + "：游戏里没有这一队，跳过"); continue; }
             var deck = decks[pair.Key - 1];
-            if (!deck.ὭὧὢὬὡὦὫὡὩὩὤ) { lines.Add("队伍 " + pair.Key + "：未开放，跳过"); continue; }
+            if (!deck.ὧὯὣὥὢὯὦὬὡὦὫ) { lines.Add("队伍 " + pair.Key + "：未开放，跳过"); continue; }
             var now = Members(deck);
             int diff = pair.Value.Count(who => !now.Contains(who)) + now.Count(who => !pair.Value.Contains(who));
-            if (pair.Value.Count > deck.ὠὢὪὩὡὮὦὦὫὩὧ.Length) lines.Add("队伍 " + pair.Key + "：计划 " + pair.Value.Count + " 人，超过 " + deck.ὠὢὪὩὡὮὦὦὫὩὧ.Length + " 个栏位，多出的放不进");
+            if (pair.Value.Count > deck.ὬὤὥὠὨὨὯὤὬὥὭ.Length) lines.Add("队伍 " + pair.Key + "：计划 " + pair.Value.Count + " 人，超过 " + deck.ὬὤὥὠὨὨὯὤὬὥὭ.Length + " 个栏位，多出的放不进");
             foreach (long who in pair.Value.Where(who => ui.IsBannedCostume(who) || ui.IsBurstBannedCostume(who))) lines.Add(CharName(who) + "：当前服装在本模式被禁用，放入后游戏可能不允许保存");
             if (diff == 0) { lines.Add("队伍 " + pair.Key + "：已与计划一致"); continue; }
             changes += diff;
@@ -654,15 +654,15 @@ public sealed partial class GearAssistant : MonoBehaviour
             if (guild != null) { ApplyGuildLineup(guild); return; }
             var ui = FindTeamUI();
             if (ui == null) { lineupStatus = "没有找到「编辑队伍」或公会战「角色编队」界面"; return; }
-            if (!ui.ὠὬὫὬὢὡὧὡὭὦὥ) { lineupStatus = "请先在游戏里进入队伍编辑模式（出现「恢复 / 取消 / 确认」按钮时）再点"; return; }
-            var decks = ui.ὩὢὣὮὭὤὯὩὠὦὤ;
+            if (!ui.ὡὠὪὡὣὯὦὣὥὭὦ) { lineupStatus = "请先在游戏里进入队伍编辑模式（出现「恢复 / 取消 / 确认」按钮时）再点"; return; }
+            var decks = ui.ὪὫὦὦὦὤὬὠὮὬὣ;
             var planned = PlannedLineups(null);
             var target = new Dictionary<long, int>();
             foreach (var pair in planned) foreach (long who in pair.Value) target[who] = pair.Key;
             // 第一步：移出不在本队计划里的人，以及要调去别队的人；没有计划的队只让出被计划占用的角色
             for (int i = 0; i < decks.Length; i++)
             {
-                if (!decks[i].ὭὧὢὬὡὦὫὡὩὩὤ) continue;
+                if (!decks[i].ὧὯὣὥὢὯὦὬὡὦὫ) continue;
                 int team = i + 1;
                 foreach (long who in Members(decks[i]))
                 {
@@ -676,7 +676,7 @@ public sealed partial class GearAssistant : MonoBehaviour
             int added = 0, failed = 0;
             foreach (var pair in planned.OrderBy(entry => entry.Key))
             {
-                if (pair.Key < 1 || pair.Key > decks.Length || !decks[pair.Key - 1].ὭὧὢὬὡὦὫὡὩὩὤ) continue;
+                if (pair.Key < 1 || pair.Key > decks.Length || !decks[pair.Key - 1].ὧὯὣὥὢὯὦὬὡὦὫ) continue;
                 var deck = decks[pair.Key - 1];
                 foreach (long who in pair.Value)
                 {
@@ -684,7 +684,7 @@ public sealed partial class GearAssistant : MonoBehaviour
                     if (!deck.IsExistEmptySlot() || !deck.AddDeck(roster[who])) { failed++; continue; }
                     TeamManageDeck.DeckSlot last = null;
                     int count = 0;
-                    foreach (var slot in deck.ὠὢὪὩὡὮὦὦὫὩὧ) if (slot.charInvenIndex != 0L) { count++; last = slot; }
+                    foreach (var slot in deck.ὬὤὥὠὨὨὯὤὬὥὭ) if (slot.charInvenIndex != 0L) { count++; last = slot; }
                     ui.AddPresetDeck(last, count, pair.Key);
                     added++;
                 }
@@ -701,7 +701,7 @@ public sealed partial class GearAssistant : MonoBehaviour
     }
 
     // ---------- 按计划上阵：公会战「角色编队」（GuildRaidTeamSettingUI） ----------
-    // 公会战只有一支队：自己的角色，加上打首领时最多 2 个支援角色，合计最多 7 人（ὠὩὣὫὨὭὯὦὡὠὧ.ὮὩὮὯὡὬὠὮὡὮὭ），同一角色（UniqueCharId）只能上一个。
+    // 公会战只有一支队：自己的角色，加上打首领时最多 2 个支援角色，合计最多 7 人（ὬὯὪὯὫὭὢὢὠὤὫ.ὯὥὭὥὧὦὥὨὩὥὥ），同一角色（UniqueCharId）只能上一个。
     // 计划阵容按队伍号分，这里取一支（默认计划里第一支有人的队，F10 里可切换）。
     // 放入走界面自己的 OnSelected（和点左下角色列表相同，界面自己挑第一个空格），移出走 OnUnselected（和编辑模式下点队伍格子相同），
     // 都不发包、不保存，由玩家点游戏的「确认」。OnSelected 遇到满员、同一角色、服装被禁用会弹窗或不接受，这里先按同样的条件判断，放不进的写原因。
@@ -711,10 +711,10 @@ public sealed partial class GearAssistant : MonoBehaviour
         // 公会战编队由界面管理器打开（GuildRaidTab_Battle 等），管理器查得到就不再全场景查找，免得每次刷新多扫一遍场景
         GuildRaidTeamSettingUI ui = null;
         bool managerOk = true;
-        try { ui = ὫὨὨὣὠὥὢὠὪὮὣ.ὦὭὪὪὢὨὠὩὢὬὥ<GuildRaidTeamSettingUI>(); } catch { managerOk = false; }
+        try { ui = ὬὮὣὮὧὩὧὯὠὬὪ.ὬὬὮὤὩὣὬὬὧὬὥ<GuildRaidTeamSettingUI>(); } catch { managerOk = false; }
         if (!managerOk) ui = UnityEngine.Object.FindObjectOfType<GuildRaidTeamSettingUI>();
         bool found = ui != null && ui.gameObject.activeInHierarchy;
-        if (found != loggedGuildUI) { loggedGuildUI = found; log.LogInfo(found ? "检测到公会战角色编队界面（编辑模式：" + ui.ὨὤὡὩὣὨὤὡὦὡὦ + "）" : "公会战角色编队界面已关闭"); }
+        if (found != loggedGuildUI) { loggedGuildUI = found; log.LogInfo(found ? "检测到公会战角色编队界面（编辑模式：" + ui.ὣὣὣὯὧὪὥὭὭὨὩ + "）" : "公会战角色编队界面已关闭"); }
         return found ? ui : null;
     }
 
@@ -740,9 +740,9 @@ public sealed partial class GearAssistant : MonoBehaviour
         return teams.Contains(guildPlanTeam) ? guildPlanTeam : teams[0];
     }
 
-    static int GuildUnique(ὤὭὤὦὫὩὡὫὣὥὬ data)
+    static int GuildUnique(ὡὮὩὮὭὨὩὢὡὣὩ data)
     {
-        try { CharTable table = data.ὫὫὦὥὡὫὣὩὩὫὠ(); return table == null ? 0 : table.UniqueCharId; } catch { return 0; }
+        try { CharTable table = data.ὦὭὨὮὢὨὨὨὨὠὫ(); return table == null ? 0 : table.UniqueCharId; } catch { return 0; }
     }
 
     static int UniqueOf(long who)
@@ -751,17 +751,17 @@ public sealed partial class GearAssistant : MonoBehaviour
         {
             CharDBInfo character;
             if (!Roster().TryGetValue(who, out character)) return 0;
-            var table = (CharTable)AccountSnapshot.Call("ὠὤὫὠὪὢὭὢὯὫὬ", "ὦὬὣὢὤὥὯὣὬὦὪ", character.Id);
+            var table = (CharTable)AccountSnapshot.Call("ὡὡὠὠὤὡὧὭὧὨὮ", "ὮὢὬὩὩὡὭὮὥὢὫ", character.Id);
             return table == null ? 0 : table.UniqueCharId;
         }
         catch { return 0; }
     }
 
-    static string GuildName(ὤὭὤὦὫὩὡὫὣὥὬ data)
+    static string GuildName(ὡὮὩὮὭὨὩὢὡὣὩ data)
     {
-        var mine = data as ὢὦὣὯὡὧὥὦὠὫὩ;
-        if (mine != null) return CharName(mine.ὫὤὠὮὮὩὮὥὢὦὫ);
-        try { CharTable table = data.ὫὫὦὥὡὫὣὩὩὫὠ(); return AccountSnapshot.Label(table.CharNameTextId) + "（支援）"; } catch { return "支援角色"; }
+        var mine = data as ὩὯὢὧὪὮὨὭὤὧὯ;
+        if (mine != null) return CharName(mine.ὡὭὬὮὭὩὣὢὢὥὪ);
+        try { CharTable table = data.ὦὭὨὮὢὨὨὨὨὠὫ(); return AccountSnapshot.Label(table.CharNameTextId) + "（支援）"; } catch { return "支援角色"; }
     }
 
     // 公会战首领禁用的服装（和角色列表上的「禁用」标记同一个判断）：当前服装被禁用、又没有可换的服装时，游戏不让选
@@ -770,11 +770,11 @@ public sealed partial class GearAssistant : MonoBehaviour
         replaceable = false;
         try
         {
-            var info = ὠὩὣὫὨὭὯὦὡὠὧ.ὪὥὣὫὣὧὢὭὡὪὪ;
-            HashSet<int> set = info == null ? null : info.ὯὠὭὣὮὫὤὦὣὦὢ;
+            var info = ὬὯὪὯὫὭὢὢὠὤὫ.ὭὮὬὨὫὩὭὥὯὩὠ;
+            HashSet<int> set = info == null ? null : info.ὨὤὬὫὭὬὬὣὣὩὫ;
             if (set == null || set.Count == 0) return false;
             // 这个函数返回值元组，C# 5 接不住，用反射调用再取 Item1 / Item2
-            object result = typeof(ὦὧὬὥὬὢὯὣὦὭὥ).GetMethod("ὭὤὤὪὢὢὯὥὧὦὫ", Any).Invoke(null, new object[] { character, set });
+            object result = typeof(ὤὯὤὣὪὡὫὥὮὨὥ).GetMethod("ὫὦὯὯὬὦὯὪὥὣὡ", Any).Invoke(null, new object[] { character, set });
             bool banned = (bool)result.GetType().GetField("Item1").GetValue(result);
             replaceable = result.GetType().GetField("Item2").GetValue(result) != null;
             return banned;
@@ -786,7 +786,7 @@ public sealed partial class GearAssistant : MonoBehaviour
     {
         public int Team;
         public List<long> Want = new List<long>();
-        public List<ὤὭὤὦὫὩὡὫὣὥὬ> Drop = new List<ὤὭὤὦὫὩὡὫὣὥὬ>();
+        public List<ὡὮὩὮὭὨὩὢὡὣὩ> Drop = new List<ὡὮὩὮὭὨὩὢὡὣὩ>();
         public List<long> Add = new List<long>();
         public List<string> Notes = new List<string>();
     }
@@ -811,21 +811,21 @@ public sealed partial class GearAssistant : MonoBehaviour
             }
         }
         var wantUnique = new HashSet<int>(pick.Want.Select(UniqueOf).Where(id => id != 0));
-        var keep = new List<ὤὭὤὦὫὩὡὫὣὥὬ>();
-        foreach (var data in ui.ὨὭὡὩὩὦὨὠὬὪὡ.ToList())
+        var keep = new List<ὡὮὩὮὭὨὩὢὡὣὩ>();
+        foreach (var data in ui.ὩὬὪὣὣὮὯὣὠὥὯ.ToList())
         {
-            var mine = data as ὢὦὣὯὡὧὥὦὠὫὩ;
-            if (mine != null) { if (pick.Want.Contains(mine.ὫὤὠὮὮὩὮὥὢὦὫ)) keep.Add(data); else pick.Drop.Add(data); continue; }
+            var mine = data as ὩὯὢὧὪὮὨὭὤὧὯ;
+            if (mine != null) { if (pick.Want.Contains(mine.ὡὭὬὮὭὩὣὢὢὥὪ)) keep.Add(data); else pick.Drop.Add(data); continue; }
             int unique = GuildUnique(data);
             if (unique != 0 && wantUnique.Contains(unique)) { pick.Drop.Add(data); pick.Notes.Add(GuildName(data) + "：和计划里的角色是同一人，要移出"); continue; }
             keep.Add(data);
         }
-        pick.Add = pick.Want.Where(who => !keep.Any(data => { var mine = data as ὢὦὣὯὡὧὥὦὠὫὩ; return mine != null && mine.ὫὤὠὮὮὩὮὥὢὦὫ == who; })).ToList();
-        int cap = ὠὩὣὫὨὭὯὦὡὠὧ.ὮὩὮὯὡὬὠὮὡὮὭ();
+        pick.Add = pick.Want.Where(who => !keep.Any(data => { var mine = data as ὩὯὢὧὪὮὨὭὤὧὯ; return mine != null && mine.ὡὭὬὮὭὩὣὢὢὥὪ == who; })).ToList();
+        int cap = ὬὯὪὯὫὭὢὢὠὤὫ.ὯὥὭὥὧὦὥὨὩὥὥ();
         int over = keep.Count + pick.Add.Count - cap;
         for (int i = keep.Count - 1; i >= 0 && over > 0; i--)
         {
-            if (keep[i] is ὢὦὣὯὡὧὥὦὠὫὩ) continue;
+            if (keep[i] is ὩὯὢὧὪὮὨὭὤὧὯ) continue;
             pick.Drop.Add(keep[i]);
             pick.Notes.Add(GuildName(keep[i]) + "：给计划里的角色让出位置（公会战最多 " + cap + " 人）");
             keep.RemoveAt(i);
@@ -855,7 +855,7 @@ public sealed partial class GearAssistant : MonoBehaviour
         lines.Add("公会战只有一支队，用计划队伍 " + pick.Team + (teams.Count > 1 ? "（计划里有 " + teams.Count + " 队，可在上面切换）" : ""));
         lines.AddRange(pick.Notes);
         int changes = pick.Drop.Count + pick.Add.Count;
-        var now = ui.ὨὭὡὩὩὦὨὠὬὪὡ.Select(GuildName).ToArray();
+        var now = ui.ὩὬὪὣὣὮὯὣὠὥὯ.Select(GuildName).ToArray();
         var want = pick.Want.Select(CharName).ToArray();
         if (changes == 0) lines.Add("队伍：已与计划一致");
         else lines.Add("队伍：" + (now.Length == 0 ? "空" : string.Join("、", now)) + " → " + (want.Length == 0 ? "空" : string.Join("、", want)));
@@ -863,27 +863,27 @@ public sealed partial class GearAssistant : MonoBehaviour
     }
 
     // 游戏角色列表里现成的那一项（服装为 0 或就是当前穿的服装，选中时不会触发换装）；列表还没建好就按游戏自己的写法新建一项
-    static ὢὦὣὯὡὧὥὦὠὫὩ GuildCandidate(GuildRaidTeamSettingUI ui, long who, CharDBInfo character)
+    static ὩὯὢὧὪὮὨὭὤὧὯ GuildCandidate(GuildRaidTeamSettingUI ui, long who, CharDBInfo character)
     {
         try
         {
-            var field = typeof(GuildRaidTeamSettingUI).GetField("ὢὯὯὨὢὨὪὩὧὥὣ", BindingFlags.NonPublic | BindingFlags.Instance);
-            var lists = field == null ? null : field.GetValue(ui) as Dictionary<ὬὡὤὧὡὬὡὮὩὫὧ, List<ὤὭὤὦὫὩὡὫὣὥὬ>>;
-            List<ὤὭὤὦὫὩὡὫὣὥὬ> list;
-            if (lists != null && lists.TryGetValue(ὬὡὤὧὡὬὡὮὩὫὧ.MY_CHAR, out list) && list != null)
+            var field = typeof(GuildRaidTeamSettingUI).GetField("ὬὣὦὪὭὩὤὬὢὠὮ", BindingFlags.NonPublic | BindingFlags.Instance);
+            var lists = field == null ? null : field.GetValue(ui) as Dictionary<ὢὢὬὦὦὮὭὣὬὤὩ, List<ὡὮὩὮὭὨὩὢὡὣὩ>>;
+            List<ὡὮὩὮὭὨὩὢὡὣὩ> list;
+            if (lists != null && lists.TryGetValue(ὢὢὬὦὦὮὭὣὬὤὩ.MY_CHAR, out list) && list != null)
                 foreach (var data in list)
                 {
-                    var mine = data as ὢὦὣὯὡὧὥὦὠὫὩ;
-                    if (mine != null && !mine.ὦὨὩὫὯὤὠὤὡὡὮ && mine.ὫὤὠὮὮὩὮὥὢὦὫ == who && (mine.ὧὫὨὢὢὥὫὢὪὫὡ == 0L || mine.ὧὫὨὢὢὥὫὢὪὫὡ == character.UseCostume)) return mine;
+                    var mine = data as ὩὯὢὧὪὮὨὭὤὧὯ;
+                    if (mine != null && !mine.ὬὮὮὯὡὨὠὡὣὠὯ && mine.ὡὭὬὮὭὩὣὢὢὥὪ == who && (mine.ὢὧὤὯὧὤὪὨὥὤὤ == 0L || mine.ὢὧὤὯὧὤὪὨὥὤὤ == character.UseCostume)) return mine;
                 }
         }
         catch { }
-        return new ὢὦὣὯὡὧὥὦὠὫὩ(ὬὡὤὧὡὬὡὮὩὫὧ.MY_CHAR, false, 0, 0, who, 0L);
+        return new ὩὯὢὧὪὮὨὭὤὧὯ(ὢὢὬὦὦὮὭὣὬὤὩ.MY_CHAR, false, 0, 0, who, 0L);
     }
 
     void ApplyGuildLineup(GuildRaidTeamSettingUI ui)
     {
-        if (!ui.ὨὤὡὩὣὨὤὡὦὡὦ) { lineupStatus = "请先在公会战「角色编队」里进入编辑模式（出现「恢复 / 取消 / 确认」按钮时）再点"; return; }
+        if (!ui.ὣὣὣὯὧὪὥὭὭὨὩ) { lineupStatus = "请先在公会战「角色编队」里进入编辑模式（出现「恢复 / 取消 / 确认」按钮时）再点"; return; }
         var pick = GuildPlan(ui);
         if (pick.Team == 0) { lineupStatus = "计划里没有阵容：在格鲁菲终端「配队」页重新同步一次"; return; }
         log.LogInfo("按计划上阵（公会战）：计划队伍 " + pick.Team + "，移出 " + pick.Drop.Count + " 人，放入 " + pick.Add.Count + " 人");
@@ -892,18 +892,18 @@ public sealed partial class GearAssistant : MonoBehaviour
         if (pick.Drop.Count > 0) ui.UpdateGrid(true);
         // 第二步：按计划顺序放入，界面自己挑第一个空格
         var roster = Roster();
-        int cap = ὠὩὣὫὨὭὯὦὡὠὧ.ὮὩὮὯὡὬὠὮὡὮὭ();
+        int cap = ὬὯὪὯὫὭὢὢὠὤὫ.ὯὥὭὥὧὦὥὨὩὥὥ();
         int added = 0;
         var failed = new List<string>();
         foreach (long who in pick.Add)
         {
-            var selected = ui.ὨὭὡὩὩὦὨὠὬὪὡ;
+            var selected = ui.ὩὬὪὣὣὮὯὣὠὥὯ;
             if (selected.Count >= cap) { failed.Add(CharName(who) + "（已满 " + cap + " 人）"); continue; }
             int unique = UniqueOf(who);
             if (unique != 0 && selected.Any(data => GuildUnique(data) == unique)) { failed.Add(CharName(who) + "（队里已有同一角色）"); continue; }
             int before = selected.Count;
             ui.OnSelected(GuildCandidate(ui, who, roster[who]));
-            if (ui.ὨὭὡὩὩὦὨὠὬὪὡ.Count > before) added++;
+            if (ui.ὩὬὪὣὣὮὯὣὠὥὯ.Count > before) added++;
             else failed.Add(CharName(who) + "（界面没有接受）");
         }
         nextView = 0f;
@@ -996,7 +996,7 @@ public sealed partial class GearAssistant : MonoBehaviour
     {
         try
         {
-            var property = AccountSnapshot.Client.GetType("ὭὣὫὢὬὡὪὫὤὫὤ", true).GetProperty("ὦὫὨὤὤὫὡὮὣὢὥ", Any);
+            var property = AccountSnapshot.Client.GetType("ὤὭὢὥὯὬὣὦὭὦὬ", true).GetProperty("ὬὪὢὥὡὣὠὨὤὬὠ", Any);
             int size = (int)property.GetValue(null, null);
             return Math.Max(1, Math.Min(10, size));
         }
@@ -1066,7 +1066,7 @@ public sealed partial class GearAssistant : MonoBehaviour
         waitStart = Time.realtimeSinceStartup;
         try
         {
-            var method = AccountSnapshot.Client.GetType(GearMgr, true).GetMethods(Any).Single(m => m.Name == "ὦὦὫὦὥὮὧὩὮὫὮ" && m.GetParameters().Length == 3);
+            var method = AccountSnapshot.Client.GetType(GearMgr, true).GetMethods(Any).Single(m => m.Name == "ὤὧὠὪὥὨὩὮὦὬὯ" && m.GetParameters().Length == 3);
             Action<bool> done = ok =>
             {
                 waiting = false;
@@ -1108,7 +1108,7 @@ public sealed partial class GearAssistant : MonoBehaviour
 
     static Dictionary<long, ContentsCharItemInfo> DoomCache()
     {
-        return AccountSnapshot.Client.GetType(DoomMgr, true).GetField("ὬὠὩὤὥὤὫὣὩὯὤ", Any).GetValue(null) as Dictionary<long, ContentsCharItemInfo>;
+        return AccountSnapshot.Client.GetType(DoomMgr, true).GetField("ὮὦὫὯὨὭὣὫὯὠὬ", Any).GetValue(null) as Dictionary<long, ContentsCharItemInfo>;
     }
 
     // 游戏保存末日之书装备时每件都带的类型编号（装备表里的字段），查不到返回 -1
@@ -1120,8 +1120,8 @@ public sealed partial class GearAssistant : MonoBehaviour
         type = -1;
         try
         {
-            var row = AccountSnapshot.Call(GearData, "ὯὭὫὧὢὪὣὡὬὧὥ", item.BaseInfo.Id);
-            if (row != null) type = (int)row.GetType().GetField("ὥὪὬὬὠὠὢὪὦὭὪ", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).GetValue(row);
+            var row = AccountSnapshot.Call(GearData, "ὬὨὮὠὫὠὡὡὦὬὧ", item.BaseInfo.Id);
+            if (row != null) type = (int)row.GetType().GetField("ὣὦὣὥὪὭὧὨὭὩὭ", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance).GetValue(row);
         }
         catch { }
         if (type >= 0) doomTypeCache[item.BaseInfo.Id] = type;
@@ -1146,7 +1146,7 @@ public sealed partial class GearAssistant : MonoBehaviour
         return count;
     }
 
-    // 按游戏的格式重建一个角色的末日装备（同游戏的 ὢὢὡὦὨὪὯὫὣὨὨ）：5 条、第 i 条类型为 i，装备按装备表类型放进对应那条；
+    // 按游戏的格式重建一个角色的末日装备（同游戏的 ὯὯὩὩὭὤὤὧὬὨὨ）：5 条、第 i 条类型为 i，装备按装备表类型放进对应那条；
     // 背包里没有的、类型读不到或撞格的、已经算在别人身上的，都清成空格并记进 fixes
     static ContentsCharItemInfo DoomNormalize(ContentsCharItemInfo source, Dictionary<long, EquipDBInfo> byIndex, HashSet<long> used, List<string> fixes)
     {
@@ -1395,7 +1395,7 @@ public sealed partial class GearAssistant : MonoBehaviour
         doomWaitStart = Time.realtimeSinceStartup;
         try
         {
-            var method = AccountSnapshot.Client.GetType(DoomMgr, true).GetMethods(Any).Single(m => m.Name == "ὮὭὪὬὩὦὧὬὪὭὦ" && m.GetParameters().Length == 2);
+            var method = AccountSnapshot.Client.GetType(DoomMgr, true).GetMethods(Any).Single(m => m.Name == "ὨὡὫὣὬὪὨὪὧὠὫ" && m.GetParameters().Length == 2);
             Action<bool> done = ok =>
             {
                 try
@@ -1428,7 +1428,7 @@ public sealed partial class GearAssistant : MonoBehaviour
         }
     }
 
-    // 游戏批量保存完会把整份结果提交回原始列表（ὫὮὩὬὦὩὧὠὮὠὨ），末日界面打开时从原始列表重建工作字典；
+    // 游戏批量保存完会把整份结果提交回原始列表（ὠὬὥὣὣὮὢὯὫὭὢ），末日界面打开时从原始列表重建工作字典；
     // 不提交的话重开界面会显示旧状态，界面里再保存还会把旧状态发回服务器
     void DoomCommit()
     {
@@ -1437,7 +1437,7 @@ public sealed partial class GearAssistant : MonoBehaviour
             var cache = DoomCache();
             if (cache == null || doomAccepted == 0) return;
             var list = cache.Values.Select(info => info.Clone()).ToList();
-            var method = AccountSnapshot.Client.GetType(DoomMgr, true).GetMethods(Any).Single(m => m.Name == "ὫὮὩὬὦὩὧὠὮὠὨ" && m.GetParameters().Length == 1);
+            var method = AccountSnapshot.Client.GetType(DoomMgr, true).GetMethods(Any).Single(m => m.Name == "ὠὬὥὣὣὮὢὯὫὭὢ" && m.GetParameters().Length == 1);
             method.Invoke(null, new object[] { list });
         }
         catch (Exception error) { log.LogWarning("末日之书结果提交回游戏列表失败（服务器上已保存的不受影响，重新登录即可看到）：" + (error.InnerException ?? error).Message); }
@@ -1545,16 +1545,16 @@ public sealed partial class GearAssistant : MonoBehaviour
         try
         {
             if (battleHook && battleReleased) return null;
-            var bpm = BattlePlayManager.ὯὥὣὭὮὡὯὠὨὭὦ;
+            var bpm = BattlePlayManager.ὮὢὬὢὡὠὯὠὬὥὧ;
             return bpm != null && bpm.isActiveAndEnabled ? bpm : null;
         }
         catch { return null; }
     }
 
-    static List<ὩὥὢὣὯὣὧὫὠὫὭ> Grid(BattlePlayManager bpm)
+    static List<ὦὦὮὢὬὦὤὫὦὩὤ> Grid(BattlePlayManager bpm)
     {
-        var data = bpm.GetPlayData(ὤὨὡὠὮὣὦὩὮὤὮ.TT_BLUE);
-        return data == null ? null : data.ὦὤὧὠὫὪὧὪὣὩὬ;
+        var data = bpm.GetPlayData(ὭὯὩὬὩὥὤὩὨὡὯ.TT_BLUE);
+        return data == null ? null : data.ὥὥὫὪὭὪὭὣὫὫὡ;
     }
 
     // 攻略本队全部角色（不含召唤物）的实例号
@@ -1562,30 +1562,30 @@ public sealed partial class GearAssistant : MonoBehaviour
     HashSet<object> guideUnits = new HashSet<object>();
 
     // 召唤物（如魔法增幅器）：场上有单位、但不是攻略本队任何角色的那一格
-    int FindPet(List<ὩὥὢὣὯὣὧὫὠὫὭ> grid)
+    int FindPet(List<ὦὦὮὢὬὦὤὫὦὩὤ> grid)
     {
-        for (int i = 0; i < grid.Count; i++) if (grid[i] != null && grid[i].ὢὧὥὬὤὦὡὪὨὮὡ != 0 && !guideUnits.Contains(grid[i]) && (guideUnits.Count > 0 || !guideIds.Contains(grid[i].ὫὤὠὮὮὩὮὥὢὦὫ))) return i;
+        for (int i = 0; i < grid.Count; i++) if (grid[i] != null && grid[i].ὨὮὠὢὧὣὯὫὨὢὭ != 0 && !guideUnits.Contains(grid[i]) && (guideUnits.Count > 0 || !guideIds.Contains(grid[i].ὡὭὬὮὭὩὣὢὢὥὪ))) return i;
         return -1;
     }
 
-    int Locate(List<ὩὥὢὣὯὣὧὫὠὫὭ> grid, GuideAct a)
+    int Locate(List<ὦὦὮὢὬὦὤὫὦὩὤ> grid, GuideAct a)
     {
         if (a.Pet) return FindPet(grid);
         if (a.Unit != null) { for (int i = 0; i < grid.Count; i++) if (ReferenceEquals(grid[i], a.Unit)) return i; return -1; }
         return a.Char > 0 ? FindInGrid(grid, a.Char) : -1;
     }
-    static bool Same(ὩὥὢὣὯὣὧὫὠὫὭ c, GuideAct a)
+    static bool Same(ὦὦὮὢὬὦὤὫὦὩὤ c, GuideAct a)
     {
         if (c == null) return false;
-        if (a.Unit == null) return a.Char > 0 && c.ὫὤὠὮὮὩὮὥὢὦὫ == a.Char;
+        if (a.Unit == null) return a.Char > 0 && c.ὡὭὬὮὭὩὣὢὢὥὪ == a.Char;
         if (ReferenceEquals(c, a.Unit)) return true;
-        var u = (ὩὥὢὣὯὣὧὫὠὫὭ)a.Unit;
-        return u.ὫὤὠὮὮὩὮὥὢὦὫ != 0 && c.ὫὤὠὮὮὩὮὥὢὦὫ == u.ὫὤὠὮὮὩὮὥὢὦὫ && c.ὢὧὥὬὤὦὡὪὨὮὡ == u.ὢὧὥὬὤὦὡὪὨὮὡ;
+        var u = (ὦὦὮὢὬὦὤὫὦὩὤ)a.Unit;
+        return u.ὡὭὬὮὭὩὣὢὢὥὪ != 0 && c.ὡὭὬὮὭὩὣὢὢὥὪ == u.ὡὭὬὮὭὩὣὢὢὥὪ && c.ὨὮὠὢὧὣὯὫὨὢὭ == u.ὨὮὠὢὧὣὯὫὨὢὭ;
     }
 
-    static int FindInGrid(List<ὩὥὢὣὯὣὧὫὠὫὭ> grid, long who)
+    static int FindInGrid(List<ὦὦὮὢὬὦὤὫὦὩὤ> grid, long who)
     {
-        for (int i = 0; i < grid.Count; i++) if (grid[i] != null && grid[i].ὢὧὥὬὤὦὡὪὨὮὡ != 0 && grid[i].ὫὤὠὮὮὩὮὥὢὦὫ == who) return i;
+        for (int i = 0; i < grid.Count; i++) if (grid[i] != null && grid[i].ὨὮὠὢὧὣὯὫὨὢὭ != 0 && grid[i].ὡὭὬὮὭὩὣὢὢὥὪ == who) return i;
         return -1;
     }
 
@@ -1621,11 +1621,11 @@ public sealed partial class GearAssistant : MonoBehaviour
     {
         int n = 0;
         object proc = null;
-        try { proc = bpm.ὢὬὦὫὬὪὢὮὧὠὪ; } catch { }
+        try { proc = bpm.ὠὧὨὡὠὡὢὮὦὧὫ; } catch { }
         for (int t = 1; t < turn; t++)
         {
             bool blue = t % 2 != 0;
-            try { if (proc != null) blue = bpm.ὢὬὦὫὬὪὢὮὧὠὪ.ὧὣὬὪὦὤὥὪὪὠὠ(t); } catch { }
+            try { if (proc != null) blue = bpm.ὠὧὨὡὠὡὢὮὦὧὫ.ὣὧὣὢὡὬὬὣὢὦὮ(t); } catch { }
             if (blue) n++;
         }
         return n;
@@ -1634,7 +1634,7 @@ public sealed partial class GearAssistant : MonoBehaviour
     int CurrentRound() { return guideRounds.Count == 0 ? -1 : Math.Max(0, Math.Min(guideRounds.Count - 1, RawRound())); }
 
     // 攻略里和当前出战阵容重合最多的那一队
-    static int BestTeam(JObject guide, List<ὩὥὢὣὯὣὧὫὠὫὭ> grid)
+    static int BestTeam(JObject guide, List<ὦὦὮὢὬὦὤὫὦὩὤ> grid)
     {
         var teams = guide == null ? null : guide["teams"] as JArray;
         if (teams == null || grid == null) return -1;
@@ -1657,7 +1657,7 @@ public sealed partial class GearAssistant : MonoBehaviour
         int turn = bpm.GetBattleTurn();
         if (!ReferenceEquals(bpm, trackBpm) || turn < trackLastTurn) { trackBpm = bpm; teamAtTurn.Clear(); roundShift = 0; }
         trackLastTurn = turn;
-        if (!bpm.ὥὣὦὩὥὤὫὪὤὯὡ || !bpm.IsBlueTurn()) return;
+        if (!bpm.ὡὤὦὦὪὩὤὤὨὢὯ || !bpm.IsBlueTurn()) return;
         int team = BestTeam(GuidePlan(), Grid(bpm));
         if (team >= 0) teamAtTurn[turn] = team;
     }
@@ -1671,8 +1671,8 @@ public sealed partial class GearAssistant : MonoBehaviour
         try { TrackBattle(); } catch { }
         battleTurn = bpm.GetBattleTurn();
         blueBefore = BlueTurnsBefore(bpm, battleTurn);
-        try { gridCols = Math.Max(1, ὪὮὫὥὢὯὯὧὨὥὩ.ὪὤὯὣὦὫὦὣὨὪὨ(bpm.ὥὩὡὣὡὩὬὣὣὨὪ)); } catch { gridCols = 3; }
-        try { gridRows = Math.Max(1, ὪὮὫὥὢὯὯὧὨὥὩ.ὡὠὦὬὨὬὩὢὤὦὤ(bpm.ὥὩὡὣὡὩὬὣὣὨὪ)); } catch { gridRows = 4; }
+        try { gridCols = Math.Max(1, ὥὡὨὬὯὨὡὯὨὧὦ.ὧὪὫὫὠὦὢὫὣὣὭ(bpm.ὭὤὤὣὫὪὪὥὯὩὤ)); } catch { gridCols = 3; }
+        try { gridRows = Math.Max(1, ὥὡὨὬὯὨὡὯὨὧὦ.ὬὫὮὯὭὤὠὡὦὬὫ(bpm.ὭὤὤὣὫὪὪὥὯὩὤ)); } catch { gridRows = 4; }
         guideRounds = new List<List<GuideAct>>();
         guideIds = new HashSet<long>();
         guideUnits = new HashSet<object>();
@@ -1738,14 +1738,14 @@ public sealed partial class GearAssistant : MonoBehaviour
         return sb.ToString();
     }
 
-    sealed class FieldUnit { public ὩὥὢὣὯὣὧὫὠὫὭ Unit; public long Uid; public string Name; public string Key; }
+    sealed class FieldUnit { public ὦὦὮὢὬὦὤὫὦὩὤ Unit; public long Uid; public string Name; public string Key; }
 
-    static FieldUnit Describe(ὩὥὢὣὯὣὧὫὠὫὭ c)
+    static FieldUnit Describe(ὦὦὮὢὬὦὤὫὦὩὤ c)
     {
-        var f = new FieldUnit { Unit = c, Name = "#" + c.ὢὧὥὬὤὦὡὪὨὮὡ };
+        var f = new FieldUnit { Unit = c, Name = "#" + c.ὨὮὠὢὧὣὯὫὨὢὭ };
         try
         {
-            var table = c.ὡὬὤὣὡὠὣὩὯὡὥ;
+            var table = c.ὠὫὬὫὤὠὭὪὣὤὡ;
             if (table != null)
             {
                 f.Uid = table.UniqueCharId;
@@ -1788,12 +1788,12 @@ public sealed partial class GearAssistant : MonoBehaviour
         return map;
     }
 
-    void TryTactic(BattlePlayManager bpm, List<ὩὥὢὣὯὣὧὫὠὫὭ> grid)
+    void TryTactic(BattlePlayManager bpm, List<ὦὦὮὢὬὦὤὫὦὩὤ> grid)
     {
         var stages = tactic["stages"] as JArray;
         if (stages == null || bpm.IsPVPMode()) return;
         var field = new List<FieldUnit>();
-        foreach (var c in grid) if (c != null && c.ὢὧὥὬὤὦὡὪὨὮὡ != 0 && !field.Any(f => ReferenceEquals(f.Unit, c))) field.Add(Describe(c));
+        foreach (var c in grid) if (c != null && c.ὨὮὠὢὧὣὯὫὨὢὭ != 0 && !field.Any(f => ReferenceEquals(f.Unit, c))) field.Add(Describe(c));
         if (field.Count == 0) return;
         int pick = IntOr(tactic["pick"], 0);
         JObject best = null;
@@ -1836,7 +1836,7 @@ public sealed partial class GearAssistant : MonoBehaviour
                 {
                     g.Unit = f.Unit;
                     g.Tactic = true;
-                    g.Char = f.Unit.ὫὤὠὮὮὩὮὥὢὦὫ;
+                    g.Char = f.Unit.ὡὭὬὮὭὩὣὢὢὥὪ;
                     var cos = costumeOf[f];
                     g.Costume = cos.Key;
                     g.BurstCap = cos.Value;
@@ -1877,14 +1877,14 @@ public sealed partial class GearAssistant : MonoBehaviour
     // 控制器待放队列长度（私有 Queue），读不到时退回「队列非空」
     static int PreemptQueued(BattlePrioritySkillUseController ctrl)
     {
-        try { return Traverse.Create(ctrl).Field("ὬὨὨὤὬὮὮὩὧὮὨ").Property("Count").GetValue<int>(); }
-        catch { return ctrl.ὩὦὧὩὣὬὫὭὮὭὦ ? 1 : 0; }
+        try { return Traverse.Create(ctrl).Field("ὢὧὦὭὫὥὣὭὢὯὧ").Property("Count").GetValue<int>(); }
+        catch { return ctrl.ὤὭὩὭὢὪὠὠὭὯὥ ? 1 : 0; }
     }
 
     List<string> FirePreempt(BattlePlayManager bpm, List<string> refused)
     {
         var fired = new List<string>();
-        var ctrl = bpm.ὣὮὥὠὪὪὦὠὭὮὤ;
+        var ctrl = bpm.ὨὣὠὧὥὩὩὧὬὣὬ;
         if (ctrl == null || bpm.GetBattleTurn() > 1) return fired;
         foreach (var fu in tacticPreempt)
         {
@@ -1894,9 +1894,9 @@ public sealed partial class GearAssistant : MonoBehaviour
             string name = fu.Name;
             try
             {
-                int costumeId = unit.ὥὤὩὢὩὯὢὧὮὢὬ;
+                int costumeId = unit.ὩὯὬὨὧὩὠὭὨὭὬ;
                 if (costumeId == 0 || bpm.IsCostumeBanned(costumeId)) { refused.Add(name); continue; }
-                int burst = unit.ὧὥὯὠὭὫὢὯὯὨὪ(costumeId);
+                int burst = unit.ὬὯὩὪὩὨὥὫὫὤὫ(costumeId);
                 Proto.Local.ClientLocalInfo.AddPrioritySkillUseState(costumeId, burst, true);
                 int before = PreemptQueued(ctrl);
                 ctrl.SetPrioritySkillUse(unit);
@@ -1914,15 +1914,15 @@ public sealed partial class GearAssistant : MonoBehaviour
     {
         long inven = 0;
         int cap = -1;
-        try { inven = f.Unit.ὧὫὨὢὢὥὫὢὪὫὡ; } catch { }
-        try { cap = BurstCapOf(f.Unit.ὥὤὩὢὩὯὢὧὮὢὬ); } catch { }
+        try { inven = f.Unit.ὢὧὤὯὧὤὪὨὥὤὤ; } catch { }
+        try { cap = BurstCapOf(f.Unit.ὩὯὬὨὧὩὠὭὨὭὬ); } catch { }
         return new KeyValuePair<long, int>(inven, cap);
     }
 
     // 战术教材爆发上限：只看这套服装爆发表的最高级（官方固定练度，和我的账号无关）；查不到返回 -1
     static int BurstCapOf(int costumeId)
     {
-        try { return costumeId != 0 ? ὥὩὭὯὯὠὤὦὩὣὯ.ὦὣὧὤὡὨὫὭὩὠὭ(costumeId) : -1; } catch { return -1; }
+        try { return costumeId != 0 ? ὢὠὥὠὫὩὨὬὤὬὥ.ὯὭὢὫὭὬὢὯὦὠὭ(costumeId) : -1; } catch { return -1; }
     }
 
     int BurstOf(GuideAct a)
@@ -1936,9 +1936,9 @@ public sealed partial class GearAssistant : MonoBehaviour
     // 共用：把本回合每人换到攻略站位（游戏自己的交换方法，与拖动角色相同），再按游戏拖动后的流程刷新
     int ApplyPositions(BattlePlayManager bpm, List<GuideAct> acts)
     {
-        var data = bpm.GetPlayData(ὤὨὡὠὮὣὦὩὮὤὮ.TT_BLUE);
-        var grid = data.ὦὤὧὠὫὪὧὪὣὩὬ;
-        var ground = bpm.ὦὯὯὮὠὪὯὬὩὣὠ;
+        var data = bpm.GetPlayData(ὭὯὩὬὩὥὤὩὨὡὯ.TT_BLUE);
+        var grid = data.ὥὥὫὪὭὪὭὣὫὫὡ;
+        var ground = bpm.ὭὧὨὮὭὯὤὪὨὮὪ;
         if (ground != null) ground.OnReleaseBattleCharTarget();
         int swaps = 0;
         var targets = acts.Where(a => (a.Char > 0 || a.Pet || a.Unit != null) && a.Pos >= 0 && a.Pos < grid.Count).GroupBy(a => a.Pos).Select(g => g.First()).ToList();
@@ -1949,17 +1949,17 @@ public sealed partial class GearAssistant : MonoBehaviour
             {
                 int now = Locate(grid, a);
                 if (now < 0 || now == a.Pos) continue;
-                if (data.ὣὦὥὥὪὨὩὢὤὬὬ(now, a.Pos)) { swaps++; moved = true; }
+                if (data.ὢὬὫὨὯὠὡὨὠὫὢ(now, a.Pos)) { swaps++; moved = true; }
             }
             if (!moved) break;
         }
         if (swaps > 0)
         {
-            var ui = ὫὨὨὣὠὥὢὠὪὮὣ.ὨὢὤὫὠὨὦὭὨὬὥ<BattleUIBase>();
+            var ui = ὬὮὣὮὧὩὧὯὠὬὪ.ὠὮὪὮὡὡὦὥὤὫὨ<BattleUIBase>();
             if (ui != null) ui.RefreshCharChange();
-            var processor = bpm.ὢὬὦὫὬὪὢὮὧὠὪ;
-            processor.ὨὢὭὦὭὥὨὫὡὬὫ(ὪὮὫὥὢὯὯὧὨὥὩ.ὫὤὧὮὤὫὨὧὣὡὬ(ὤὨὡὠὮὣὦὩὮὤὮ.TT_BLUE, bpm.IsActiveBattleMachine() ? null : processor));
-            bpm.ShowAuraReserveRange(ὤὨὡὠὮὣὦὩὮὤὮ.TT_BLUE);
+            var processor = bpm.ὠὧὨὡὠὡὢὮὦὧὫ;
+            processor.ὣὩὨὩὩὭὦὫὤὣὤ(ὥὡὨὬὯὨὡὯὨὧὦ.ὬὯὡὫὨὡὠὧὠὮὭ(ὭὯὩὬὩὥὤὩὨὡὯ.TT_BLUE, bpm.IsActiveBattleMachine() ? null : processor));
+            bpm.ShowAuraReserveRange(ὭὯὩὬὩὥὤὩὨὡὯ.TT_BLUE);
         }
         return swaps;
     }
@@ -1967,27 +1967,27 @@ public sealed partial class GearAssistant : MonoBehaviour
     // 行动顺序：攻略里的人按攻略顺序排在前面，其余保持原顺序（与游戏自己调整顺序的写法相同）
     void ApplyOrder(BattlePlayManager bpm, List<GuideAct> acts)
     {
-        var data = bpm.GetPlayData(ὤὨὡὠὮὣὦὩὮὤὮ.TT_BLUE);
-        var list = data.ὤὮὦὩὢὥὩὯὠὮὪ;
+        var data = bpm.GetPlayData(ὭὯὩὬὩὥὤὩὨὡὯ.TT_BLUE);
+        var list = data.ὤὠὦὢὨὣὥὭὫὫὣ;
         if (list == null || list.Count == 0) return;
-        var ordered = new List<ὩὥὢὣὯὣὧὫὠὫὭ>();
+        var ordered = new List<ὦὦὮὢὬὦὤὫὦὩὤ>();
         // 召唤物也按攻略顺序（魔法增幅器通常排第 1）：行动列表里不属于攻略角色的那个单位
         foreach (var a in acts.Where(x => (x.Pet || x.Char > 0 || x.Unit != null) && x.Order >= 0).OrderBy(x => x.Order))
         {
             var hit = a.Pet
-                ? list.FirstOrDefault(c => c != null && !guideUnits.Contains(c) && (guideUnits.Count > 0 || !guideIds.Contains(c.ὫὤὠὮὮὩὮὥὢὦὫ)) && !ordered.Contains(c))
+                ? list.FirstOrDefault(c => c != null && !guideUnits.Contains(c) && (guideUnits.Count > 0 || !guideIds.Contains(c.ὡὭὬὮὭὩὣὢὢὥὪ)) && !ordered.Contains(c))
                 : list.FirstOrDefault(c => Same(c, a) && !ordered.Contains(c));
             if (hit != null) ordered.Add(hit);
         }
         foreach (var c in list.ToList()) if (c != null && !ordered.Contains(c)) ordered.Add(c);
-        for (int i = 0; i < ordered.Count; i++) ordered[i].ὤὠὡὤὢὢὢὤὪὠὫ = i + 1;
-        data.ὩὬὡὣὠὥὢὣὯὬὮ();
+        for (int i = 0; i < ordered.Count; i++) ordered[i].ὦὦὨὨὧὢὧὣὤὨὤ = i + 1;
+        data.ὫὫὬὮὬὪὩὤὫὥὧ();
     }
 
     static int ClampBurst(long costume, int burst)
     {
         if (costume <= 0 || burst <= 0) return 0;
-        try { var info = ὦὧὬὥὬὢὯὣὦὭὥ.ὫὮὨὩὬὢὥὮὥὬὢ(costume); return info == null ? 0 : Math.Min(burst, info.BurstLevel); } catch { return 0; }
+        try { var info = ὤὯὤὣὪὡὫὥὮὨὥ.ὪὧὡὧὠὠὨὥὮὡὦ(costume); return info == null ? 0 : Math.Min(burst, info.BurstLevel); } catch { return 0; }
     }
 
     DeckCostumeSettingSeqInfo SeqOf(GuideAct a)
@@ -2000,16 +2000,16 @@ public sealed partial class GearAssistant : MonoBehaviour
         return new DeckCostumeSettingSeqInfo(a.Costume, BurstOf(a));
     }
 
-    // 该单位当前服装有没有击退（游戏 ὬὭὥὧὧὠὣὤὤὡὦ：服装技能表的击退技能 Id 非 0 才给「击退」选项）
-    static bool CanRepel(ὩὥὢὣὯὣὧὫὠὫὭ c)
+    // 该单位当前服装有没有击退（游戏 ὯὩὨὨὭὭὣὬὦὤὬ：服装技能表的击退技能 Id 非 0 才给「击退」选项）
+    static bool CanRepel(ὦὦὮὢὬὦὤὫὦὩὤ c)
     {
-        try { return c.ὥὤὩὢὩὯὢὧὮὢὬ != 0 && c.ὩὪὨὡὭὤὨὤὧὬὤ != null && c.ὩὪὨὡὭὤὨὤὧὬὤ.ὠὣὦὪὦὨὧὠὪὨὪ != 0; } catch { return true; }
+        try { return c.ὩὯὬὨὧὩὠὭὨὭὬ != 0 && c.ὩὬὮὧὨὪὤὦὫὯὫ != null && c.ὩὬὮὧὨὪὤὦὫὯὫ.ὦὩὪὥὬὡὨὫὮὦὣ != 0; } catch { return true; }
     }
 
     // 战术教材的爆发：序号 -2 的分支不带爆发，选完技能后照游戏「单人开爆发」的写法逐级加，每级先查剩余 SP
-    string ApplyTacticBursts(BattlePlayManager bpm, List<GuideAct> acts, List<ὩὥὢὣὯὣὧὫὠὫὭ> grid)
+    string ApplyTacticBursts(BattlePlayManager bpm, List<GuideAct> acts, List<ὦὦὮὢὬὦὤὫὦὩὤ> grid)
     {
-        var data = bpm.GetPlayData(ὤὨὡὠὮὣὦὩὮὤὮ.TT_BLUE);
+        var data = bpm.GetPlayData(ὭὯὩὬὩὥὤὩὨὡὯ.TT_BLUE);
         int done = 0;
         var lowSp = new List<string>();
         foreach (var a in acts)
@@ -2020,30 +2020,30 @@ public sealed partial class GearAssistant : MonoBehaviour
             var c = grid[at];
             try
             {
-                int costumeId = c.ὫὥὮὨὢὭὬὦὮὢὡ;
+                int costumeId = c.ὯὪὦὢὨὦὯὠὪὧὮ;
                 if (costumeId == 0 || bpm.IsBurstBanned(costumeId)) continue; // 没选上技能（SP 不够已改普攻）或本关禁爆发
-                var info = ὥὩὭὯὯὠὤὦὩὣὯ.ὦὤὥὦὦὬὣὬὣὮὥ(costumeId);
+                var info = ὢὠὥὠὫὩὨὬὤὬὥ.ὭὦὫὬὭὤὤὥὣὫὤ(costumeId);
                 if (info == null) continue;
-                var skill = ὬὫὭὮὢὩὯὯὡὭὣ.ὤὧὨὩὬὣὠὧὦὩὣ(info.ὪὡὭὥὨὯὥὨὡὥὥ, c.ὤὢὡὤὤὨὬὤὭὩὢ);
+                var skill = ὭὬὥὥὩὫὭὩὫὡὠ.ὬὢὪὫὥὢὩὬὩὯὦ(info.ὣὩὣὥὢὧὡὨὫὣὯ, c.ὩὥὮὫὩὯὩὮὩὫὦ);
                 if (skill == null) continue;
                 int cap = BurstCapOf(costumeId);
                 if (cap < 0) cap = a.BurstCap;
                 int target = cap >= 0 ? Math.Min(a.Burst, cap) : a.Burst;
-                int level = c.ὫὢὤὨὬὠὮὦὬὯὦ;
+                int level = c.ὫὮὢὡὨὣὧὢὨὢὤ;
                 bool raised = false;
                 while (level < target)
                 {
-                    int step = ὥὩὭὯὯὠὤὦὩὣὯ.ὭὮὭὦὭὤὤὬὦὪὩ(skill.GroupId, level + 1) - ὥὩὭὯὯὠὤὦὩὣὯ.ὭὮὭὦὭὤὤὬὦὪὩ(skill.GroupId, level);
-                    if (data.ὪὣὥὧὮὫὦὢὭὮὢ() < step) { lowSp.Add(a.Name); break; }
+                    int step = ὢὠὥὠὫὩὨὬὤὬὥ.ὫὡὨὧὧὫὡὮὪὣὫ(skill.GroupId, level + 1) - ὢὠὥὠὫὩὨὬὤὬὥ.ὫὡὨὧὧὫὡὮὪὣὫ(skill.GroupId, level);
+                    if (data.ὡὨὧὧὯὨὪὥὯὩὫ() < step) { lowSp.Add(a.Name); break; }
                     level++;
-                    c.ὫὦὫὪὪὯὡὤὧὧὢ(skill.GroupId, level);
-                    bpm.SetReserveSkill(ὤὨὡὠὮὣὦὩὮὤὮ.TT_BLUE, 0, step);
+                    c.ὭὮὯὦὪὦὡὮὦὮὪ(skill.GroupId, level);
+                    bpm.SetReserveSkill(ὭὯὩὬὩὥὤὩὨὡὯ.TT_BLUE, 0, step);
                     raised = true;
                 }
                 if (raised)
                 {
                     done++;
-                    try { c.ὪὦὬὠὬὩὩὬὣὦὫ.ὤὨὧὢὩὥὭὡὭὪὢ.ActivateBurstEffect(); } catch { }
+                    try { c.ὥὮὯὩὪὤὥὤὨὥὢ.ὠὡὦὫὮὩὤὭὥὣὧ.ActivateBurstEffect(); } catch { }
                 }
             }
             catch (Exception error) { log.LogWarning("战术教材爆发 " + a.Name + "：" + error.Message); }
@@ -2056,8 +2056,8 @@ public sealed partial class GearAssistant : MonoBehaviour
     // 让游戏按（当前的）服装顺序重新选本回合技能：清掉本回合已选，再走游戏自己的「按顺序自动选」
     static void ReselectFromSequence(BattleUIBase ui)
     {
-        ὪὮὫὥὢὯὯὧὨὥὩ.ὫὠὥὤὥὠὦὮὠὠὠ(ὤὨὡὠὮὣὦὩὮὤὮ.TT_BLUE, ui, true);
-        ὪὮὫὥὢὯὯὧὨὥὩ.ὫὥὦὬὩὨὦὩὢὥὩ(ὤὨὡὠὮὣὦὩὮὤὮ.TT_BLUE, ui);
+        ὥὡὨὬὯὨὡὯὨὧὦ.ὭὩὤὧὢὤὢὤὫὭὡ(ὭὯὩὬὩὥὤὩὨὡὯ.TT_BLUE, ui, true);
+        ὥὡὨὬὯὨὡὯὨὧὦ.ὣὧὡὭὮὩὯὢὧὩὫ(ὭὯὩὬὩὥὤὩὨὡὯ.TT_BLUE, ui);
     }
 
     static void RefreshBattleUI(BattleUIBase ui)
@@ -2066,13 +2066,13 @@ public sealed partial class GearAssistant : MonoBehaviour
         try { ui.RefreshMyCharInfoList(); } catch { }
         try { ui.RefreshCharActionSelect(); } catch { }
         try { ui.RefreshCharSequenceChangeUI(); } catch { }
-        try { ui.RefreshBubble(ὤὨὡὠὮὣὦὩὮὤὮ.TT_BLUE); } catch { }
+        try { ui.RefreshBubble(ὭὯὩὬὩὥὤὩὨὡὯ.TT_BLUE); } catch { }
     }
 
     string BattleBlock(BattlePlayManager bpm)
     {
         if (bpm == null) return "不在战斗中";
-        if (!bpm.ὥὣὦὩὥὤὫὪὤὯὡ) return "现在不是布阵 / 选技能阶段（等己方回合开始再点）";
+        if (!bpm.ὡὤὦὦὪὩὤὤὨὢὯ) return "现在不是布阵 / 选技能阶段（等己方回合开始再点）";
         if (!bpm.IsBlueTurn()) return "现在不是己方回合";
         if (bpm.IsPVPMode()) return "PVP 模式不支持";
         return "";
@@ -2087,7 +2087,7 @@ public sealed partial class GearAssistant : MonoBehaviour
         int r = CurrentRound();
         if (r < 0) { battleStatus = "没有攻略回合数据"; return; }
         var acts = guideRounds[r];
-        var saved = new List<KeyValuePair<ὩὥὢὣὯὣὧὫὠὫὭ, List<DeckCostumeSettingSeqInfo>>>();
+        var saved = new List<KeyValuePair<ὦὦὮὢὬὦὤὫὦὩὤ, List<DeckCostumeSettingSeqInfo>>>();
         try
         {
             var before = Grid(bpm);
@@ -2096,7 +2096,7 @@ public sealed partial class GearAssistant : MonoBehaviour
             var grid = Grid(bpm);
             for (int i = 0; i < acts.Count; i++) trace[i] += "=" + Locate(grid, acts[i]) + "[" + acts[i].Act + (acts[i].Burst > 0 ? "/" + acts[i].Burst : "") + "]";
             log.LogInfo("战术/攻略调整：" + (activeGuide == null ? "" : (string)activeGuide["title"]) + " 第 " + (r + 1) + " 回合（游戏回合 " + battleTurn + "，网格 " + gridCols + "×" + gridRows + "，" + (grid == null ? 0 : grid.Count) + " 格）换位 " + swaps + " 次：" + string.Join("；", trace.ToArray()));
-            var ui = ὫὨὨὣὠὥὢὠὪὮὣ.ὨὢὤὫὠὨὦὭὨὬὥ<BattleUIBase>();
+            var ui = ὬὮὣὮὧὩὧὯὠὬὪ.ὠὮὪὮὡὡὦὥὤὫὨ<BattleUIBase>();
             if (r == 0 && tacticPreempt.Any(u => u.Unit != null && !preemptDone.Contains(u.Unit)) && bpm.GetBattleTurn() <= 1)
             {
                 // 先发制人要在选技能之前放（它会先花 SP）：这次只换位 + 放先发制人，技能等动画放完再点一次
@@ -2117,14 +2117,14 @@ public sealed partial class GearAssistant : MonoBehaviour
                 int at = Locate(grid, a);
                 if (at < 0) continue;
                 var c = grid[at];
-                var original = c.ὡὧὢὡὪὢὡὩὧὥὫ == null ? null : new List<DeckCostumeSettingSeqInfo>(c.ὡὧὢὡὪὢὡὩὧὥὫ);
-                saved.Add(new KeyValuePair<ὩὥὢὣὯὣὧὫὠὫὭ, List<DeckCostumeSettingSeqInfo>>(c, original));
+                var original = c.ὫὫὠὠὪὫὤὥὠὫὩ == null ? null : new List<DeckCostumeSettingSeqInfo>(c.ὫὫὠὠὪὫὤὥὠὫὩ);
+                saved.Add(new KeyValuePair<ὦὦὮὢὬὦὤὫὦὩὤ, List<DeckCostumeSettingSeqInfo>>(c, original));
                 var temp = new List<DeckCostumeSettingSeqInfo>();
-                int length = Math.Max(10, Math.Max(c.ὩὭὥὥὮὯὣὭὩὣὦ + 1, original == null ? 0 : original.Count));
+                int length = Math.Max(10, Math.Max(c.ὠὡὩὤὯὦὪὤὣὥὭ + 1, original == null ? 0 : original.Count));
                 var seq = SeqOf(a);
                 if (a.Repel && !CanRepel(c)) { seq = new DeckCostumeSettingSeqInfo(0L, 0); noRepel.Add(a.Name); } // 这套服装没有击退：退回普攻
                 for (int i = 0; i < length; i++) temp.Add(seq);
-                c.ὡὧὢὡὪὢὡὩὧὥὫ = temp;
+                c.ὫὫὠὠὪὫὤὥὠὫὩ = temp;
                 set++;
             }
             ReselectFromSequence(ui);
@@ -2143,7 +2143,7 @@ public sealed partial class GearAssistant : MonoBehaviour
         }
         finally
         {
-            foreach (var pair in saved) { try { pair.Key.ὡὧὢὡὪὢὡὩὧὥὫ = pair.Value ?? new List<DeckCostumeSettingSeqInfo>(); } catch { } }
+            foreach (var pair in saved) { try { pair.Key.ὫὫὠὠὪὫὤὥὠὫὩ = pair.Value ?? new List<DeckCostumeSettingSeqInfo>(); } catch { } }
         }
     }
 
@@ -2204,28 +2204,28 @@ public sealed partial class GearAssistant : MonoBehaviour
         try
         {
             if (bpm == null || !bpm.IsGuildRaidBoss()) return "";
-            var gc = bpm.ὦὦὮὤὨὤὡὡὫὯὭ;
-            var golem = gc == null ? null : gc.ὩὥὢὣὯὣὧὫὠὫὭ;
+            var gc = bpm.ὫὪὮὡὣὮὡὭὤὭὯ;
+            var golem = gc == null ? null : gc.ὦὦὮὢὬὦὤὫὦὩὤ;
             if (golem == null) return "";
-            int remain = gc.ὥὩὤὥὨὡὬὧὪὨὭ;
+            int remain = gc.ὪὠὩὨὡὪὦὨὨὩὮ;
             string state;
             if (remain < 0) state = "本场已经用过";
             else if (remain > 0) state = "已启用，还剩 " + remain + " 回合";
             else if (gc.IsPossibleActive()) state = "能量已满，可以启用";
             else
             {
-                var table = ὮὣὣὧὩὫὯὦὩὭὦ.ὩὫὨὮὤὮὤὪὪὦὯ();
+                var table = ὭὧὠὣὧὥὨὯὦὭὯ.ὣὧὯὯὬὠὫὡὭὥὮ();
                 state = "能量 " + Math.Floor(gc.GetGolemGaugeValue()) + (table == null ? "" : " / " + table.MaxGolemGauge) + "，还不能启用";
             }
-            int reserved = golem.ὫὥὮὨὢὭὬὦὮὢὡ;
+            int reserved = golem.ὯὪὦὢὨὦὯὠὪὧὮ;
             string skill = remain > 0 ? (reserved > 0 ? "，预约了「" + GolemSkillName(reserved) + "」" : "，没有预约技能") : "";
             return "兰斯洛特：" + state + skill;
         }
         catch (Exception error) { return "兰斯洛特：读状态出错（" + (error.InnerException ?? error).Message + "）"; }
     }
 
-    // ---------- 公会战兰斯洛特（游戏里是 Golem：BattlePlayManager.ὦὦὮὤὨὤὡὡὫὯὭ 的 ὩὥὢὣὯὣὧὫὠὫὭ） ----------
-    // 四个技能是四套「服装」，列表在 ὪὯὨὬὢὡὭὩὥὮὭ（第 0 项是启用开关）。能量槽满后可以启用一次，持续 GolemRemainTurn 回合。
+    // ---------- 公会战兰斯洛特（游戏里是 Golem：BattlePlayManager.ὫὪὮὡὣὮὡὭὤὭὯ 的 ὦὦὮὢὬὦὤὫὦὩὤ） ----------
+    // 四个技能是四套「服装」，列表在 ὪὮὪὤὨὢὪὡὢὮὭ（第 0 项是启用开关）。能量槽满后可以启用一次，持续 GolemRemainTurn 回合。
     // 选择只改本地数据：启用照抄游戏开关按钮（GolemToggleButton），换技能照抄游戏每回合的自动预约（AutoSkillReserve），
     // 都不发包，玩家点「开始」时才随本回合一起提交。
 
@@ -2238,9 +2238,9 @@ public sealed partial class GearAssistant : MonoBehaviour
         string name = "";
         try
         {
-            var costume = ὥὩὭὯὯὠὤὦὩὣὯ.ὫὥὫὭὭὭὤὬὫὠὨ(costumeId);
-            var skill = costume == null ? null : ὬὫὭὮὢὩὯὯὡὭὣ.ὤὧὨὩὬὣὠὧὦὩὣ(costume.SkillGroupId, 0);
-            name = skill == null ? "" : (ὢὦὢὥὣὭὤὩὯὬὨ.ὨὯὨὬὬὡὠὫὧὧὤ(skill.SkillNameSkillTextId) ?? "").Trim();
+            var costume = ὢὠὥὠὫὩὨὬὤὬὥ.ὫὣὪὧὪὦὠὡὨὨὨ(costumeId);
+            var skill = costume == null ? null : ὭὬὥὥὩὫὭὩὫὡὠ.ὬὢὪὫὥὢὩὬὩὯὦ(costume.SkillGroupId, 0);
+            name = skill == null ? "" : (ὧὩὯὫὢὡὡὤὭὢὦ.ὢὧὩὥὪὪὡὩὪὢὣ(skill.SkillNameSkillTextId) ?? "").Trim();
         }
         catch { return "#" + costumeId; }
         if (name != "") golemSkillNames[costumeId] = name;
@@ -2248,11 +2248,11 @@ public sealed partial class GearAssistant : MonoBehaviour
     }
 
     // 冷却判断照抄 AutoSkillReserve：「上次使用回合 + 冷却 > 当前回合」
-    static bool GolemCooling(ὩὥὢὣὯὣὧὫὠὫὭ golem, ὥὢὧὣὪὥὯὣὨὪὭ item)
+    static bool GolemCooling(ὦὦὮὢὬὦὤὫὦὩὤ golem, ὭὦὭὩὫὪὬὠὯὡὩ item)
     {
-        int costumeId = item.ὣὨὬὭὢὣὥὤὤὥὠ;
-        SkillTable skill = ὬὫὭὮὢὩὯὯὡὭὣ.ὤὧὨὩὬὣὠὧὦὩὣ(ὥὩὭὯὯὠὤὦὩὣὯ.ὦὤὥὦὦὬὣὬὣὮὥ(costumeId).ὪὡὭὥὨὯὥὨὡὥὥ, item.ὭὦὧὮὠὮὬὦὫὠὠ);
-        return golem.ὨὯὠὥὯὤὦὮὫὨὡ(costumeId, ὬὫὭὮὢὩὯὯὡὭὣ.ὢὪὣὭὤὦὤὩὡὡὯ(skill, costumeId, null, null, 0, golem.ὯὯὭὤὢὮὩὫὣὡὡ(costumeId)));
+        int costumeId = item.ὭὮὠὯὬὩὣὡὡὤὤ;
+        SkillTable skill = ὭὬὥὥὩὫὭὩὫὡὠ.ὬὢὪὫὥὢὩὬὩὯὦ(ὢὠὥὠὫὩὨὬὤὬὥ.ὭὦὫὬὭὤὤὥὣὫὤ(costumeId).ὣὩὣὥὢὧὡὨὫὣὯ, item.ὠὥὧὭὣὫὡὩὣὪὧ);
+        return golem.ὨὠὡὮὨὦὥὡὮὨὪ(costumeId, ὭὬὥὥὩὫὭὩὫὡὠ.ὥὦὢὮὣὠὢὨὢὨὤ(skill, costumeId, null, null, 0, golem.ὠὭὡὬὫὡὯὦὯὧὩ(costumeId)));
     }
 
     // 按攻略给兰斯洛特选本回合技能，返回写进状态行的说明（"" = 攻略这回合不要兰斯洛特出手）
@@ -2269,41 +2269,41 @@ public sealed partial class GearAssistant : MonoBehaviour
         try
         {
             if (!bpm.IsGuildRaidBoss()) return "；攻略要兰斯洛特用「" + name + "」，但这场不是公会战首领战，没操作";
-            var gc = bpm.ὦὦὮὤὨὤὡὡὫὯὭ;
-            var golem = gc == null ? null : gc.ὩὥὢὣὯὣὧὫὠὫὭ;
-            var actions = golem == null ? null : golem.ὪὯὨὬὢὡὭὩὥὮὭ;
+            var gc = bpm.ὫὪὮὡὣὮὡὭὤὭὯ;
+            var golem = gc == null ? null : gc.ὦὦὮὢὬὦὤὫὦὩὤ;
+            var actions = golem == null ? null : golem.ὪὮὪὤὨὢὪὡὢὮὭ;
             if (actions == null) return "；没找到兰斯洛特（攻略要用「" + name + "」），没操作";
             int hitIndex = -1;
             var names = new List<string>();
             for (int i = 1; i < actions.Count; i++)
             {
                 var item = actions[i];
-                if (item.ὣὨὬὭὢὣὥὤὤὥὠ <= 0) continue;
-                string skillName = GolemSkillName(item.ὣὨὬὭὢὣὥὤὤὥὠ);
-                names.Add(skillName == "" ? "#" + item.ὣὨὬὭὢὣὥὤὤὥὠ : skillName);
+                if (item.ὭὮὠὯὬὩὣὡὡὤὤ <= 0) continue;
+                string skillName = GolemSkillName(item.ὭὮὠὯὬὩὣὡὡὤὤ);
+                names.Add(skillName == "" ? "#" + item.ὭὮὠὯὬὩὣὡὡὤὤ : skillName);
                 if (hitIndex < 0 && skillName == name) hitIndex = i;
             }
             int level = 0;
-            try { level = ὠὩὣὫὨὭὯὦὡὠὧ.ὣὪὯὫὫὮὦὩὡὯὣ; } catch { }
+            try { level = ὬὯὪὯὫὭὢὢὠὤὫ.ὠὪὢὣὮὫὬὡὨὠὩ; } catch { }
             string levelNote = wantLevel > 0 && level > 0 && level != wantLevel ? "（攻略写的是 Lv" + wantLevel + "，现在 Lv" + level + "）" : "";
             if (hitIndex < 0) return "；兰斯洛特现在的技能里没有「" + name + "」" + levelNote + "（有：" + string.Join("、", names.ToArray()) + "），没操作";
             var hit = actions[hitIndex];
-            int costumeId = hit.ὣὨὬὭὢὣὥὤὤὥὠ;
-            if (gc.ὯὤὨὨὮὮὩὩὩὮὣ) return "；兰斯洛特本场已经用过（每场只能启用一次），没选「" + name + "」";
-            bool active = gc.ὬὪὭὠὫὡὩὭὨὤὢ;
+            int costumeId = hit.ὭὮὠὯὬὩὣὡὡὤὤ;
+            if (gc.ὣὩὥὩὡὦὮὬὥὪὫ) return "；兰斯洛特本场已经用过（每场只能启用一次），没选「" + name + "」";
+            bool active = gc.ὧὥὯὣὫὣὩὫὦὮὠ;
             if (!active && !gc.IsPossibleActive()) return "；兰斯洛特能量槽还没满，现在不能启用「" + name + "」";
-            if (golem.ὬὫὥὤὡὪὮὥὮὧὦ && golem.ὫὥὮὨὢὭὬὦὮὢὡ == costumeId) return "；兰斯洛特已是「" + name + "」";
+            if (golem.ὬὡὡὨὡὤὩὦὩὦὥ && golem.ὯὪὦὢὨὦὯὠὪὧὮ == costumeId) return "；兰斯洛特已是「" + name + "」";
             if (GolemCooling(golem, hit)) return "；兰斯洛特的「" + name + "」还在冷却，没换";
-            if (golem.ὥὤὩὢὩὯὢὧὮὢὬ != costumeId)
+            if (golem.ὩὯὬὨὧὩὠὭὨὭὬ != costumeId)
             {
-                golem.ὯὣὬὯὨὠὧὡὥὢὠ(costumeId, active ? hit.ὬὫὬὫὫὮὦὤὩὫὨ : 0);
-                golem.ὪὦὬὠὬὩὩὬὣὦὫ.ὣὠὧὥὠὩὪὬὣὢὠ.SetBattleCharData(golem);
+                golem.ὠὦὣὢὢὥὢὤὧὢὫ(costumeId, active ? hit.ὮὣὣὭὦὫὫὡὡὡὮ : 0);
+                golem.ὥὮὯὩὪὤὥὤὨὥὢ.ὠὡὭὩὨὪὢὬὢὦὯ.SetBattleCharData(golem);
             }
-            golem.ὫὡὤὥὬὬὯὦὥὯὬ(costumeId);
-            if (!active) gc.ὥὩὤὥὨὡὬὧὪὨὭ = ὮὣὣὧὩὫὯὦὩὭὦ.ὩὫὨὮὤὮὤὪὪὦὯ().GolemRemainTurn;
+            golem.ὮὭὩὩὧὥὨὡὨὢὧ(costumeId);
+            if (!active) gc.ὪὠὩὨὡὪὦὨὨὩὮ = ὭὧὠὣὧὥὨὯὦὭὯ.ὣὧὯὯὬὠὫὡὭὥὮ().GolemRemainTurn;
             if (ui != null) { try { ui.RefreshMyGolemInfo(); } catch { } }
-            bool done = golem.ὬὫὥὤὡὪὮὥὮὧὦ && golem.ὫὥὮὨὢὭὬὦὮὢὡ == costumeId && gc.ὥὩὤὥὨὡὬὧὪὨὭ > 0;
-            log.LogInfo("兰斯洛特：攻略第 " + (r + 1) + " 回合「" + name + "」= 服装 " + costumeId + "，" + (active ? "换技能" : "启用") + "，剩余回合 " + gc.ὥὩὤὥὨὡὬὧὪὨὭ + (done ? "" : "，游戏没接受"));
+            bool done = golem.ὬὡὡὨὡὤὩὦὩὦὥ && golem.ὯὪὦὢὨὦὯὠὪὧὮ == costumeId && gc.ὪὠὩὨὡὪὦὨὨὩὮ > 0;
+            log.LogInfo("兰斯洛特：攻略第 " + (r + 1) + " 回合「" + name + "」= 服装 " + costumeId + "，" + (active ? "换技能" : "启用") + "，剩余回合 " + gc.ὪὠὩὨὡὪὦὨὨὩὮ + (done ? "" : "，游戏没接受"));
             return done ? "；兰斯洛特已" + (active ? "换成" : "启用并选") + "「" + name + "」" + levelNote : "；兰斯洛特「" + name + "」游戏没接受，请手动点兰斯洛特的技能";
         }
         catch (Exception error)
@@ -2357,7 +2357,7 @@ public sealed partial class GearAssistant : MonoBehaviour
     }
 
     // ---------- 镜中之战：按攻略摆进攻 / 防守阵形 ----------
-    // 阵形编辑时，游戏把当前这一边的阵容放在静态列表里（BattleUIComponent_PVPInfo.ὦὮὡὭὦὨὠὡὥὪὦ，防守 / 进攻各一份）。
+    // 阵形编辑时，游戏把当前这一边的阵容放在静态列表里（BattleUIComponent_PVPInfo.ὤὨὬὣὢὡὣὪὯὪὮ，防守 / 进攻各一份）。
     // 换掉列表内容后走游戏自己的 RefreshDeckEnvrionment 重建场上角色。不发请求；玩家点游戏「保存」才提交，保存时会拍下当前装备。
     sealed class PvpChar
     {
@@ -2399,9 +2399,9 @@ public sealed partial class GearAssistant : MonoBehaviour
         pvpMode = true;
         if (pvpInfo == null) pvpInfo = UnityEngine.Object.FindObjectOfType<BattleUIComponent_PVPInfo>();
         if (pvpInfo == null) return;
-        var ui = pvpInfo.ὮὨὢὧὮὩὦὠὮὧὩ;
-        pvpDefense = ui != null && ui.ὡὨὠὢὡὭὫὤὭὭὭ;
-        pvpDeck = pvpInfo.ὣὯὠὭὫὭὡὣὫὭὠ == ὪὨὡὣὡὠὯὮὭὯὡ.DeckSetting;
+        var ui = pvpInfo.ὤὦὥὩὦὡὩὢὪὪὠ;
+        pvpDefense = ui != null && ui.ὬὥὤὤὣὥὣὬὨὡὪ;
+        pvpDeck = pvpInfo.ὥὤὭὤὧὬὬὧὧὫὮ == ὠὫὪὫὢὬὨὣὦὩὢ.DeckSetting;
         var side = PvpSide(pvpDefense ? "defense" : "attack");
         if (side == null) return;
         pvpTitle = (string)side["title"];
@@ -2430,7 +2430,7 @@ public sealed partial class GearAssistant : MonoBehaviour
             }
             pvpChars.Add(c);
         }
-        var deck = pvpDeck ? pvpInfo.ὦὮὡὭὦὨὠὡὥὪὦ : null;
+        var deck = pvpDeck ? pvpInfo.ὤὨὬὣὢὡὣὪὯὪὮ : null;
         int n = 0;
         foreach (var c in pvpChars.OrderBy(x => x.Order))
         {
@@ -2446,7 +2446,7 @@ public sealed partial class GearAssistant : MonoBehaviour
 
     static long CurrentCostume(long charInvenIndex)
     {
-        try { var info = ὪὮὣὫὮὮὣὩὥὯὠ.ὦὬὣὢὤὥὯὣὬὦὪ(charInvenIndex); return info == null ? 0L : info.UseCostume; } catch { return 0L; }
+        try { var info = ὡὦὥὮὣὦὦὢὥὠὣ.ὮὢὬὩὩὡὭὮὥὢὫ(charInvenIndex); return info == null ? 0L : info.UseCostume; } catch { return 0L; }
     }
 
     void ApplyPvp()
@@ -2468,7 +2468,7 @@ public sealed partial class GearAssistant : MonoBehaviour
                 for (int k = 0; k < c.SeqCostume.Count; k++) info.CostumeSeq.Add(new PvpBattleUserDeckCostumeSeq(c.SeqCostume[k], c.SeqBurst[k]));
                 built.Add(info);
             }
-            var deck = pvpInfo.ὦὮὡὭὦὨὠὡὥὪὦ;
+            var deck = pvpInfo.ὤὨὬὣὢὡὣὪὯὪὮ;
             deck.Clear();
             deck.AddRange(built);
             int added = PvpSyncItems(built);
@@ -2481,7 +2481,7 @@ public sealed partial class GearAssistant : MonoBehaviour
 
     static CharDBInfo PvpCharInfo(long charInvenIndex)
     {
-        try { return ὪὮὣὫὮὮὣὩὥὯὠ.ὦὬὣὢὤὥὯὣὬὦὪ(charInvenIndex); } catch { return null; }
+        try { return ὡὦὥὮὣὦὦὢὥὠὣ.ὮὢὬὩὩὡὭὮὥὢὫ(charInvenIndex); } catch { return null; }
     }
 
     // 游戏发 PvpBattleDeckSave 时，每个上阵角色的装备信息（ContentsItemInfo）从这一边的「编辑中装备表」按角色查；
@@ -2490,8 +2490,8 @@ public sealed partial class GearAssistant : MonoBehaviour
     // 这里照游戏的做法补齐，并去掉已不在阵上的角色。返回新补的人数。
     int PvpSyncItems(List<PvpBattleUserDeckInfo> built)
     {
-        var list = ὭὮὬὤὬὣὫὢὯὭὦ.ὥὤὡὮὩὦὧὭὣὬὦ(pvpDefense);
-        var saved = ὭὮὬὤὬὣὫὢὯὭὦ.ὣὫὭὮὭὡὩὯὩὩὡ(pvpDefense);
+        var list = ὢὩὨὦὧὣὤὭὡὪὡ.ὮὩὣὧὠὣὫὦὫὨὪ(pvpDefense);
+        var saved = ὢὩὨὦὧὣὤὭὡὪὡ.ὡὣὭὥὭὥὥὠὢὤὡ(pvpDefense);
         var keep = new HashSet<long>(built.Select(b => b.CharInvenIndex));
         list.RemoveAll(x => x == null || !keep.Contains(x.CharInvenIndex));
         int added = 0;
@@ -2506,7 +2506,7 @@ public sealed partial class GearAssistant : MonoBehaviour
             if (ch != null) info.ConnectPotentialCostume = ch.ConnectPotentialCostume;
             for (int i = 0; i < 5; i++) info.EquipInfo.Add(new ContentsEquipDBInfo { EquipInvenIndex = 0L, EquipType = i });
             List<EquipDBInfo> worn = null;
-            try { ὬὪὤὧὪὩὣὪὨὬὮ.ὯὭὪὮὥὤὨὬὮὤὣ(ci, out worn); } catch { worn = null; }
+            try { ὩὣὭὫὥὧὠὡὧὮὧ.ὢὡὢὡὡὭὧὩὪὧὫ(ci, out worn); } catch { worn = null; }
             if (worn != null)
                 foreach (var equip in worn)
                 {

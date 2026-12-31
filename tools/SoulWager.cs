@@ -14,7 +14,7 @@ using Proto.Net;
 using UnityEngine;
 
 // 魂之盘记录（助手 0.1.4）：只旁观，把玩家自己打的魂之盘（游戏内部名 InventoryBattle）逐条追加写进 captures/account/soul-wager.jsonl，
-// 终端「魂之盘」页（ui/view-soul.js、bd2-soul.js）读它显示对局。混淆名对应客户端 A7041E00…。
+// 终端「魂之盘」页（ui/view-soul.js、bd2-soul.js）读它显示对局。混淆名对应客户端 AF311232…。
 // - 只读：不发任何请求、不改结算、不自动点击。三处 Harmony postfix 都在游戏自己的代码跑完之后只看一眼，全部 try/catch：
 //   ① NetworkManager 判断回应错误码那一步（和 GearVerify.cs 同一个方法）：拿到请求对象和解好的回应数据；
 //   ② InventoryBattleSystem.PrepareBattle：开战时的关卡和随机种子；
@@ -92,12 +92,12 @@ public sealed partial class GearAssistant
     }
 
     // ---------- 旁观网络回应 ----------
-    static void OnSoulNet(bool __result, ὢὫὩὩὢὣὫὪὤὪὯ __1, ResponseData __2, byte[] __3)
+    static void OnSoulNet(bool __result, ὫὬὯὣὣὪὧὥὪὡὣ __1, ResponseData __2, byte[] __3)
     {
         try
         {
             if (!__result || __1 == null || __2 == null) return;
-            var message = __1.ὬὭὯὣὦὩὥὩὡὤὯ;
+            var message = __1.ὪὦὫὧὢὥὢὡὡὪὥ;
             if (message == null) return;
             string kind = message.GetType().Name;
             if (!kind.StartsWith("Ib", StringComparison.Ordinal)) return;
@@ -116,8 +116,10 @@ public sealed partial class GearAssistant
             case "IbMainInfoRequest":
             {
                 var r = IbMainInfoResponse.Parser.ParseFrom(data);
-                SoulPlace(r.PlayInfo);
-                var body = J("regular", r.RegularSeason, "reset", r.IsSeasonReset, "cleared", new JArray(r.ClearedDungeonId.Cast<object>().ToArray()), "play", SoulPlay(r.PlayInfo));
+                // 2.42.10 将大厅进度分为 PVE 和 PVP，原字段 1 仍为 PVE。
+                var play = r.PvePlayInfo;
+                SoulPlace(play);
+                var body = J("regular", r.RegularSeason, "reset", r.IsSeasonReset, "cleared", new JArray(r.ClearedDungeonId.Cast<object>().ToArray()), "play", SoulPlay(play));
                 string text = body.ToString(Formatting.None);
                 if (text == soulLastMain) return;      // 每次回大厅都会要一遍，没变就不重复写
                 soulLastMain = text;
@@ -245,20 +247,20 @@ public sealed partial class GearAssistant
         try
         {
             fight.Ticks++;
-            bool over = !__instance.ὡὧὡὧὤὮὭὦὭὠὥ;
+            bool over = !__instance.ὪὭὥὩὡὥὮὥὣὧὭ;
             if (!over && fight.Ticks % 100 != 0) return;
-            var blue = __instance.ὠὡὣὣὩὬὠὣὣὯὡ;
-            var red = __instance.ὬὡὡὨὮὬὡὣὮὦὦ;
-            fight.Hp.Add(new JArray(blue.ὣὯὬὣὢὢὮὭὩὫὪ, red.ὣὯὬὣὢὢὮὭὩὫὪ));
+            var blue = __instance.ὣὭὫὬὡὢὣὬὨὤὡ;
+            var red = __instance.ὯὡὭὡὩὧὫὦὦὠὧ;
+            fight.Hp.Add(new JArray(blue.ὭὫὤὬὮὮὢὥὠὠὧ, red.ὭὫὤὬὮὮὢὥὠὠὧ));
             if (!over) return;
             fight.Done = true;
-            bool win = red.ὣὯὬὣὢὢὮὭὩὫὪ <= 0;      // 同归于尽也算我方赢
+            bool win = red.ὭὫὤὬὮὮὢὥὠὠὧ <= 0;      // 同归于尽也算我方赢
             soulFights++;
             soulSession++;
             if (win) soulWins++;
-            soulLast = "第 " + fight.Group + " 组第 " + fight.Stage + " 关" + (win ? "胜" : "败") + "（" + (fight.Ticks / 100f).ToString("0.0") + " 秒，我方剩 " + Math.Max(0, blue.ὣὯὬὣὢὢὮὭὩὫὪ) + "，敌方剩 " + Math.Max(0, red.ὣὯὬὣὢὢὮὭὩὫὪ) + "）";
-            SoulAdd("fight", "group", fight.Group, "stage", fight.Stage, "seed", fight.Seed, "win", win, "ticks", fight.Ticks, "time", __instance.ὢὣὫὩὨὨὯὨὣὡὤ,
-                "blue", new JArray(blue.ὣὯὬὣὢὢὮὭὩὫὪ, blue.ὭὣὪὫὨὬὯὭὧὣὡ), "red", new JArray(red.ὣὯὬὣὢὢὮὭὩὫὪ, red.ὭὣὪὫὨὬὯὭὧὣὡ), "rng", blue.ὧὤὤὯὪὥὤὥὢὧὠ.ὫὡὬὪὥὢὥὦὢὭὣ, "hp", fight.Hp);
+            soulLast = "第 " + fight.Group + " 组第 " + fight.Stage + " 关" + (win ? "胜" : "败") + "（" + (fight.Ticks / 100f).ToString("0.0") + " 秒，我方剩 " + Math.Max(0, blue.ὭὫὤὬὮὮὢὥὠὠὧ) + "，敌方剩 " + Math.Max(0, red.ὭὫὤὬὮὮὢὥὠὠὧ) + "）";
+            SoulAdd("fight", "group", fight.Group, "stage", fight.Stage, "seed", fight.Seed, "win", win, "ticks", fight.Ticks, "time", __instance.ὢὮὯὨὠὩὠὫὬὦὩ,
+                "blue", new JArray(blue.ὭὫὤὬὮὮὢὥὠὠὧ, blue.ὮὬὭὩὩὢὤὣὣὧὪ), "red", new JArray(red.ὭὫὤὬὮὮὢὥὠὠὧ, red.ὮὬὭὩὩὢὤὣὣὧὪ), "rng", blue.ὨὡὢὮὭὡὨὫὮὥὯ.ὡὥὦὬὦὯὤὯὩὫὯ, "hp", fight.Hp);
         }
         catch (Exception error) { fight.Done = true; SoulFail(error); }
     }
